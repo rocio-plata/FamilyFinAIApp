@@ -176,6 +176,9 @@ class MainViewModel(
     /** La campana de la cabecera o «Ver invitaciones» sin familias (RF-18). */
     fun openInvitations() = openRoute(InvitationsRoute)
 
+    /** El avatar de la cabecera abre «Perfil» desde cualquier pestaña, también sin familias (RF-01 de la 011). */
+    fun openProfile() = openRoute(ProfileRoute)
+
     /**
      * La familia [family] se creó con éxito (RF-05): pasa a ser la activa, se vuelve a Inicio y se abre su «Mi familia»;
      * atrás desde ella lleva a Inicio. Solo tiene efecto con el formulario de alta abierto.
@@ -219,7 +222,7 @@ class MainViewModel(
         val open = managementRoute.value ?: return
         managementRoute.value = when (open.route) {
             CategoriesRoute.List, PaymentMethodsRoute -> null
-            FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute -> null
+            FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute, ProfileRoute -> null
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> open.copy(route = CategoriesRoute.List)
             is MovementRoute.Create, is MovementRoute.Detail -> null
             is MovementRoute.Edit -> open.copy(route = MovementRoute.Detail(open.route.movementId))
@@ -232,8 +235,8 @@ class MainViewModel(
     }
 
     private fun openRoute(route: ManagementRoute) {
-        // Crear familia e invitaciones no dependen de ninguna familia; el resto sí y necesitan una activa.
-        val boundToFamily = route != FamilyRoute.Create && route != InvitationsRoute
+        // Crear familia, invitaciones y el perfil no dependen de ninguna familia; el resto sí y necesitan una activa.
+        val boundToFamily = route != FamilyRoute.Create && route != InvitationsRoute && route != ProfileRoute
         val content = uiState.value.families as? FamiliesState.Content
         if (boundToFamily && content == null) return
         // Desde las pestañas solo se abre un listado, el alta o el detalle de un movimiento; el alta y la edición de
@@ -246,7 +249,7 @@ class MainViewModel(
             PaymentMethodsRoute -> current == null || current == PaymentMethodsRoute
             is MovementRoute.Create, is MovementRoute.Detail -> current == null
             is MovementRoute.Edit -> current == MovementRoute.Detail(route.movementId)
-            FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute -> current == null
+            FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute, ProfileRoute -> current == null
         }
         if (!allowed) return
         // `uiState` se recalcula de forma asíncrona: la elección más reciente está en `activeFamilyId`.

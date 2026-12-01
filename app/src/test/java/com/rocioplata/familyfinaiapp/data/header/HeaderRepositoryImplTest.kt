@@ -355,6 +355,75 @@ class HeaderRepositoryImplTest {
     }
 
     @Test
+    fun setDisplayName_loFijaEnMemoriaYCache_conElUsuarioYLaHoraDelCambio() = runTest {
+        val env = env()
+        env.seed(30.hours.inWholeMilliseconds)
+        env.backend.offline = allPaths
+        env.repository.refresh()
+
+        env.repository.setDisplayName("Rocío Plata")
+
+        val data = env.repository.header.first()
+        assertEquals("Rocío Plata", data.displayName?.value)
+        assertEquals(env.clock, data.displayName?.savedAtMillis)
+        val saved = env.local.readDisplayName()
+        assertEquals("Rocío Plata", saved?.value)
+        assertEquals("u-1", saved?.userId)
+        assertEquals(env.clock, saved?.savedAtMillis)
+        // Los demás recursos no cambian ni dejan de estar desactualizados.
+        assertEquals(listOf(plata), data.families?.value)
+        assertEquals(7, data.pendingInvitations?.value)
+        assertTrue(data.isStale)
+    }
+
+    @Test
+    fun setDisplayName_sinSesion_noHaceNada() = runTest {
+        val env = env()
+        env.repository.refresh()
+        env.session.failure = SessionFailure.NOT_SIGNED_IN
+
+        env.repository.setDisplayName("otro")
+
+        assertEquals("rocío", env.repository.header.first().displayName?.value)
+        assertEquals("rocío", env.local.readDisplayName()?.value)
+    }
+
+    @Test
+    fun unRefrescoEnCurso_noDeshaceElNombre_peroSiActualizaLosDemasRecursos() = runTest {
+        val env = env()
+        env.seed(1.hours.inWholeMilliseconds)
+        val gate = CompletableDeferred<Unit>()
+        env.backend.gate = gate
+        val refresh = async { env.repository.refresh() }
+        runCurrent()
+
+        env.repository.setDisplayName("Rocío Plata")
+        gate.complete(Unit)
+        val result = refresh.await()
+
+        val data = env.repository.header.first()
+        assertTrue(result.isSuccessful)
+        assertEquals("Rocío Plata", data.displayName?.value)
+        assertEquals("Rocío Plata", env.local.readDisplayName()?.value)
+        assertEquals(2, data.pendingInvitations?.value)
+        assertEquals(listOf(plata), data.families?.value)
+        assertEquals(env.clock, data.families?.savedAtMillis)
+    }
+
+    @Test
+    fun unRefrescoQueEmpiezaDespuesDeCambiarElNombre_traeElDelBackend() = runTest {
+        val env = env()
+        env.repository.refresh()
+        env.repository.setDisplayName("Rocío Plata")
+
+        env.repository.refresh()
+
+        // El backend de la prueba responde siempre «rocío»: un refresco posterior al cambio manda.
+        assertEquals("rocío", env.repository.header.first().displayName?.value)
+        assertEquals("rocío", env.local.readDisplayName()?.value)
+    }
+
+    @Test
     fun cambiosLocales_sinSesion_noHacenNada() = runTest {
         val env = env()
         env.repository.refresh()

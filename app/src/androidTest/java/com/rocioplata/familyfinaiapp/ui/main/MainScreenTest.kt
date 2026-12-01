@@ -1,6 +1,11 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -55,7 +60,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithContentDescription(OWNER_SELECTOR).assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Notificaciones, 3 invitaciones pendientes")
             .assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Perfil de usuario, inicial R").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Agregar").assertIsDisplayed()
         composeTestRule.onNodeWithText("Inicio").assertIsSelected()
         listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach {
@@ -414,7 +419,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("Categorías").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Volver").assertIsDisplayed()
         composeTestRule.onAllNodesWithContentDescription(OWNER_SELECTOR).assertCountEquals(0)
-        composeTestRule.onAllNodesWithContentDescription("Perfil de usuario, inicial R").assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription("Abrir perfil, inicial R").assertCountEquals(0)
         listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach {
             composeTestRule.onAllNodesWithText(it).assertCountEquals(0)
         }
@@ -501,7 +506,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("Medios de pago").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Volver").assertIsDisplayed()
         composeTestRule.onAllNodesWithContentDescription(OWNER_SELECTOR).assertCountEquals(0)
-        composeTestRule.onAllNodesWithContentDescription("Perfil de usuario, inicial R").assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription("Abrir perfil, inicial R").assertCountEquals(0)
         listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach {
             composeTestRule.onAllNodesWithText(it).assertCountEquals(0)
         }
@@ -551,5 +556,62 @@ class MainScreenTest {
         listOf("home_manage_payment_methods", "home_manage_categories").forEach {
             composeTestRule.onNodeWithTag(it).performScrollTo().assertTouchHeightIsEqualTo(48.dp).assertWidthIsAtLeast(48.dp)
         }
+    }
+
+    // --- Perfil (011, T-06) ---
+
+    private val tabs = listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente")
+
+    @Test
+    fun avatarIsAButtonThatOpensTheProfile() {
+        setHost(severalFamilies)
+
+        composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R")
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertTouchWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+    }
+
+    @Test
+    fun avatarWithoutANameIsStillLabelledOpenProfile() {
+        setHost(severalFamilies.copy(displayName = null))
+
+        composeTestRule.onNodeWithContentDescription("Abrir perfil").assertHasClickAction()
+    }
+
+    @Test
+    fun avatarOpensTheProfileFromEveryTabWithoutHeaderNorTabs_andBackReturnsToThatTab() {
+        setHost(severalFamilies)
+
+        for (tab in tabs) {
+            composeTestRule.onNodeWithText(tab).performClick()
+            composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R").performClick()
+
+            composeTestRule.onNodeWithTag("profile_screen").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Perfil").assertIsDisplayed()
+            composeTestRule.onAllNodesWithContentDescription(OWNER_SELECTOR).assertCountEquals(0)
+            composeTestRule.onAllNodesWithContentDescription("Abrir perfil, inicial R").assertCountEquals(0)
+            tabs.forEach { composeTestRule.onAllNodesWithText(it).assertCountEquals(0) }
+            composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
+
+            composeTestRule.onNodeWithTag("profile_back").performClick()
+
+            composeTestRule.onAllNodesWithTag("profile_screen").assertCountEquals(0)
+            composeTestRule.onNodeWithText(tab).assertIsSelected()
+        }
+    }
+
+    @Test
+    fun avatarOpensTheProfileWithoutFamilies_andTheSystemBackReturns() {
+        setHost(MainUiState(families = FamiliesState.NoData, displayName = "rocío"))
+
+        composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R").performClick()
+        composeTestRule.onNodeWithTag("profile_screen").assertIsDisplayed()
+
+        pressBack()
+
+        composeTestRule.onAllNodesWithTag("profile_screen").assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R").assertIsDisplayed()
     }
 }

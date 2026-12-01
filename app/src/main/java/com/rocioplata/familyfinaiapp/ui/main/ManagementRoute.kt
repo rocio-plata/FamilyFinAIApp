@@ -9,3 +9,6 @@ sealed interface ManagementRoute
 
 /** Listado de medios de pago de la familia activa; el alta y el renombrado son un diálogo sobre él. */
 data object PaymentMethodsRoute : ManagementRoute
+
+/** «Perfil» del usuario (RF-01 de la 011): no depende de ninguna familia y se abre también sin ellas. */
+data object ProfileRoute : ManagementRoute

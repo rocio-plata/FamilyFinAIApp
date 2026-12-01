@@ -9,12 +9,15 @@ import com.rocioplata.familyfinaiapp.session.LogoutResult
 import com.rocioplata.familyfinaiapp.session.RefreshOutcome
 import com.rocioplata.familyfinaiapp.session.SessionManager
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -24,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -114,6 +118,71 @@ class SessionAuthPluginTest {
     }
 
     @Test
+    fun con401DeContrasenaActualIncorrecta_noRenuevaNiReintentaYSeLeeElError() = runTest {
+        val api = Api()
+        val body = """{"error":"IDENTITY.INVALID_CREDENTIALS","message":"Email o contraseña incorrectos"}"""
+        val client = client(api, { "acc-viejo" }, { error("no debe renovar") }) {
+            respond(body, HttpStatusCode.Unauthorized, jsonHeaders)
+        }
+
+        val response = client.patch("http://localhost/me/password")
+
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
+        assertTrue(api.refreshes.isEmpty())
+        assertEquals(listOf<String?>("Bearer acc-viejo"), api.authorizations)
+        // El plugin ya leyó el cuerpo para decidir; quien llamó lo sigue pudiendo leer.
+        assertEquals(body, response.bodyAsText())
+    }
+
+    @Test
+    fun con401DeOtroCodigo_renuevaYReintenta() = runTest {
+        val api = Api()
+        val client = client(api, { "acc-viejo" }, { RefreshOutcome.Refreshed("acc-nuevo") }) { request ->
+            if (request.headers[HttpHeaders.Authorization] == "Bearer acc-nuevo") {
+                respond("ok", HttpStatusCode.OK)
+            } else {
+                respond("""{"error":"AUTH.INVALID_TOKEN"}""", HttpStatusCode.Unauthorized, jsonHeaders)
+            }
+        }
+
+        val response = client.get("http://localhost/me/profile")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(listOf("acc-viejo"), api.refreshes)
+    }
+
+    @Test
+    fun con401DeCuerpoIlegible_renuevaYReintenta() = runTest {
+        val api = Api()
+        val client = client(api, { "acc-viejo" }, { RefreshOutcome.Refreshed("acc-nuevo") }) { request ->
+            if (request.headers[HttpHeaders.Authorization] == "Bearer acc-nuevo") {
+                respond("ok", HttpStatusCode.OK)
+            } else {
+                respond("Unauthorized", HttpStatusCode.Unauthorized)
+            }
+        }
+
+        val response = client.get("http://localhost/me/profile")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(listOf("acc-viejo"), api.refreshes)
+    }
+
+    @Test
+    fun renovacionRechazada_elLlamadorSigueLeyendoElErrorDel401() = runTest {
+        val api = Api()
+        val body = """{"error":"AUTH.INVALID_TOKEN"}"""
+        val client = client(api, { "acc-viejo" }, { RefreshOutcome.SessionEnded }) {
+            respond(body, HttpStatusCode.Unauthorized, jsonHeaders)
+        }
+
+        val response = client.get("http://localhost/me/profile")
+
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
+        assertEquals(body, response.bodyAsText())
+    }
+
+    @Test
     fun renovacionSinConexion_fallaComoErrorDeRed() = runTest {
         val api = Api()
         val client = client(api, { "acc-viejo" }, { RefreshOutcome.Unavailable(offline = true) })
@@ -153,7 +222,11 @@ class SessionAuthPluginTest {
         var refreshBody = """{"accessToken":"acc-nuevo","refreshToken":"ref-nuevo"}"""
         var logoutAuthorizations = mutableListOf<String?>()
         var logoutNeedsRenewedToken = false
+        var passwordAuthorizations = mutableListOf<String?>()
     }
+
+    @Serializable
+    private data class ErrorDto(val error: String)
 
     private class Wired(val manager: SessionManager, val api: HttpClient, val store: FakeStore)
 
@@ -173,6 +246,10 @@ class SessionAuthPluginTest {
                     } else {
                         respond("", HttpStatusCode.NoContent)
                     }
+                }
+                "/me/password" -> {
+                    backend.passwordAuthorizations += request.headers[HttpHeaders.Authorization]
+                    respond("""{"error":"IDENTITY.INVALID_CREDENTIALS"}""", HttpStatusCode.Unauthorized, jsonHeaders)
                 }
                 else ->
                     if (request.headers[HttpHeaders.Authorization] == "Bearer acc-nuevo") {
@@ -250,5 +327,21 @@ class SessionAuthPluginTest {
         assertEquals(1, backend.refreshCalls)
         assertEquals(listOf<String?>("Bearer acc-1", "Bearer acc-nuevo"), backend.logoutAuthorizations)
         assertEquals(SessionState.SignedOut(SessionEndReason.LoggedOut), env.manager.state.value)
+    }
+
+    @Test
+    fun integracion_contrasenaActualIncorrecta_noRenuevaYLaSesionSigue() = runTest {
+        val backend = Backend()
+        val env = wired(backend)
+        env.manager.load()
+
+        val response = env.api.patch("http://localhost/me/password")
+
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
+        assertEquals("IDENTITY.INVALID_CREDENTIALS", response.body<ErrorDto>().error)
+        assertEquals(0, backend.refreshCalls)
+        assertEquals(listOf<String?>("Bearer acc-1"), backend.passwordAuthorizations)
+        assertEquals(SessionState.SignedIn("u-1", 1), env.manager.state.value)
+        assertEquals("ref-1", env.store.stored?.refreshToken)
     }
 }

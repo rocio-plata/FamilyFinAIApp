@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +53,7 @@ fun MainHeader(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onNotificationsClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
 ) {
     Row(
         modifier = modifier
@@ -81,7 +83,7 @@ fun MainHeader(
             }
             NotificationsIcon(count = state.pendingInvitations ?: 0, onClick = onNotificationsClick)
             Spacer(Modifier.width(4.dp))
-            Avatar(displayName = state.displayName)
+            Avatar(displayName = state.displayName, onClick = onProfileClick)
         }
     }
 }
@@ -228,7 +230,7 @@ private fun NotificationsIcon(count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Avatar(displayName: String?) {
+private fun Avatar(displayName: String?, onClick: () -> Unit) {
     val initial = avatarInitial(displayName)
     val description = if (initial != null) {
         stringResource(R.string.header_avatar_initial_description, initial)
@@ -238,6 +240,9 @@ private fun Avatar(displayName: String?) {
     Box(
         modifier = Modifier
             .size(MinTouchTarget)
+            // Abre «Perfil» (RF-01 de la 011); el área táctil son los 48 dp completos y la onda es circular.
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(4.dp)
             .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
             .clearAndSetSemantics { contentDescription = description },

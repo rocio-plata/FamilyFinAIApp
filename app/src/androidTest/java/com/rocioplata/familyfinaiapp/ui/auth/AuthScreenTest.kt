@@ -43,6 +43,7 @@ import com.rocioplata.familyfinaiapp.domain.auth.SessionEndReason
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -434,6 +435,18 @@ class AuthScreenTest {
         field(NAME).assertValue("Ana")
         field(EMAIL).assertValue("ana@").assertError("Escribe un correo electrónico válido.")
         field(PASSWORD).assertError(REQUIRED)
+    }
+
+    // CA-18: al destruirse la actividad el campo pierde el foco sin que la persona haya salido de él.
+    @Test
+    fun alRecrearLaActividad_elCampoVacioConFocoNoSeMarcaComoObligatorio() {
+        val viewModel = show()
+        field(EMAIL).performClick()
+        field(EMAIL).assertIsFocused()
+
+        rule.activityRule.scenario.recreate()
+
+        assertNull(viewModel.uiState.value.field(AuthField.LoginEmail).error)
     }
 
     // CA-18

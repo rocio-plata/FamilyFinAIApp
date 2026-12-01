@@ -198,6 +198,8 @@ Obtiene el perfil del usuario autenticado.
     "createdAt": "2026-03-01T10:00:00.000Z"
   }
   ```
+- **Errores posibles**: `404` `IDENTITY.USER_NOT_FOUND` (usuario borrado con un token aún válido; leído en el código del
+  backend, BG-04 de la 011).
 
 ---
 
@@ -216,6 +218,8 @@ Actualiza el nombre visible del usuario.
   ```
 - **Errores posibles**:
   - `400`: `IDENTITY.INVALID_DISPLAY_NAME`.
+  - `404`: `IDENTITY.USER_NOT_FOUND` (BG-04 de la 011).
+- **Notas**: el nombre se guarda sin espacios al principio ni al final (verificado en ejecución, 2026-12-01).
 
 ---
 
@@ -231,6 +235,12 @@ Cambia la contraseña del usuario previa verificación de la contraseña actual.
 - **Errores posibles**:
   - `401`: `IDENTITY.INVALID_CREDENTIALS` (la contraseña actual no coincide).
   - `400`: `IDENTITY.WEAK_PASSWORD` (la nueva contraseña no cumple el mínimo de longitud).
+  - `404`: `IDENTITY.USER_NOT_FOUND` (BG-04 de la 011).
+- **Notas** (verificado en ejecución, 2026-12-01; BG-01 y BG-03 de la 011):
+  - Cambiar la contraseña **no revoca ninguna sesión**: los demás dispositivos siguen dentro y renovando con la contraseña
+    anterior. Para cerrarlas está `POST /auth/logout`, que cierra todas.
+  - El `401` de contraseña actual incorrecta tiene el mismo estado HTTP que un token de acceso caducado: el cliente no debe
+    renovar la sesión ante este `401`, sino leer el `code`.
 
 ---
 

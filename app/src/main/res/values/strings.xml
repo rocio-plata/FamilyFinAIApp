@@ -9,14 +9,14 @@
 
     <string name="header_family_selector_description">Selector de familia: %1$s, %2$s</string>
     <string name="header_notifications_description">Notificaciones</string>
-    <string name="header_avatar_description">Perfil de usuario</string>
+    <string name="header_avatar_description">Abrir perfil</string>
 
     <plurals name="header_notifications_count_description">
         <item quantity="one">Notificaciones, %d invitación pendiente</item>
         <item quantity="other">Notificaciones, %d invitaciones pendientes</item>
     </plurals>
     <string name="header_local_changes_description">Cambios solo en este dispositivo</string>
-    <string name="header_avatar_initial_description">Perfil de usuario, inicial %1$s</string>
+    <string name="header_avatar_initial_description">Abrir perfil, inicial %1$s</string>
     <string name="header_family_loading">Cargando familias…</string>
     <string name="header_family_error">No se pudieron cargar las familias</string>
     <string name="header_family_error_description">No se pudieron cargar las familias. Toca para reintentar</string>
@@ -648,4 +648,38 @@
     <string name="dashboard_loading">Cargando el resumen del mes…</string>
     <string name="dashboard_error">No se pudo cargar el resumen del mes</string>
     <string name="dashboard_retry">Reintentar</string>
+
+    <!-- Perfil (011-profile). -->
+    <string name="profile_title">Perfil</string>
+    <string name="profile_back_description">Volver</string>
+    <string name="profile_email_label">Correo electrónico</string>
+    <string name="profile_email_loading">Cargando el correo…</string>
+    <string name="profile_email_offline">El correo no está disponible sin conexión.</string>
+    <string name="profile_email_error">No se pudo cargar el correo.</string>
+    <string name="profile_retry">Reintentar</string>
+    <string name="profile_action_edit_name">Editar nombre</string>
+    <string name="profile_action_change_password">Cambiar contraseña</string>
+    <string name="profile_action_logout">Cerrar sesión</string>
+    <string name="profile_logging_out">Cerrando sesión…</string>
+    <string name="profile_logout_title">¿Cerrar sesión?</string>
+    <string name="profile_logout_message">Se cerrará tu sesión en todos tus dispositivos.</string>
+    <string name="profile_logout_confirm">Cerrar sesión</string>
+    <string name="profile_cancel">Cancelar</string>
+    <string name="profile_password_changed">Contraseña actualizada.</string>
+    <string name="profile_name_form_title">Editar nombre</string>
+    <string name="profile_password_form_title">Cambiar contraseña</string>
+    <string name="profile_field_name">Nombre visible</string>
+    <string name="profile_field_current_password">Contraseña actual</string>
+    <string name="profile_field_new_password">Nueva contraseña</string>
+    <string name="profile_field_password_confirmation">Repetir nueva contraseña</string>
+    <string name="profile_name_counter">%1$d / %2$d</string>
+    <string name="profile_save">Guardar</string>
+    <string name="profile_saving">Guardando…</string>
+    <string name="profile_close_form_description">Cancelar</string>
+    <string name="profile_error_wrong_current_password">La contraseña actual no es correcta.</string>
+    <string name="profile_error_name_rejected" tools:ignore="PluralsCandidate">Escribe un nombre de 1 a %1$d caracteres.</string>
+    <string name="profile_discard_title">¿Descartar los cambios?</string>
+    <string name="profile_discard_message">Tienes cambios sin guardar.</string>
+    <string name="profile_discard_confirm">Descartar</string>
+    <string name="profile_discard_keep_editing">Seguir editando</string>
 </resources>

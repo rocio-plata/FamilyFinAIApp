@@ -37,12 +37,12 @@ las TASKS de cada una.
 | 8 | Dashboard | `008-dashboard` | Hecha | Inicio con resumen del mes, gráfico y categorías, comparación con el mes anterior, alta desde una categoría y monto del mes por medio de pago; calculado en la app con los movimientos del mes. Color de categoría elegible (BG-01, resuelta en el backend). Sin verificar: TalkBack y el cambio entre dos familias (ver `TASKS.md`) |
 | 9 | Gestión de familias | `009-family-management` | En curso | Implementada (T-01 a T-29); faltan el paso manual de T-24 y las pruebas manuales con dos cuentas y de accesibilidad (T-30, T-31). BG-01, BG-04 y BG-07: resueltas en el backend el 2026-11-24 (rama `feat/families-management-gaps`, sin mergear a `main`); falta verificar en ejecución que un Integrante salga. BG-02: no hay operación para renombrar ni eliminar una familia |
 | 10 | Categorías reversibles | `010-categories-reversible` | Hecha | Implementada y probada contra el backend local (2026-11-26): reactivar categorías y tags archivados, «Archivada en …» y reordenar categorías (BG-01, BG-03 y BG-04 de la 005). Sin verificar a mano: CA-07, CA-09, «sin fecha» de CA-13 y TalkBack real (T-15, T-16) |
-| 11 | Presupuestos | `budgets` | Pendiente | |
-| 12 | Reportes | `reports` | Pendiente | |
-| 13 | Registro por texto con IA | `ai-text-entry` | Pendiente | |
-| 14 | Registro por recibo con IA | `ai-receipt-entry` | Pendiente | |
-| 15 | Asistente | `assistant` | Pendiente | |
-| 16 | Perfil y ajustes | `profile` | Pendiente | |
+| 11 | Perfil | `011-profile` | Hecha | Adelantada para poder cerrar sesión. El avatar abre «Perfil»: nombre y correo, editar el nombre, cambiar la contraseña y cerrar sesión con confirmación. Probada contra el backend local (2026-12-01): CA-01 a CA-15 salvo CA-14 (solo por tests) y el caso «sin familias» de CA-01 (por tests). BG-01: cambiar la contraseña no cierra las demás sesiones (confirmado; a pedir al backend). BG-03: la app no renueva la sesión ante la contraseña actual incorrecta. El medio de pago predeterminado queda fuera hasta que el backend permita leerlo (BG-01 de la 006). Sin verificar: la voz de TalkBack (el emulador no la deja leer) |
+| 12 | Presupuestos | `budgets` | Pendiente | |
+| 13 | Reportes | `reports` | Pendiente | |
+| 14 | Registro por texto con IA | `ai-text-entry` | Pendiente | |
+| 15 | Registro por recibo con IA | `ai-receipt-entry` | Pendiente | |
+| 16 | Asistente | `assistant` | Pendiente | |
 
 ## Detalle por paso
 
@@ -137,45 +137,48 @@ el sistema muestre el icono nuevo (CA-06).
 - **Depende de:** categorías (005). Usa lo que el backend publicó el 2026-11-24.
 - **Backend:** Financial Tracking.
 
-### 11. Presupuestos
+### 11. Perfil — Hecha
+
+- **Por qué ahora:** la app ya sabe cerrar sesión (003) pero no tiene un botón
+  para hacerlo; se adelanta desde el último lugar del roadmap.
+- **Alcance orientativo:** se abre tocando el avatar de la cabecera; ver nombre
+  y correo, editar el nombre visible, cambiar la contraseña y cerrar sesión con
+  confirmación. El medio de pago predeterminado del usuario por familia sigue
+  pendiente hasta que el backend permita leerlo (BG-01 de
+  `006-payment-methods`).
+- **Depende de:** auth.
+- **Backend:** Identity.
+
+### 12. Presupuestos
 
 - **Alcance orientativo:** presupuestos mensuales por categoría y su progreso.
 - **Depende de:** categorías y movimientos.
 - **Backend:** Budgeting.
 
-### 12. Reportes
+### 13. Reportes
 
 - **Alcance orientativo:** gráficos, comparativas y drill-down.
 - **Depende de:** movimientos.
 - **Decisiones que fuerza:** cómo dibujar los gráficos (donut y barras).
 - **Backend:** Reporting.
 
-### 13. Registro por texto con IA
+### 14. Registro por texto con IA
 
 - **Alcance orientativo:** texto libre → movimiento sugerido, editable, con
   badge "Sugerido por IA" y confirmación explícita.
 - **Depende de:** movimientos (reutiliza su formulario).
 - **Backend:** AI Assistance.
 
-### 14. Registro por recibo con IA
+### 15. Registro por recibo con IA
 
 - **Alcance orientativo:** foto de recibo → un gasto sugerido por recibo.
 - **Depende de:** registro por texto (mismo flujo de confirmación).
 - **Decisiones que fuerza:** cámara, permisos y compresión previa al envío.
 - **Backend:** AI Assistance.
 
-### 15. Asistente
+### 16. Asistente
 
 - **Alcance orientativo:** consultas en lenguaje natural, insights y
   recomendaciones.
 - **Depende de:** movimientos; se beneficia de presupuestos y reportes.
 - **Backend:** AI Assistance.
-
-### 16. Perfil y ajustes
-
-- **Alcance orientativo:** datos de perfil, ajustes y medio de pago
-  predeterminado del usuario por familia (requiere que el backend permita
-  leerlo: BG-01 de `006-payment-methods`).
-  El logout se entrega en auth.
-- **Depende de:** auth.
-- **Backend:** Identity, Family & Access.

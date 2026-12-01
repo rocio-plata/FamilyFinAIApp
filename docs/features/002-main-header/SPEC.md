@@ -72,8 +72,9 @@ criterios, decisiones del plan y tareas. -->
   009, RF-18: antes no ejecutaba ninguna acción.)
 - **RF-05:** El icono de perfil muestra la inicial del nombre del usuario
   (`GET /me/profile`, `displayName`).
-- **RF-06:** Tocar el icono de perfil no navega ni ejecuta ninguna acción: en
-  esta spec solo muestra la inicial (RF-05).
+- **RF-06:** Tocar el icono de perfil abre «Perfil» desde cualquier pestaña
+  (modificado por la 011, RF-01: antes no navegaba ni ejecutaba ninguna acción y
+  solo mostraba la inicial de RF-05).
 - **RF-07:** La cabecera muestra los estados de carga y error de la carga de
   familias y permite reintentar (ver tabla mobile). Los demás comportamientos
   de la 001 se conservan.
@@ -227,7 +228,7 @@ Repite el formato según sea necesario. -->
 - **CA-05 · RF-03:** Dada una familia no favorita elegida, cuando la app pasa a segundo plano y vuelve o se recrea la pantalla, entonces sigue activa; tras terminarse el proceso y reabrir, muestra la favorita.
 - **CA-06 · RF-04:** Dado un usuario con N>0 invitaciones pendientes, cuando se muestra la cabecera, entonces el icono muestra el contador N; con 0, no muestra contador; y tocarlo abre las invitaciones (009, CA-22).
 - **CA-07 · RF-05:** Dado un usuario llamado «rocío», cuando se muestra la cabecera, entonces el avatar muestra «R».
-- **CA-08 · RF-06:** Dada cualquier pestaña, cuando toca el icono de perfil, entonces no ocurre ninguna acción ni navegación.
+- **CA-08 · RF-06:** Dada cualquier pestaña, cuando toca el icono de perfil, entonces se abre «Perfil» (modificado por la 011, CA-01: antes no ocurría ninguna acción ni navegación).
 - **CA-09 · RF-07:** Dado un primer uso sin conexión, cuando se abre la app, entonces el selector muestra error con reintento y, al reintentar con conexión, muestra la familia favorita.
 - **CA-10 · RF-07:** Dados datos previos guardados y sin conexión, cuando se abre la app, entonces se muestran esos datos y no un error.
 - **CA-11 · RF-07:** Dado que falla solo la carga de invitaciones, cuando se muestra la cabecera, entonces el selector funciona y no se muestra contador.
