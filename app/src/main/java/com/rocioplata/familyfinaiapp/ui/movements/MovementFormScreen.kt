@@ -67,6 +67,8 @@ fun MovementFormScreen(
         onClose = viewModel::requestClose,
         onTypeChange = viewModel::onTypeChange,
         onAmountChange = viewModel::onAmountChange,
+        onAmountOperator = viewModel::onAmountOperator,
+        onAmountFocusLost = viewModel::onAmountFocusLost,
         onTitleChange = viewModel::onTitleChange,
         onCategorySelect = viewModel::onCategorySelect,
         onTagSelect = viewModel::onTagSelect,

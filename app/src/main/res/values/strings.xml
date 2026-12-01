@@ -70,6 +70,9 @@
     <string name="movement_form_currency_missing">No se conoce la moneda de la familia. Abre la aplicación con conexión para actualizarla y vuelve a intentarlo.</string>
     <string name="movement_form_amount_expense">Monto del gasto</string>
     <string name="movement_form_amount_income">Monto del ingreso</string>
+    <string name="movement_form_amount_add">Sumar</string>
+    <string name="movement_form_amount_subtract">Restar</string>
+    <string name="movement_form_amount_result">= %1$s</string>
     <string name="movement_form_title_label">Concepto</string>
     <string name="movement_form_category_label">Categoría</string>
     <string name="movement_form_tags_label">Etiqueta (opcional)</string>
@@ -91,6 +94,7 @@
     <string name="movement_form_no_payment_methods">No hay medios de pago activos. Créalos en Inicio, en Medios de pago, con «Gestionar».</string>
     <string name="movement_form_error_amount_required">Escribe el monto.</string>
     <string name="movement_form_error_amount_positive">El monto debe ser mayor que cero.</string>
+    <string name="movement_form_error_amount_too_large">El monto es demasiado grande.</string>
     <string name="movement_form_error_title_required">Escribe un concepto.</string>
     <string name="movement_form_error_title_too_long">El concepto admite como máximo 100 caracteres.</string>
     <string name="movement_form_error_category_required">Elige una categoría.</string>

@@ -174,7 +174,10 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   currency)` es siempre un entero en la unidad menor (nunca `Double`); sumar o restar exige la misma moneda y
   usa aritmética exacta. `MoneyInput` decide qué se puede escribir en el campo de monto según los decimales de
   la moneda (`java.util.Currency`: CLP 0, USD 2) y convierte texto ↔ unidad menor; la parte entera admite 12
-  dígitos. `MoneyFormat` (`formatted`, `formattedFor` con `-` en gasto y `+` en ingreso, `formattedSigned`) da
+  dígitos. El campo admite sumas y restas (RF-18 de la 007): `filter` acepta montos separados por `+` y `-`, `evaluate` devuelve
+  `AmountEvaluation` (`Empty`, `Value`, `TooLarge`) y `resolve` da el resultado como texto; el formulario tiene botones «+» y «−»
+  (`onAmountOperator`), muestra el resultado (`amountPreview`) y reemplaza la expresión al salir del campo (`onAmountFocusLost`)
+  y al guardar. `MoneyFormat` (`formatted`, `formattedFor` con `-` en gasto y `+` en ingreso, `formattedSigned`) da
   formato con la configuración regional del dispositivo. La moneda de la familia llega en `Family.currency`
   (`defaultCurrency` de `GET /me/families`), guardada como campo opcional de `header_cache` sin cambiar su
   `schemaVersion`: una copia antigua se lee sin moneda. Sin moneda válida no se puede registrar un movimiento;
