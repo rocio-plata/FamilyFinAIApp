@@ -48,6 +48,7 @@ class HeaderRepositoryImpl(
     // desharía el cambio (por ejemplo, una familia recién creada desaparecería hasta el refresco siguiente).
     private var familiesVersion = 0
     private var invitationsVersion = 0
+    private var displayNameVersion = 0
 
     override val header: Flow<HeaderData> = state
 
@@ -59,7 +60,7 @@ class HeaderRepositoryImpl(
         }
         val start = storageLock.withLock {
             loadCache(session.userId)
-            Start(clearEpoch, familiesVersion, invitationsVersion)
+            Start(clearEpoch, familiesVersion, invitationsVersion, displayNameVersion)
         }
         fetch(session, start)
     }
@@ -85,6 +86,15 @@ class HeaderRepositoryImpl(
         val now = clock()
         local.savePendingInvitations(userId, now, count)
         state.update { build(invitations = Timed(count, now), current = it) }
+    }
+
+    // El `savedAt` pasa a ser el del cambio: el backend acaba de confirmar este nombre.
+    override suspend fun setDisplayName(name: String) = storageLock.withLock {
+        val userId = currentUserIdOrNull() ?: return@withLock
+        displayNameVersion++
+        val now = clock()
+        local.saveDisplayName(userId, now, name)
+        state.update { build(name = Timed(name, now), current = it) }
     }
 
     // No espera a un refresco en curso: subir `clearEpoch` hace que ese refresco descarte lo que
@@ -134,7 +144,7 @@ class HeaderRepositoryImpl(
         null
     }
 
-    private class Start(val epoch: Int, val familiesVersion: Int, val invitationsVersion: Int)
+    private class Start(val epoch: Int, val familiesVersion: Int, val invitationsVersion: Int, val displayNameVersion: Int)
 
     private suspend fun fetch(session: Session, start: Start): HeaderRefreshResult = coroutineScope {
         val families = async { remote.families() }
@@ -159,7 +169,7 @@ class HeaderRepositoryImpl(
                 local.savePendingInvitations(session.userId, now, invitationsResult.value)
                 state.update { build(invitations = Timed(invitationsResult.value, now), current = it) }
             }
-            if (profileResult is RemoteResult.Success) {
+            if (profileResult is RemoteResult.Success && start.displayNameVersion == displayNameVersion) {
                 local.saveDisplayName(session.userId, now, profileResult.value)
                 state.update { build(name = Timed(profileResult.value, now), current = it) }
             }

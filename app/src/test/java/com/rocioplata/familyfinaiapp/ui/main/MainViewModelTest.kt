@@ -60,6 +60,7 @@ class MainViewModelTest {
         override suspend fun setFamilyOrder(orderedIds: List<String>) = Unit
         override suspend fun updateFamily(familyId: String, change: (Family) -> Family) = Unit
         override suspend fun setPendingInvitations(count: Int) = Unit
+        override suspend fun setDisplayName(name: String) = Unit
     }
 
     /** Solo reordena (lo único que usa el `MainViewModel`); al tener éxito actualiza la cabecera como el repositorio real. */

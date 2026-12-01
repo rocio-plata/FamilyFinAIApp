@@ -84,6 +84,10 @@ internal class FakeHeaderRepository(
         data.value = data.value.copy(pendingInvitations = Timed(count, 1L))
     }
 
+    override suspend fun setDisplayName(name: String) {
+        data.value = data.value.copy(displayName = Timed(name, 1L))
+    }
+
     private fun change(transform: (List<Family>) -> List<Family>) {
         val current = data.value.families ?: return
         data.value = data.value.copy(families = Timed(transform(current.value), current.savedAtMillis))

@@ -29,4 +29,7 @@ interface HeaderRepository {
 
     /** Fija el número de invitaciones pendientes recibidas, que acaba de conocerse. */
     suspend fun setPendingInvitations(count: Int)
+
+    /** Fija el nombre visible que acaba de confirmar el backend (RF-04 de la 011). */
+    suspend fun setDisplayName(name: String)
 }
