@@ -112,7 +112,9 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   guarda cifrada con AES-GCM y clave del Keystore (`EncryptedSessionStore`, excluida de las copias
   de seguridad) y, bajo un `Mutex`, hace una sola renovación ante varios 401 (el backend rota el
   refresh token y revoca todas las sesiones si se reutiliza uno). El plugin `SessionAuth`
-  (`data/network`) añade el Bearer y, ante un 401, renueva una vez y reintenta. Si el backend
+  (`data/network`) añade el Bearer y, ante un 401, renueva una vez y reintenta, salvo si el cuerpo trae
+  `IDENTITY.INVALID_CREDENTIALS` (contraseña actual incorrecta al cambiarla, BG-03 de la 011): ese 401 se devuelve tal cual,
+  sin renovar. Si el backend
   rechaza la renovación, la sesión termina con motivo `Expired` o `Security` y se borran sesión y
   caché de cabecera (`onSessionEnded`); sin red la sesión se conserva. `endSession` no debe
   esperar al refresco de cabecera en curso: `HeaderRepositoryImpl.clear()` usa su propio candado y
@@ -257,6 +259,21 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   llevan la sesión y la apertura de la ruta. Límites del backend vigentes (BG-01 a BG-09 en
   `docs/features/009-family-management/BACKEND_GAPS.md`): el backend ya permite salir a un Integrante (BG-01, 2026-11-24, rama `feat/families-management-gaps` sin mergear a `main`; sin verificar en ejecución),
   `FAMILY_ACCESS.INVITATION_ALREADY_PENDING` (BG-04, resuelta en el backend) se muestra como «ya invitado» y recarga la lista enviada, las invitaciones vencidas siguen `PENDING` (BG-05) y no se envía ningún correo (BG-08).
+- **Perfil** (`domain/profile`, `data/profile`, `ui/profile`; 011): se abre tocando el avatar de la cabecera.
+  `ProfileRepositoryImpl` (`load`, `updateDisplayName`, `changePassword`) devuelve `ProfileResult` con un `ProfileFailure`
+  tipado; sin conexión devuelve `Offline` sin llamar al backend y no hay cola offline. El correo (`GET /me/profile`) solo vive
+  en memoria del ViewModel: no se guarda en disco. **El nombre visible es el de la cabecera**: una carga o un cambio de nombre
+  correctos llaman a `HeaderRepository.setDisplayName`, que lo guarda en `header_cache` y sube una versión para que un refresco
+  de la cabecera ya en curso no lo pise. Cambiar la contraseña no cierra ninguna sesión (BG-01 de la 011); cerrar sesión usa
+  `SessionManager.logout` (cierra todas las sesiones en el backend) tras una confirmación y necesita conexión.
+  `ProfileViewModel` combina el nombre de la cabecera, el correo, el formulario abierto (`ProfileForm.EditName`, diálogo
+  `EditNameDialog`, o `ProfileForm.ChangePassword`, `ChangePasswordDialog` a pantalla completa con `imePadding`), el descarte
+  con confirmación, la confirmación de cierre y un aviso de una sola vez en `StateFlow<ProfileUiState>`; una sola operación a
+  la vez, con el indicador fijado antes de lanzar la corrutina. Las reglas de los campos son las de `AuthValidation` (nombre
+  de 1 a 60, contraseña nueva de 8 o más) y el error de contraseña actual incorrecta va a su campo. `ProfileContent` es
+  stateless. Los campos de «Perfil» y del acceso solo avisan al salir del campo si la pantalla sigue activa
+  (`ui/common/UserBlur.kt`): al recrearse la actividad el campo pierde el foco sin que la persona haya salido de él.
+  Límites del backend en `docs/features/011-profile/BACKEND_GAPS.md` (BG-01 a BG-04).
 - **Presentación**: `MainViewModel` combina el flujo del repositorio con estado local
   (familia activa solo en memoria, selector abierto, refresco en curso) en un
   `StateFlow<MainUiState>`; `FamiliesState` es un sealed interface
@@ -290,11 +307,15 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   «Crear familia»; la campana abre «Invitaciones» desde cualquier pestaña. Tras crear una familia se activa y se abre su gestión
   (`MainViewModel.onFamilyCreated`); tras aceptar una invitación la activa no cambia salvo con «Cambiar a esta familia»
   (`switchToFamily`, que lleva a Inicio). Si la familia activa desaparece, `MainUiState.notice` (`MainNotice.NoLongerMember`)
-  avisa con un aviso de una sola vez.
+  avisa con un aviso de una sola vez. «Perfil» es otra ruta en memoria (`ProfileRoute`), no ligada a ninguna familia: el
+  avatar de la cabecera (botón «Abrir perfil») la abre desde cualquier pestaña, también sin familias, solo si no hay otra
+  ruta abierta, y atrás vuelve a la pestaña de origen.
 - **Tests**: unitarios JVM con `kotlinx-coroutines-test` y `ktor-client-mock`; los de UI
   (`androidTest`) usan `TestMainHost`, que reproduce lo mínimo del ViewModel sobre la
   sobrecarga stateless de `MainScreen`, sin red ni caché; los de acceso (`AuthScreenTest`,
-  `AppRootTest`) usan `AuthContent` y `AppRootContent` con repositorios falsos. Los repositorios falsos de los tests de movimientos (movimientos, categorías, medios de pago y
+  `AppRootTest`) usan `AuthContent` y `AppRootContent` con repositorios falsos; los de «Perfil» (`ProfileFormsTest`) usan el
+  `ProfileViewModel` real con repositorios falsos. Para comprobar algo que solo pasa al destruirse la actividad (no basta
+  `StateRestorationTester`), usar `createAndroidComposeRule<ComponentActivity>()` y `activityRule.scenario.recreate()`. Los repositorios falsos de los tests de movimientos (movimientos, categorías, medios de pago y
   miembros) están compartidos en `app/src/test/…/ui/movements/Fakes.kt`. Los tests de UI cuyos campos toman el foco cierran el teclado en un `@After` (`closeSoftKeyboard()`): si no, el siguiente test de la suite lo encuentra abierto y `pressBack` no llega a su diálogo.
 
 ## Documentación y especificaciones

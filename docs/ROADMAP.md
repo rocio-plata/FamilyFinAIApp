@@ -37,7 +37,7 @@ las TASKS de cada una.
 | 8 | Dashboard | `008-dashboard` | Hecha | Inicio con resumen del mes, gráfico y categorías, comparación con el mes anterior, alta desde una categoría y monto del mes por medio de pago; calculado en la app con los movimientos del mes. Color de categoría elegible (BG-01, resuelta en el backend). Sin verificar: TalkBack y el cambio entre dos familias (ver `TASKS.md`) |
 | 9 | Gestión de familias | `009-family-management` | En curso | Implementada (T-01 a T-29); faltan el paso manual de T-24 y las pruebas manuales con dos cuentas y de accesibilidad (T-30, T-31). BG-01, BG-04 y BG-07: resueltas en el backend el 2026-11-24 (rama `feat/families-management-gaps`, sin mergear a `main`); falta verificar en ejecución que un Integrante salga. BG-02: no hay operación para renombrar ni eliminar una familia |
 | 10 | Categorías reversibles | `010-categories-reversible` | Hecha | Implementada y probada contra el backend local (2026-11-26): reactivar categorías y tags archivados, «Archivada en …» y reordenar categorías (BG-01, BG-03 y BG-04 de la 005). Sin verificar a mano: CA-07, CA-09, «sin fecha» de CA-13 y TalkBack real (T-15, T-16) |
-| 11 | Perfil | `011-profile` | Tareas | Adelantada para poder cerrar sesión. El medio de pago predeterminado queda fuera hasta que el backend permita leerlo (BG-01 de la 006) |
+| 11 | Perfil | `011-profile` | Hecha | Adelantada para poder cerrar sesión. El avatar abre «Perfil»: nombre y correo, editar el nombre, cambiar la contraseña y cerrar sesión con confirmación. Probada contra el backend local (2026-12-01): CA-01 a CA-15 salvo CA-14 (solo por tests) y el caso «sin familias» de CA-01 (por tests). BG-01: cambiar la contraseña no cierra las demás sesiones (confirmado; a pedir al backend). BG-03: la app no renueva la sesión ante la contraseña actual incorrecta. El medio de pago predeterminado queda fuera hasta que el backend permita leerlo (BG-01 de la 006). Sin verificar: la voz de TalkBack (el emulador no la deja leer) |
 | 12 | Presupuestos | `budgets` | Pendiente | |
 | 13 | Reportes | `reports` | Pendiente | |
 | 14 | Registro por texto con IA | `ai-text-entry` | Pendiente | |
@@ -137,7 +137,7 @@ el sistema muestre el icono nuevo (CA-06).
 - **Depende de:** categorías (005). Usa lo que el backend publicó el 2026-11-24.
 - **Backend:** Financial Tracking.
 
-### 11. Perfil
+### 11. Perfil — Hecha
 
 - **Por qué ahora:** la app ya sabe cerrar sesión (003) pero no tiene un botón
   para hacerlo; se adelanta desde el último lugar del roadmap.

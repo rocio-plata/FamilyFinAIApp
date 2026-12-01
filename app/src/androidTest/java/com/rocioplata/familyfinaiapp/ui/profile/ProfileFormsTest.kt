@@ -1,12 +1,13 @@
 package com.rocioplata.familyfinaiapp.ui.profile
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,6 +36,7 @@ import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +45,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ProfileFormsTest {
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createAndroidComposeRule<ComponentActivity>()
 
     private class FakeHeader : HeaderRepository {
         val data = MutableStateFlow(HeaderData(displayName = Timed("Rocío", 1L)))
@@ -223,6 +225,19 @@ class ProfileFormsTest {
 
         rule.onAllNodesWithContentDescription("Mostrar contraseña").assertCountEquals(2)
         rule.onNodeWithContentDescription("Ocultar contraseña").assertIsDisplayed()
+    }
+
+    // Al destruirse la actividad el campo pierde el foco sin que la persona haya salido de él: no es «tocado».
+    @Test
+    fun alRecrearLaActividad_elCampoVacioConFocoNoSeMarcaComoObligatorio() {
+        show()
+        rule.onNodeWithText("Cambiar contraseña").performClick()
+        passwordField(PasswordField.Current).performClick().assertIsFocused()
+
+        rule.activityRule.scenario.recreate()
+
+        val form = viewModel.uiState.value.form as ProfileForm.ChangePassword
+        PasswordField.entries.forEach { assertNull(form.field(it).error) }
     }
 
     @Test

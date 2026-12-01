@@ -90,48 +90,79 @@ Las contraseñas de las cuentas de prueba nunca se escriben en este documento.
 
 ## Cierre
 
-- [ ] **T-11 · Comprobaciones automáticas completas**
+- [x] **T-11 · Comprobaciones automáticas completas**
   - **Cubre:** Regresión · **Depende de:** T-10
   - **Alcance:** Suite JVM e instrumentada completas y lint; corregir lo que falle. No dejar la app desinstalada del emulador.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest`.
   - **Hecho cuando:** todo pasa sin avisos nuevos de lint, o cada fallo previo está identificado.
-  - **Evidencia:**
-- [ ] **T-12 · Pruebas manuales contra el backend local**
+  - **Evidencia:** 2026-12-01. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` → BUILD SUCCESSFUL; JVM 1679 tests, 0 fallos, 0 errores, 0 omitidos (suma de `app/build/test-results/testDebugUnitTest`, de esta ejecución). Lint: 0 errores y 23 avisos (`lint-results-debug.xml`), todos previos y ninguno de esta funcionalidad: `GradleDependency` (8), `NewerVersionAvailable` (9), `AndroidGradlePluginVersion`, `OldTargetApi`, `DiscouragedApi`, `LockedOrientationActivity`, `RedundantLabel` y `Typos` en «momento» (`family_currency_locked_unknown`, de la 009). Son 2 menos que en la 010: entre ellos ya no está el recurso de auth sin usar, porque «Perfil» usa `auth_message_logout_needs_connection`. `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest` (suite completa, ~12 min) → BUILD SUCCESSFUL; emulador «Medium_Phone_API_37.0»: 586 tests en 22 clases, 0 fallos, 1 omitido (`AuthWiringTest`, que se omite sin los argumentos `email` y `password`, como antes de la 011) (leído de `app/build/outputs/androidTest-results/connected/debug`, de esta ejecución). App reinstalada después (`installDebug`).
+- [x] **T-12 · Pruebas manuales contra el backend local**
   - **Cubre:** CA-01 a CA-15 · **Depende de:** T-11
   - **Alcance:** Emulador con `scripts/dev-reverse.sh` y backend local (`main`), cuentas DEV_TEST/DEV_TEST2 de `local.properties`. Abrir «Perfil» desde cada pestaña y sin familias; correo con y sin conexión; editar el nombre (cabecera y reapertura en modo avión); cambiar la contraseña, cerrar sesión, entrar con la antigua (falla) y la nueva, y **volver a la contraseña original**; contraseña actual incorrecta con otra sesión abierta (segundo emulador o `curl`) que sigue válida; cerrar sesión con y sin red y cancelando; pulsaciones repetidas con red lenta; rotación con formulario abierto.
   - **Validación:** tabla por criterio con resultado y captura cuando aporte.
   - **Hecho cuando:** cada criterio está verificado o marcado como no verificado con su motivo, y la cuenta de prueba tiene su contraseña original.
-  - **Evidencia:**
-- [ ] **T-13 · Accesibilidad manual**
+  - **Evidencia:** 2026-12-01, emulador `emulator-5554` (app debug, `adb reverse` con `scripts/dev-reverse.sh`) contra el backend local ya en marcha (`npm run dev`, rama `main`, `f0f8c25`, PostgreSQL), con la cuenta `DEV_TEST_*` de `local.properties` y una segunda sesión de la misma cuenta abierta con un script (`curl` en Python) que hace de «otro dispositivo». Credenciales leídas sin mostrarlas; la contraseña temporal se generó al azar, se guardó solo en el scratchpad y se borró al terminar. **Contrato (script):** `GET /me/profile` trae `userId`, `email`, `displayName` y `createdAt`; contraseña actual incorrecta → `401 IDENTITY.INVALID_CREDENTIALS`; nueva corta → `400 IDENTITY.WEAK_PASSWORD`; nombre vacío o de 61 → `400 IDENTITY.INVALID_DISPLAY_NAME`; el nombre con espacios se guarda recortado; tras el `401` de contraseña la otra sesión renueva (`200`).
+
+    | Criterio | Resultado |
+    | --- | --- |
+    | CA-01 | Verificado: el avatar abre «Perfil» a pantalla completa desde Inicio y Movimientos; la flecha y el atrás del sistema vuelven a la misma pestaña. «Sin familias» no se probó a mano (la cuenta tiene familias): por tests (T-05, T-06) |
+    | CA-02 | Verificado: inicial, nombre, correo sin campo editable y las tres acciones |
+    | CA-03 | Verificado: en modo avión, nombre guardado y «El correo no está disponible sin conexión.» con «Reintentar»; al quitar el modo avión el correo aparece solo |
+    | CA-04 | Verificado: «Prueba Perfil» se ve en «Perfil» y la cabecera pasa a «P»; el backend lo confirma; tras cerrar la app y reabrirla en modo avión la cabecera sigue con «P» |
+    | CA-05 | Verificado: el mismo nombre con espacios al final cierra el formulario sin cambios. Que no haya petición, por tests (T-07) |
+    | CA-06 | Verificado: vacío → «Este campo es obligatorio.»; al escribir 61 caracteres el campo se queda en «60 / 60» |
+    | CA-07 | Verificado: con la actual correcta, «Contraseña actualizada.» y la sesión sigue; tras cerrar sesión, la contraseña anterior da «Correo o contraseña incorrectos.» y la nueva entra. Restaurada después la original (entra) y la temporal ya no entra (`401`) |
+    | CA-08 | Verificado: nueva de 5 caracteres → «La contraseña debe tener al menos 8 caracteres.»; repetición distinta → «Las contraseñas no coinciden.» |
+    | CA-09 | Verificado: «La contraseña actual no es correcta.» en su campo, la app sigue con la sesión y la otra sesión renueva (`200`) |
+    | CA-10 | Verificado: con conexión, confirmar lleva al acceso con los campos vacíos; al cerrar y reabrir la app sigue en el acceso; la otra sesión queda cerrada (`401 AUTH.POSSIBLE_TOKEN_THEFT` al renovar) |
+    | CA-11 | Verificado: «Cancelar» cierra la confirmación y se sigue en «Perfil» |
+    | CA-12 | Verificado: en modo avión, «Necesitas conexión para cerrar sesión.» y se sigue en «Perfil» |
+    | CA-13 | Verificado: en modo avión, guardar el nombre o la contraseña muestra «Sin conexión. Revisa tu red e inténtalo de nuevo.» dentro del formulario y conserva lo escrito. Que no haya petición, por tests (T-04) |
+    | CA-14 | No verificado a mano: con el backend local la respuesta es inmediata y no se pueden provocar pulsaciones durante una petición lenta. Por tests (T-07, T-08, T-09) |
+    | CA-15 | Verificado: con cambios, «Cancelar», la X y el atrás del sistema piden descartar; «Seguir editando» conserva lo escrito. La app está fija en vertical, así que la recreación se provocó cambiando el modo oscuro con el formulario abierto: formulario y texto («Prueba Perfil Z») se conservan |
+
+    **Defecto encontrado y corregido:** en «Cambiar contraseña» (diálogo a pantalla completa) no se veían la hora ni los iconos de la barra de estado en el tema claro: la ventana del diálogo no hereda el color de los iconos de la actividad. `ChangePasswordDialog` fija iconos oscuros o claros según la luminancia de la superficie del tema; comprobado en claro y en oscuro. Tras el cambio: `ProfileFormsTest` 13 y `ProfileContentTest` 12 en el emulador, 0 fallos; `lintDebug` sigue con los mismos 23 avisos previos, ninguno en `ui/profile`. **Segundo defecto, corregido a petición de la usuaria (también en el acceso de la 003):** al recrear la pantalla (cambio de modo oscuro) con «Cambiar contraseña» abierto y el foco en un campo vacío, ese campo mostraba «Este campo es obligatorio.»: al destruirse la actividad el campo pierde el foco y eso contaba como salir de él. El login tenía el mismo defecto con el mismo mecanismo. `ui/common/UserBlur.kt` (`rememberUserBlurHandler`) solo avisa de la salida del campo si la pantalla sigue al menos en `STARTED`; lo usan `ProfileTextField` y `AuthTextField`. Tests nuevos con la actividad recreada de verdad (`activityRule.scenario.recreate()`): `ProfileFormsTest.alRecrearLaActividad_elCampoVacioConFocoNoSeMarcaComoObligatorio` y `AuthScreenTest.alRecrearLaActividad_elCampoVacioConFocoNoSeMarcaComoObligatorio`; los dos fallaban antes de la corrección (`REQUIRED` en el ViewModel) y pasan después (`ProfileFormsTest` pasa a `createAndroidComposeRule<ComponentActivity>()`). `connectedDebugAndroidTest` de `AuthScreenTest` 22, `ProfileFormsTest` 14, `ProfileContentTest` 12 y `AppRootTest` 4: 0 fallos. Suite JVM 1679 tests, 0 fallos; `lintDebug` con los mismos 23 avisos previos, ninguno en los archivos tocados. En el emulador: login y «Cambiar contraseña» con el foco en un campo vacío y cambio de modo → sin aviso; en el login, pasar a mano del correo vacío a la contraseña sigue mostrando «Este campo es obligatorio.». También verificado: al volver a primer plano, «Perfil» recoge un nombre cambiado desde otra sesión (fila «Nombre cambiado desde otro dispositivo»). Estado final: contraseña y nombre («QA Categorías») de la cuenta restaurados, modo claro, sin modo avión y la app con la sesión de la cuenta abierta. BG-01 y BG-03 quedan confirmados en ejecución (se anotan en `BACKEND_GAPS.md` en T-14).
+- [x] **T-13 · Accesibilidad manual**
   - **Cubre:** CA-16 · **Depende de:** T-11
   - **Alcance:** TalkBack, fuente al 200 % y modo oscuro en el avatar, «Perfil», los dos formularios (con teclado abierto) y la confirmación de cierre. Restaurar los ajustes del emulador al terminar.
   - **Validación:** lista de pantallas con resultado.
   - **Hecho cuando:** el resultado está registrado, incluido lo que el entorno no permita.
-  - **Evidencia:**
-- [ ] **T-14 · Documentación final**
+  - **Evidencia:** 2026-12-01, emulador «Medium_Phone_API_37.0» (420 dpi), app debug con la cuenta DEV_TEST. Ajustes durante la prueba: `font_scale = 2.0`, modo claro y oscuro (`cmd uimode night`) y `show_ime_with_hard_keyboard = 1` (el emulador tiene teclado físico y, si no, no muestra el de pantalla). Etiquetas y estados leídos del árbol de accesibilidad (`uiautomator dump`); roles y encabezados, del código y de los tests de UI.
+
+    | Pantalla | Fuente 200 % (claro y oscuro) | Accesibilidad |
+    |---|---|---|
+    | Avatar de la cabecera | Visible y entero | Botón «Abrir perfil, inicial Q», 48×48 dp |
+    | «Perfil» | Nada cortado; el correo pasa a dos líneas completo | Título «Perfil» como encabezado; «Volver» con área de 48×48 dp; «Editar nombre», «Cambiar contraseña» y «Cerrar sesión» son filas `Role.Button` de 57 dp de alto con su texto |
+    | «Editar nombre» con teclado | El diálogo sube sobre el teclado; campo, contador «13 / 60», Cancelar y Guardar visibles; con el nombre vacío, «Este campo es obligatorio.» en dos líneas, completo | Campo con etiqueta «Nombre visible»; con TalkBack el foco agrupa etiqueta, valor y contador |
+    | Descarte de cambios | Título en dos líneas y botones apilados, sin cortes | Textos «Descartar» y «Seguir editando» |
+    | «Cambiar contraseña» con teclado | «Repetir nueva contraseña» en dos líneas; «Guardar» queda bajo el teclado y se alcanza desplazando; con los tres vacíos, los tres errores completos | Tres campos de contraseña con su etiqueta; control «Mostrar contraseña» por campo que pasa a «Ocultar contraseña» solo en el pulsado; X «Cancelar» |
+    | Confirmación de cierre | Texto en tres líneas y botones apilados, sin cortes | Título «¿Cerrar sesión?» (TalkBack pone en él el foco al abrirse), texto y botones «Cerrar sesión» y «Cancelar» |
+
+    Modo oscuro: contraste correcto en todas, incluidos los iconos de la barra de estado del diálogo de contraseña (corrección de T-12). **Límites del entorno:** la voz de TalkBack no aparece en `logcat`, así que no se pudo comprobar el texto hablado; las etiquetas, el rol de botón y el estado de mostrar/ocultar sí los comprueban los tests de UI (`MainScreenTest`, `ProfileContentTest`, `ProfileFormsTest`). Los gestos de TalkBack enviados con `adb input swipe` no son fiables (uno abrió la confirmación de cierre), así que solo se recorrió parte de la pantalla con TalkBack y se desactivó antes de seguir; no se confirmó ninguna acción. **Detalle menor, sin cambiar:** si el foco ya está en «Contraseña actual» y se desplaza hasta «Guardar», guardar vacío no vuelve a desplazar ese campo, que queda medio oculto bajo la barra superior (el foco no se mueve porque ya lo tenía); con TalkBack el error se anuncia igual. **Fuera del alcance (002):** con fuente al 200 % los rótulos de la barra inferior se cortan («Movimi…», «Report…»). Restaurado al terminar: `font_scale = 1.0`, modo claro, `show_ime_with_hard_keyboard = 0`, TalkBack desactivado (`accessibility_enabled = 0`), la app en Inicio con la sesión iniciada y el nombre de la cuenta sin cambios.
+- [x] **T-14 · Documentación final**
   - **Cubre:** — · **Depende de:** T-12, T-13
   - **Alcance:** `AGENTS.md` (arquitectura: perfil, `ProfileRoute`, `setDisplayName`, excepción de `SessionAuth` por BG-03; navegación: el avatar abre «Perfil»), `docs/ROADMAP.md` (fila 11 y su estado), `BACKEND_GAPS.md` de la 011 con lo observado en ejecución, nota en `003-auth/SPEC.md` (el botón de cierre de RF-08 ya existe) y copia del contrato si difiere (`docs/backend/api-contract.md` §3.2: `IDENTITY.USER_NOT_FOUND`, que cambiar la contraseña no cierra sesiones). `CLAUDE.md` no se toca.
   - **Validación:** revisar referencias y que cada CA apunte a su evidencia.
   - **Hecho cuando:** los documentos coinciden con lo implementado.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-01. `AGENTS.md`: sección «Perfil» (capas, `ProfileRepositoryImpl`, correo solo en memoria, `HeaderRepository.setDisplayName` con versión, BG-01, `ProfileViewModel` y sus formularios, `ui/common/UserBlur.kt`), excepción de `SessionAuth` ante `IDENTITY.INVALID_CREDENTIALS` (BG-03), `ProfileRoute` y el avatar en «Navegación», y en «Tests» `ProfileFormsTest` y cómo recrear la actividad de verdad. `docs/ROADMAP.md`: fila 11 «Hecha» con lo verificado y lo pendiente, y «### 11. Perfil — Hecha». `BACKEND_GAPS.md`: probado en ejecución; BG-01 confirmada, BG-03 resuelta en la app y confirmada, BG-04 anotada en el contrato y sin probar (requiere borrar un usuario). `003-auth/SPEC.md`: RF-08 y «Fuera de alcance» remiten a la 011, y el avatar figura como modificado por la 011. `docs/backend/api-contract.md` §3.2: `404 IDENTITY.USER_NOT_FOUND` en los tres endpoints, nombre guardado sin espacios, y que cambiar la contraseña no revoca sesiones y su `401` no debe renovar (la sección del backend era idéntica a esta copia, `f0f8c25`). `CLAUDE.md` sin tocar. Referencias comprobadas: existen los archivos y símbolos citados (`UserBlur.kt`, `rememberUserBlurHandler`, `ProfileRoute`, `setDisplayName`, `ProfileFormsTest`) y cada CA de la tabla siguiente apunta a una tarea con evidencia.
 
 ## Criterios y evidencia
 
 | Criterio | Tareas | Estado |
 | --- | --- | --- |
-| CA-01 | T-05, T-06, T-12 | Pendiente |
-| CA-02 | T-03, T-07, T-09, T-12 | Pendiente |
-| CA-03 | T-04, T-07, T-09, T-12 | Pendiente |
-| CA-04 | T-02, T-04, T-07, T-10, T-12 | Pendiente |
-| CA-05 | T-07, T-10, T-12 | Pendiente |
-| CA-06 | T-07, T-10, T-12 | Pendiente |
-| CA-07 | T-03, T-08, T-10, T-12 | Pendiente |
-| CA-08 | T-08, T-10, T-12 | Pendiente |
-| CA-09 | T-01, T-03, T-08, T-10, T-12 | Pendiente |
-| CA-10 | T-08, T-09, T-12 | Pendiente |
-| CA-11 | T-08, T-09, T-12 | Pendiente |
-| CA-12 | T-08, T-09, T-12 | Pendiente |
-| CA-13 | T-04, T-07, T-08, T-10, T-12 | Pendiente |
-| CA-14 | T-07, T-08, T-09, T-12 | Pendiente |
-| CA-15 | T-07, T-10, T-12 | Pendiente |
-| CA-16 | T-06, T-09, T-10, T-13 | Pendiente |
+| CA-01 | T-05, T-06, T-12 | Verificado (T-05, T-06 y a mano desde Inicio y Movimientos); «sin familias» solo por tests |
+| CA-02 | T-03, T-07, T-09, T-12 | Verificado (tests y a mano) |
+| CA-03 | T-04, T-07, T-09, T-12 | Verificado (tests y a mano en modo avión) |
+| CA-04 | T-02, T-04, T-07, T-10, T-12 | Verificado (tests y a mano, también al reabrir sin conexión) |
+| CA-05 | T-07, T-10, T-12 | Verificado (tests y a mano); que no haya petición, por tests |
+| CA-06 | T-07, T-10, T-12 | Verificado (tests y a mano) |
+| CA-07 | T-03, T-08, T-10, T-12 | Verificado (tests y a mano, contraseña restaurada después) |
+| CA-08 | T-08, T-10, T-12 | Verificado (tests y a mano) |
+| CA-09 | T-01, T-03, T-08, T-10, T-12 | Verificado (tests y a mano con una segunda sesión) |
+| CA-10 | T-08, T-09, T-12 | Verificado (tests y a mano con una segunda sesión) |
+| CA-11 | T-08, T-09, T-12 | Verificado (tests y a mano) |
+| CA-12 | T-08, T-09, T-12 | Verificado (tests y a mano en modo avión) |
+| CA-13 | T-04, T-07, T-08, T-10, T-12 | Verificado (tests y a mano); que no haya petición, por tests |
+| CA-14 | T-07, T-08, T-09, T-12 | Verificado por tests (T-07, T-08, T-09); no a mano |
+| CA-15 | T-07, T-10, T-12 | Verificado (tests y a mano recreando con el modo oscuro) |
+| CA-16 | T-06, T-09, T-10, T-13 | Verificado (tests y a mano: fuente 200 %, modo oscuro y árbol de accesibilidad); la voz de TalkBack no se pudo oír |

@@ -34,12 +34,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import com.rocioplata.familyfinaiapp.R
+import com.rocioplata.familyfinaiapp.ui.common.rememberUserBlurHandler
 
 /**
  * Campo de los formularios de «Perfil», como el de la 003: etiqueta visible, error como texto anunciado y, si
  * [onTogglePasswordVisibility] no es nulo, contraseña oculta por defecto con un control para mostrarla. [onBlur] se llama
- * al perder el foco después de haberlo tenido. El cursor empieza al final del texto (al editar el nombre se escribe
- * detrás del actual) y vuelve al final si el ViewModel cambia el texto, por ejemplo al aplicar el tope.
+ * al perder el foco después de haberlo tenido, no al cerrarse o recrearse la pantalla. El cursor empieza al final del
+ * texto (al editar el nombre se escribe detrás del actual) y vuelve al final si el ViewModel cambia el texto, por ejemplo
+ * al aplicar el tope.
  */
 @Composable
 internal fun ProfileTextField(
@@ -55,7 +57,7 @@ internal fun ProfileTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
-    var hadFocus by remember { mutableStateOf(false) }
+    val onFocusChanged = rememberUserBlurHandler(onBlur)
     var edited by remember { mutableStateOf(TextFieldValue(field.value, TextRange(field.value.length))) }
     val shown = if (edited.text == field.value) edited else TextFieldValue(field.value, TextRange(field.value.length))
     val errorText = field.error?.message()
@@ -92,14 +94,7 @@ internal fun ProfileTextField(
         modifier = modifier
             .fillMaxWidth()
             .semantics { if (errorText != null) error(errorText) }
-            .onFocusChanged { focus ->
-                if (focus.isFocused) {
-                    hadFocus = true
-                } else if (hadFocus) {
-                    hadFocus = false
-                    onBlur()
-                }
-            },
+            .onFocusChanged(onFocusChanged),
     )
 }
 

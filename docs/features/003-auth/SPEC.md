@@ -103,7 +103,8 @@ criterios, decisiones del plan y tareas. -->
   en el teléfono. Si el backend responde que la sesión ya no es válida, se
   termina igualmente la sesión local. En esta spec no hay botón para
   ejecutarla; el botón y su confirmación ("Se cerrará tu sesión en todos tus
-  dispositivos") se incorporan en la spec de perfil.
+  dispositivos") se incorporan en la spec de perfil. (Ya existen: «Cerrar
+  sesión» en «Perfil», RF-07 de `011-profile`.)
 - **RF-09:** Al terminar una sesión (RF-07 o RF-08) se eliminan del teléfono la
   sesión y los datos guardados de la cabecera (familias, invitaciones y nombre).
   Tras cerrar sesión, el inicio de sesión aparece con los campos vacíos. Esto
@@ -123,8 +124,10 @@ criterios, decisiones del plan y tareas. -->
 <!-- Exclusiones acordadas, no deducidas por el agente. Si no hay exclusiones
 adicionales, indícalo tras revisarlo con la persona. -->
 
-- Botón de cerrar sesión y su confirmación: spec de perfil (RF-08).
-- Cambiar la contraseña y editar el nombre visible: spec de perfil.
+- Botón de cerrar sesión y su confirmación: spec de perfil (RF-08). Hecho en
+  `011-profile`.
+- Cambiar la contraseña y editar el nombre visible: spec de perfil. Hecho en
+  `011-profile`.
 - Recuperación de contraseña ("Olvidé mi contraseña").
 - Verificación del email por correo y protección completa contra la
   enumeración de cuentas: requiere cambios en el backend (ver
@@ -132,6 +135,7 @@ adicionales, indícalo tras revisarlo con la persona. -->
 - Login con proveedores externos (Google, etc.), biometría o PIN de la app.
 - Cerrar sesión solo en este dispositivo: el backend no lo permite.
 - Que el avatar de la cabecera abra un menú: sigue sin acción (RF-06 de la 002).
+  (Modificado por la 011: el avatar abre «Perfil», no un menú.)
 - Elementos de la referencia visual que no se implementan: "Recordarme" (la
   sesión siempre se conserva, RF-05), "¿Olvidaste tu contraseña?", acceso con
   huella o Face ID, acceso o registro con Google o Apple, indicador de

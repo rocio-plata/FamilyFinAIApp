@@ -43,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -72,6 +71,7 @@ import com.rocioplata.familyfinaiapp.domain.auth.AuthFailure
 import com.rocioplata.familyfinaiapp.domain.auth.AuthValidation
 import com.rocioplata.familyfinaiapp.domain.auth.FieldError
 import com.rocioplata.familyfinaiapp.domain.auth.SessionEndReason
+import com.rocioplata.familyfinaiapp.ui.common.rememberUserBlurHandler
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 
 /** Contenido sin estado de la pantalla de acceso (RF-01, RF-12). */
@@ -306,7 +306,7 @@ private fun RegisterForm(
  * Campo con etiqueta visible. Si [onTogglePasswordVisibility] no es nulo es un campo de contraseña,
  * oculta por defecto, con un control para mostrarla. El error se muestra como texto y se anuncia (RF-03);
  * sin error se muestra la ayuda [helper], si hay.
- * [onBlur] se llama al perder el foco después de haberlo tenido.
+ * [onBlur] se llama al perder el foco después de haberlo tenido, no al cerrarse o recrearse la pantalla.
  */
 @Composable
 private fun AuthTextField(
@@ -323,7 +323,7 @@ private fun AuthTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
-    var hadFocus by remember { mutableStateOf(false) }
+    val onFocusChanged = rememberUserBlurHandler(onBlur)
     val errorText = field.error?.message()
     OutlinedTextField(
         value = field.value,
@@ -356,14 +356,7 @@ private fun AuthTextField(
         modifier = modifier
             .fillMaxWidth()
             .semantics { if (errorText != null) error(errorText) }
-            .onFocusChanged { focus ->
-                if (focus.isFocused) {
-                    hadFocus = true
-                } else if (hadFocus) {
-                    hadFocus = false
-                    onBlur()
-                }
-            },
+            .onFocusChanged(onFocusChanged),
     )
 }
 
