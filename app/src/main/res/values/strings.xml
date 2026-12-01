@@ -652,4 +652,34 @@
     <!-- Perfil (011-profile). -->
     <string name="profile_title">Perfil</string>
     <string name="profile_back_description">Volver</string>
+    <string name="profile_email_label">Correo electrónico</string>
+    <string name="profile_email_loading">Cargando el correo…</string>
+    <string name="profile_email_offline">El correo no está disponible sin conexión.</string>
+    <string name="profile_email_error">No se pudo cargar el correo.</string>
+    <string name="profile_retry">Reintentar</string>
+    <string name="profile_action_edit_name">Editar nombre</string>
+    <string name="profile_action_change_password">Cambiar contraseña</string>
+    <string name="profile_action_logout">Cerrar sesión</string>
+    <string name="profile_logging_out">Cerrando sesión…</string>
+    <string name="profile_logout_title">¿Cerrar sesión?</string>
+    <string name="profile_logout_message">Se cerrará tu sesión en todos tus dispositivos.</string>
+    <string name="profile_logout_confirm">Cerrar sesión</string>
+    <string name="profile_cancel">Cancelar</string>
+    <string name="profile_password_changed">Contraseña actualizada.</string>
+    <string name="profile_name_form_title">Editar nombre</string>
+    <string name="profile_password_form_title">Cambiar contraseña</string>
+    <string name="profile_field_name">Nombre visible</string>
+    <string name="profile_field_current_password">Contraseña actual</string>
+    <string name="profile_field_new_password">Nueva contraseña</string>
+    <string name="profile_field_password_confirmation">Repetir nueva contraseña</string>
+    <string name="profile_name_counter">%1$d / %2$d</string>
+    <string name="profile_save">Guardar</string>
+    <string name="profile_saving">Guardando…</string>
+    <string name="profile_close_form_description">Cancelar</string>
+    <string name="profile_error_wrong_current_password">La contraseña actual no es correcta.</string>
+    <string name="profile_error_name_rejected" tools:ignore="PluralsCandidate">Escribe un nombre de 1 a %1$d caracteres.</string>
+    <string name="profile_discard_title">¿Descartar los cambios?</string>
+    <string name="profile_discard_message">Tienes cambios sin guardar.</string>
+    <string name="profile_discard_confirm">Descartar</string>
+    <string name="profile_discard_keep_editing">Seguir editando</string>
 </resources>

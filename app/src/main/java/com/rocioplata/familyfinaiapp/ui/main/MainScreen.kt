@@ -42,6 +42,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.MovementDetailScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
+import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
 import com.rocioplata.familyfinaiapp.domain.auth.SessionState
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -119,8 +120,12 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
             val key = "${viewModelKey ?: "main"}-categories-${family?.id}"
             val canManage = family?.role == FamilyRole.OWNER
             when {
-                // «Perfil» no depende de una familia (RF-01 de la 011). La pantalla real llega con T-09 de la 011.
-                route == ProfileRoute -> ProfilePlaceholder(onBack = viewModel::managementBack, modifier = modifier)
+                // «Perfil» no depende de una familia (RF-01 de la 011).
+                route == ProfileRoute -> ProfileScreen(
+                    viewModelKey = "${viewModelKey ?: "main"}-profile-${uiState.managementRouteInstance}",
+                    onClose = viewModel::managementBack,
+                    modifier = modifier,
+                )
                 // Crear familia e invitaciones no dependen de una familia: se abren también sin ninguna (RF-24).
                 route == FamilyRoute.Create -> FamilyCreateScreen(
                     viewModelKey = "${viewModelKey ?: "main"}-family-create-${uiState.managementRouteInstance}",
