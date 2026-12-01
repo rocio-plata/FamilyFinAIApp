@@ -9,14 +9,14 @@
 
     <string name="header_family_selector_description">Selector de familia: %1$s, %2$s</string>
     <string name="header_notifications_description">Notificaciones</string>
-    <string name="header_avatar_description">Perfil de usuario</string>
+    <string name="header_avatar_description">Abrir perfil</string>
 
     <plurals name="header_notifications_count_description">
         <item quantity="one">Notificaciones, %d invitación pendiente</item>
         <item quantity="other">Notificaciones, %d invitaciones pendientes</item>
     </plurals>
     <string name="header_local_changes_description">Cambios solo en este dispositivo</string>
-    <string name="header_avatar_initial_description">Perfil de usuario, inicial %1$s</string>
+    <string name="header_avatar_initial_description">Abrir perfil, inicial %1$s</string>
     <string name="header_family_loading">Cargando familias…</string>
     <string name="header_family_error">No se pudieron cargar las familias</string>
     <string name="header_family_error_description">No se pudieron cargar las familias. Toca para reintentar</string>
@@ -648,4 +648,8 @@
     <string name="dashboard_loading">Cargando el resumen del mes…</string>
     <string name="dashboard_error">No se pudo cargar el resumen del mes</string>
     <string name="dashboard_retry">Reintentar</string>
+
+    <!-- Perfil (011-profile). -->
+    <string name="profile_title">Perfil</string>
+    <string name="profile_back_description">Volver</string>
 </resources>

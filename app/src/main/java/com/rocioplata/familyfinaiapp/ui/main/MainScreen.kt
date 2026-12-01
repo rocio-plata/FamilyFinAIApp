@@ -72,6 +72,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
         onManageFamily = viewModel::openFamilyManagement,
         onCreateFamily = viewModel::openFamilyCreate,
         onInvitationsClick = viewModel::openInvitations,
+        onProfileClick = viewModel::openProfile,
         onNoticeConsumed = viewModel::consumeNotice,
         onSelectTab = viewModel::selectTab,
         onManagePaymentMethods = viewModel::openPaymentMethods,
@@ -118,6 +119,8 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
             val key = "${viewModelKey ?: "main"}-categories-${family?.id}"
             val canManage = family?.role == FamilyRole.OWNER
             when {
+                // «Perfil» no depende de una familia (RF-01 de la 011). La pantalla real llega con T-09 de la 011.
+                route == ProfileRoute -> ProfilePlaceholder(onBack = viewModel::managementBack, modifier = modifier)
                 // Crear familia e invitaciones no dependen de una familia: se abren también sin ninguna (RF-24).
                 route == FamilyRoute.Create -> FamilyCreateScreen(
                     viewModelKey = "${viewModelKey ?: "main"}-family-create-${uiState.managementRouteInstance}",
@@ -223,6 +226,7 @@ fun MainScreen(
     onManageFamily: () -> Unit = {},
     onCreateFamily: () -> Unit = {},
     onInvitationsClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     onNoticeConsumed: () -> Unit = {},
     onManagePaymentMethods: () -> Unit = {},
     onAddMovement: () -> Unit = {},
@@ -260,6 +264,7 @@ fun MainScreen(
         onManageFamily = onManageFamily,
         onCreateFamily = onCreateFamily,
         onInvitationsClick = onInvitationsClick,
+        onProfileClick = onProfileClick,
         onNoticeConsumed = onNoticeConsumed,
         onManagePaymentMethods = onManagePaymentMethods,
         onAddMovement = onAddMovement,
@@ -277,6 +282,7 @@ private fun ManagementPlaceholder(route: ManagementRoute, onBack: () -> Unit, mo
         is CategoriesRoute -> CategoriesPlaceholder(onBack = onBack, modifier = modifier)
         is MovementRoute -> MovementRoutePlaceholder(route, onBack = onBack, modifier = modifier)
         is FamilyRoute, InvitationsRoute -> FamilyRoutePlaceholder(route, onBack = onBack, modifier = modifier)
+        ProfileRoute -> ProfilePlaceholder(onBack = onBack, modifier = modifier)
     }
 }
 
@@ -294,6 +300,7 @@ fun MainScreenContent(
     onManageFamily: () -> Unit = {},
     onCreateFamily: () -> Unit = {},
     onInvitationsClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     onNoticeConsumed: () -> Unit = {},
     onManagePaymentMethods: () -> Unit = {},
     onAddMovement: () -> Unit = {},
@@ -338,6 +345,7 @@ fun MainScreenContent(
                     onFamilyClick = onFamilyClick,
                     onRetry = onRetry,
                     onNotificationsClick = onInvitationsClick,
+                    onProfileClick = onProfileClick,
                     modifier = Modifier.windowInsetsPadding(
                         WindowInsets.safeDrawing.only(
                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,

@@ -76,7 +76,7 @@ class MainScreenBehaviorTest {
         listOf(
             "Selector de familia: Familia Plata, Propietario",
             "Notificaciones",
-            "Perfil de usuario, inicial R",
+            "Abrir perfil, inicial R",
             "Agregar",
         ).forEach { description ->
             composeTestRule.onNodeWithContentDescription(description).assertIsDisplayed()

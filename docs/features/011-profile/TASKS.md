@@ -48,18 +48,18 @@ Las contraseñas de las cuentas de prueba nunca se escriben en este documento.
 
 ## Navegación
 
-- [ ] **T-05 · Ruta «Perfil» en `MainViewModel`**
+- [x] **T-05 · Ruta «Perfil» en `MainViewModel`**
   - **Cubre:** RF-01 (CA-01) · **Depende de:** —
   - **Alcance:** `data object ProfileRoute : ManagementRoute`. `MainViewModel.openProfile()`: se abre sin familia (como `InvitationsRoute`) y solo sin otra gestión abierta; `managementBack()` la cierra sin cambiar la pestaña; no se cierra al desaparecer la familia activa. Rama en `ManagementPlaceholder` con un `ProfilePlaceholder` nuevo.
   - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.ui.main.MainViewModelTest"`: abre con y sin familias y desde cualquier pestaña; no se abre sobre otra gestión; atrás vuelve a la misma pestaña; perder la familia activa no la cierra.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:**
-- [ ] **T-06 · El avatar abre «Perfil»**
+  - **Evidencia:** 2026-12-01. `ProfileRoute` en `ui/main/ManagementRoute.kt`; `MainViewModel.openProfile()`; en `openRoute`, `ProfileRoute` no está ligada a familia y solo se abre sin otra gestión (como `InvitationsRoute`); `managementBack()` la cierra. Al no llevar familia, la vigilancia de la familia activa no la cierra ni avisa. `ui/main/ProfilePlaceholder.kt` (etiqueta `profile_screen`, flecha `profile_back`, cadenas `profile_title` y `profile_back_description`) y rama en `ManagementPlaceholder`; mientras no llegue T-09, `MainScreen.managementContent` también muestra el placeholder para `ProfileRoute`. `./gradlew :app:testDebugUnitTest --tests "…ui.main.MainViewModelTest"` → BUILD SUCCESSFUL; 101 tests (5 nuevos: se abre desde cada pestaña y atrás vuelve a la misma; se abre sin familias y con las familias sin cargar; no se abre sobre otra gestión ni otra sobre ella; no se cierra ni avisa si cambian o se pierden las familias; abrirlo desde el selector lo cierra), 0 fallos. Mutación: ligada a la familia fallan 2 tests (sin familias y familias perdidas); restaurado.
+- [x] **T-06 · El avatar abre «Perfil»**
   - **Cubre:** RF-01 (CA-01, CA-16) · **Depende de:** T-05
   - **Alcance:** `MainHeader`: `Avatar` con `onClick`, `Role.Button` y etiqueta «Abrir perfil» (con la inicial si la hay), sin cambiar su aspecto ni su área táctil. `MainScreen` (ambas sobrecargas) recibe `onProfileClick` y lo conecta a `openProfile`. `TestMainHost` reproduce la apertura. Nota en `002-main-header/SPEC.md`: RF-06 sustituido por RF-01 de la 011.
   - **Validación:** `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.rocioplata.familyfinaiapp.ui.main.MainScreenTest`: el avatar se anuncia como botón con su etiqueta; tocarlo desde cada pestaña y sin familias muestra «Perfil» sin cabecera ni barra; atrás vuelve a la pestaña. (Ningún test de UI comprobaba el avatar inactivo de CA-08 de la 002; no hay test que retirar.)
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-01. `MainHeader`: `Avatar` con `clip(CircleShape)` y `clickable(role = Role.Button)` sobre los 48 dp antes del relleno, sin cambiar su aspecto; etiqueta «Abrir perfil» o «Abrir perfil, inicial X» (cadenas `header_avatar_*`, antes «Perfil de usuario…»). `onProfileClick` en `MainHeader`, en las dos sobrecargas de `MainScreen` y en `MainScreenContent`; la entrada con estado lo conecta a `openProfile`. `TestMainHost` abre `ProfileRoute` y muestra `ProfilePlaceholder`. `MainScreenTest` y `MainScreenBehaviorTest` usan la etiqueta nueva. Nota en `002-main-header/SPEC.md` (RF-06 y CA-08 modificados por la 011). `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest -P…class=…MainScreenTest,…MainScreenBehaviorTest` → BUILD SUCCESSFUL; emulador «Medium_Phone_API_37.0»: `MainScreenTest` 48 (4 nuevos: el avatar tiene acción, rol botón y área táctil de 48 × 48 dp; sin nombre se etiqueta «Abrir perfil»; desde cada pestaña abre «Perfil» sin cabecera, pestañas ni «+» y la flecha vuelve a esa pestaña; sin familias se abre y el atrás del sistema vuelve) y `MainScreenBehaviorTest` 7, 0 fallos (leído de `app/build/outputs/androidTest-results/connected/debug`, de esta ejecución). App reinstalada después (`installDebug`). Suite JVM completa: 1634 tests, 0 fallos, 0 errores, 0 omitidos. No se ejecutó `lintDebug` en esta sección.
 
 ## Pantalla de perfil
 

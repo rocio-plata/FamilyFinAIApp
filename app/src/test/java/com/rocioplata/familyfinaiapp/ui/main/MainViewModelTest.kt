@@ -1541,4 +1541,91 @@ class MainViewModelTest {
 
         assertEquals(listOf("f-3", "f-1"), vm.order())
     }
+
+    // --- Perfil (011, T-05) ---
+
+    @Test
+    fun perfil_seAbreDesdeCadaPestanaYAtrasVuelveALaMisma() = runTest {
+        val (_, vm) = createWithFamilies(plata, depto)
+
+        for (tab in MainDestination.entries) {
+            vm.selectTab(tab)
+            vm.openProfile()
+            advanceUntilIdle()
+            assertEquals("desde $tab", ProfileRoute, vm.route())
+
+            vm.managementBack()
+            advanceUntilIdle()
+            assertNull("desde $tab", vm.route())
+            assertEquals(tab, vm.uiState.value.selectedTab)
+        }
+    }
+
+    @Test
+    fun perfil_seAbreSinFamilias_yConLasFamiliasSinCargar() = runTest {
+        val (_, empty) = createWithFamilies()
+        assertEquals(FamiliesState.NoData, empty.uiState.value.families)
+        empty.openProfile()
+        advanceUntilIdle()
+        assertEquals(ProfileRoute, empty.route())
+
+        val repo = FakeRepository().apply { onRefresh = { HeaderRefreshResult(families = HeaderFailure.Network) } }
+        val failed = create(repo)
+        assertEquals(FamiliesState.Error, failed.uiState.value.families)
+        failed.openProfile()
+        advanceUntilIdle()
+        assertEquals(ProfileRoute, failed.route())
+    }
+
+    @Test
+    fun perfil_noSeAbreSobreOtraGestion_niOtraSobreEl() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openCategories()
+        advanceUntilIdle()
+        vm.openProfile()
+        advanceUntilIdle()
+        assertEquals(CategoriesRoute.List, vm.route())
+        vm.managementBack()
+        advanceUntilIdle()
+
+        vm.openProfile()
+        advanceUntilIdle()
+        vm.openInvitations()
+        vm.openFamilyCreate()
+        vm.openFamilyManagement()
+        vm.openPaymentMethods()
+        vm.openCategories()
+        vm.openMovementCreate()
+        advanceUntilIdle()
+        assertEquals(ProfileRoute, vm.route())
+    }
+
+    @Test
+    fun perfil_noSeCierraNiAvisaSiCambianOSePierdenLasFamilias() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.openProfile()
+        advanceUntilIdle()
+
+        repo.data.value = families(depto)
+        advanceUntilIdle()
+        assertEquals(ProfileRoute, vm.route())
+
+        repo.data.value = families()
+        advanceUntilIdle()
+        assertEquals(ProfileRoute, vm.route())
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun perfil_abrirloDesdeElSelector_loCierra() = runTest {
+        val (_, vm) = createWithFamilies(plata, depto)
+        vm.openSelector()
+        advanceUntilIdle()
+
+        vm.openProfile()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.selectorOpen)
+        assertEquals(ProfileRoute, vm.route())
+    }
 }
