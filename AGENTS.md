@@ -32,15 +32,24 @@ comportamiento observable, el alcance o la persistencia.
 
 ## Entorno de desarrollo
 
-Los builds debug dependen de la tarea `checkDevProperties` (enganchada a
-`preDebugBuild`), que falla si `local.properties` (no versionado) no define
-`DEV_EMAIL` y `DEV_PASSWORD`, o si `DEV_TARGET` no es `emulator`
-(`http://10.0.2.2:3000`) o `device` (`http://localhost:3000`, requiere
-`adb reverse tcp:3000 tcp:3000`). `adb reverse` también sirve para el emulador:
-con `DEV_TARGET=device` fijo, `scripts/dev-reverse.sh` lo aplica a todos los
-dispositivos y emuladores conectados (repetir tras reiniciarlos).
-`BACKEND_BASE_URL` lo sobrescribe. Estos valores llegan como campos
-`BuildConfig`; en release quedan vacíos. Nunca escribir sus valores en código,
+Cada variante apunta a un backend distinto a través de `BuildConfig.BACKEND_BASE_URL`:
+
+- **debug** (desarrollo y pruebas locales): `http://localhost:3000`, el valor por
+  defecto (`DEV_TARGET=device`). Requiere `adb reverse tcp:3000 tcp:3000` en el
+  emulador o dispositivo; `scripts/dev-reverse.sh` lo aplica a todos los
+  conectados (repetir tras reiniciarlos). En `local.properties` (no versionado),
+  `DEV_TARGET=emulator` usa `http://10.0.2.2:3000` y `BACKEND_BASE_URL`
+  sobrescribe el destino. La tarea `checkDevProperties` (enganchada a
+  `preDebugBuild`) falla si `DEV_TARGET` no es `emulator` ni `device` y no hay
+  `BACKEND_BASE_URL`.
+- **release** (producción): `https://familyfinai-backend.onrender.com`, definida en
+  `app/build.gradle.kts`; `local.properties` no la modifica. Se firma con las
+  propiedades `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` y
+  `RELEASE_KEY_PASSWORD` de `local.properties`: sin ninguna, el APK sale sin
+  firmar; si falta alguna o el keystore no existe, `checkReleaseSigning` falla. El
+  keystore y sus contraseñas nunca se versionan.
+
+Las credenciales de desarrollo de `local.properties` nunca se escriben en código,
 logs ni documentación.
 
 minSdk 34, target/compileSdk 36, Java 11.

@@ -202,18 +202,49 @@ El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/RO
 
 ### Configuración
 
-La URL del backend **no se escribe en el código**: sale de `local.properties` (archivo local, no versionado) y llega al build de debug como un campo `BuildConfig`. En release queda vacía: todavía no hay una URL de producción definida.
+Cada variante apunta a un backend distinto, que llega a la app como un campo `BuildConfig`:
+
+| Variante | Backend | Dónde se define |
+| --- | --- | --- |
+| `debug` (desarrollo) | `http://localhost:3000` | Valor por defecto; ajustable en `local.properties` |
+| `release` (producción) | `https://familyfinai-backend.onrender.com` | `app/build.gradle.kts`; `local.properties` no la modifica |
+
+Para que `localhost` llegue al backend de tu PC, ejecuta `scripts/dev-reverse.sh` (aplica `adb reverse tcp:3000 tcp:3000` a todos los dispositivos y emuladores conectados; repítelo tras reiniciarlos).
+
+El destino de `debug` se puede cambiar en `local.properties` (archivo local, no versionado):
 
 | Propiedad | Valor | Para qué |
 | --- | --- | --- |
-| `DEV_TARGET=emulator` (por defecto) | `http://10.0.2.2:3000` | Emulador → backend local |
-| `DEV_TARGET=device` | `http://localhost:3000` | Dispositivo físico o emulador con `adb reverse tcp:3000 tcp:3000`; `scripts/dev-reverse.sh` lo aplica a todos los conectados (repítelo tras reiniciarlos) |
+| `DEV_TARGET=device` (por defecto) | `http://localhost:3000` | Dispositivo físico o emulador con `adb reverse` |
+| `DEV_TARGET=emulator` | `http://10.0.2.2:3000` | Emulador → backend local, sin `adb reverse` |
 | `BACKEND_BASE_URL=<url>` | la que indiques | Sobrescribe a `DEV_TARGET` (por ejemplo, la IP de tu PC) |
 
 Un `DEV_TARGET` distinto de `emulator` y `device` (sin `BACKEND_BASE_URL`) hace fallar el build de debug con un mensaje claro.
 
 > [!WARNING]
-> El tráfico sin cifrar (HTTP) solo se permite en builds de debug y solo hacia `10.0.2.2` y `localhost`. Producción exigirá HTTPS. La app no contiene secretos: ni credenciales de base de datos ni API keys de proveedores de IA.
+> El tráfico sin cifrar (HTTP) solo se permite en builds de debug y solo hacia `10.0.2.2` y `localhost`. Release solo admite HTTPS. La app no contiene secretos: ni credenciales de base de datos ni API keys de proveedores de IA.
+
+### Firma e instalación de release
+
+Android solo instala APK firmados. La clave se crea una vez y se guarda **fuera del repositorio**:
+
+```bash
+mkdir -p ~/keystores
+keytool -genkeypair -v -keystore ~/keystores/familyfin-release.jks -alias familyfin -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=FamilyFin AI"
+```
+
+Después añade a `local.properties` (la ruta debe ser absoluta; `~` no se expande, y una `\` en la contraseña se escribe `\\`):
+
+```properties
+RELEASE_STORE_FILE=/ruta/absoluta/familyfin-release.jks
+RELEASE_STORE_PASSWORD=<tu contraseña>
+RELEASE_KEY_ALIAS=familyfin
+RELEASE_KEY_PASSWORD=<tu contraseña>
+```
+
+Con eso, `./gradlew :app:assembleRelease` genera `app/build/outputs/apk/release/app-release.apk` e `./gradlew :app:installRelease` lo instala. Sin esas propiedades el APK sale sin firmar; si falta alguna, el build falla.
+
+`debug` y `release` comparten `applicationId`, así que una reemplaza a la otra y, al cambiar de firma, hay que desinstalar antes (se borran los datos locales de la app). Guarda una copia del keystore y de su contraseña: sin ellos no se puede actualizar una app ya instalada.
 
 ### Comandos
 
