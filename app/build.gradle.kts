@@ -98,7 +98,7 @@ dependencies {
 
 val invalidDevTarget = devTarget !in devTargetUrls && localProperties.getProperty("BACKEND_BASE_URL").isNullOrBlank()
 
-val checkDevProperties by tasks.registering {
+val checkDevProperties = tasks.register("checkDevProperties") {
     val invalidTarget = invalidDevTarget
     val target = devTarget
     doLast {
