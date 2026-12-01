@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.movements
 
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.Tag
+import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.domain.movements.DateError
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
@@ -77,6 +78,8 @@ data class MovementFormUiState(
      * con lo pendiente y [notice] dice qué falló (RF-10, CA-13).
      */
     val savedPartially: Boolean = false,
+    /** Resultado del monto mientras [amountText] suma o resta varios montos (RF-18); nulo si es uno solo. */
+    val amountPreview: Money? = null,
 ) {
     val currencyMissing: Boolean get() = currency == null
 }

@@ -6,6 +6,7 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.categories.Tag
 import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
+import com.rocioplata.familyfinaiapp.domain.money.AmountOperator
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.domain.movements.CategoryChange
@@ -1648,6 +1649,156 @@ class MovementFormViewModelTest {
         advanceUntilIdle()
 
         assertEquals(0, moved)
+        assertEquals(1, rig.closed())
+    }
+
+    // --- Monto con sumas y restas (RF-18, CA-27, CA-28) ---
+
+    // Como la persona: cada monto se escribe detrás de lo que ya muestra el campo.
+    private fun TestScope.typeExpression(rig: Rig, vararg parts: Any) = parts.forEach { part ->
+        when (part) {
+            is AmountOperator -> rig.vm.onAmountOperator(part)
+            else -> rig.vm.onAmountChange(rig.state.amountText + part)
+        }
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun operadores_construyenLaExpresion_yMuestranElResultado() = runTest {
+        val rig = create()
+
+        typeExpression(rig, "1500", AmountOperator.PLUS, "2300", AmountOperator.MINUS, "200")
+        advanceUntilIdle()
+
+        assertEquals("1500+2300-200", rig.state.amountText)
+        assertEquals(Money(3_600, "CLP"), rig.state.amountPreview)
+    }
+
+    @Test
+    fun unSoloMonto_noTieneResultadoAparte() = runTest {
+        val rig = create()
+        rig.vm.onAmountChange("1500")
+        advanceUntilIdle()
+
+        assertNull(rig.state.amountPreview)
+    }
+
+    @Test
+    fun operadorConElCampoVacio_noEscribe_yUnoTrasOtroDejaElUltimo() = runTest {
+        val rig = create()
+
+        rig.vm.onAmountOperator(AmountOperator.PLUS)
+        advanceUntilIdle()
+        assertEquals("", rig.state.amountText)
+
+        typeExpression(rig, "1500", AmountOperator.PLUS, AmountOperator.MINUS)
+        advanceUntilIdle()
+        assertEquals("1500-", rig.state.amountText)
+    }
+
+    @Test
+    fun resultadoNegativo_seVeEnElResultado() = runTest {
+        val rig = create()
+        typeExpression(rig, "200", AmountOperator.MINUS, "500")
+        advanceUntilIdle()
+
+        assertEquals(Money(-300, "CLP"), rig.state.amountPreview)
+    }
+
+    @Test
+    fun alSalirDelCampo_laExpresionPasaASuResultado() = runTest {
+        val usd = create(currency = "USD")
+        typeExpression(usd, "10,50", AmountOperator.PLUS, "2")
+        usd.vm.onAmountFocusLost()
+        advanceUntilIdle()
+
+        assertEquals("12,50", usd.state.amountText)
+        assertNull(usd.state.amountPreview)
+        assertNull(usd.state.errors.amount)
+    }
+
+    @Test
+    fun alSalirDelCampo_conResultadoNoValido_seConservaYSeAvisa() = runTest {
+        val negative = create()
+        typeExpression(negative, "200", AmountOperator.MINUS, "500")
+        negative.vm.onAmountFocusLost()
+        advanceUntilIdle()
+        assertEquals("200-500", negative.state.amountText)
+        assertEquals(AmountError.MUST_BE_POSITIVE, negative.state.errors.amount)
+
+        val tooLarge = create()
+        typeExpression(tooLarge, "999999999999", AmountOperator.PLUS, "1")
+        tooLarge.vm.onAmountFocusLost()
+        advanceUntilIdle()
+        assertEquals("999999999999+1", tooLarge.state.amountText)
+        assertEquals(AmountError.TOO_LARGE, tooLarge.state.errors.amount)
+
+        // Escribir de nuevo quita el aviso.
+        tooLarge.vm.onAmountChange("999999999999+")
+        advanceUntilIdle()
+        assertNull(tooLarge.state.errors.amount)
+    }
+
+    @Test
+    fun alSalirDelCampo_unSoloMonto_noCambiaNiAvisa() = runTest {
+        val rig = create()
+        rig.vm.onAmountChange("0")
+        rig.vm.onAmountFocusLost()
+        rig.vm.onAmountFocusLost()
+        advanceUntilIdle()
+
+        assertEquals("0", rig.state.amountText)
+        assertNull(rig.state.errors.amount)
+    }
+
+    @Test
+    fun alta_guardaElResultadoDeLaExpresion() = runTest {
+        val rig = createFilled()
+        rig.vm.onAmountChange("")
+        advanceUntilIdle()
+        typeExpression(rig, "1500", AmountOperator.PLUS, "2300", AmountOperator.MINUS, "200")
+
+        rig.vm.save()
+        advanceUntilIdle()
+
+        assertEquals(Money(3_600, "CLP"), rig.movements.created.single().amount)
+    }
+
+    @Test
+    fun alta_conResultadoNoValido_noGuarda_yConservaLaExpresion() = runTest {
+        val rig = createFilled()
+        rig.vm.onAmountChange("200-500")
+
+        rig.vm.save()
+        advanceUntilIdle()
+
+        assertTrue(rig.movements.created.isEmpty())
+        assertEquals("200-500", rig.state.amountText)
+        assertEquals(AmountError.MUST_BE_POSITIVE, rig.state.errors.amount)
+        assertFalse(rig.state.isSaving)
+    }
+
+    @Test
+    fun edicion_sumarAlMontoExistente_enviaElResultado() = runTest {
+        val rig = createEdit()
+        typeExpression(rig, AmountOperator.PLUS, "4100")
+
+        rig.vm.save()
+        advanceUntilIdle()
+
+        assertEquals(Money(50_000, "CLP"), rig.movements.edited.single().changes.amount)
+    }
+
+    @Test
+    fun edicion_expresionQueDaElMismoMonto_noCuentaComoCambio() = runTest {
+        val rig = createEdit()
+        typeExpression(rig, AmountOperator.PLUS, "0")
+        advanceUntilIdle()
+
+        rig.vm.requestClose()
+        advanceUntilIdle()
+
+        assertFalse(rig.state.confirmingDiscard)
         assertEquals(1, rig.closed())
     }
 }

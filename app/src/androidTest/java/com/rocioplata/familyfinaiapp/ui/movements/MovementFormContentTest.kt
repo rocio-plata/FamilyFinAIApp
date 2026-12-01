@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.categories.Category
@@ -34,6 +38,8 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.categories.Tag
 import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
+import com.rocioplata.familyfinaiapp.domain.money.AmountOperator
+import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.domain.movements.DateError
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
@@ -43,6 +49,7 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import org.junit.Assert.assertEquals
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +60,9 @@ import java.time.LocalDate
 class MovementFormContentTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @After
+    fun hideKeyboard() = closeSoftKeyboard()
 
     private val today = LocalDate.of(2026, 11, 16)
     private val food = Category(
@@ -86,15 +96,18 @@ class MovementFormContentTest {
         isEditing: Boolean = false,
         isLoadingMovement: Boolean = false,
         savedPartially: Boolean = false,
+        amountPreview: Money? = null,
     ) = MovementFormUiState(
         type, amount, currency, title, categories, categoryId, tags, tagId, methods, methodId, date, today, note,
         errors, options, noCategories, noPaymentMethods, isSaving, confirmingDiscard, notice,
-        isEditing, isLoadingMovement, savedPartially,
+        isEditing, isLoadingMovement, savedPartially, amountPreview,
     )
 
     private class Calls {
         val types = mutableListOf<MovementType>()
         val amounts = mutableListOf<String>()
+        val operators = mutableListOf<AmountOperator>()
+        var amountFocusLost = 0
         val titles = mutableListOf<String>()
         val categories = mutableListOf<String>()
         val tags = mutableListOf<String?>()
@@ -118,6 +131,8 @@ class MovementFormContentTest {
                     onClose = { calls.close++ },
                     onTypeChange = { calls.types += it },
                     onAmountChange = { calls.amounts += it },
+                    onAmountOperator = { calls.operators += it },
+                    onAmountFocusLost = { calls.amountFocusLost++ },
                     onTitleChange = { calls.titles += it },
                     onCategorySelect = { calls.categories += it },
                     onTagSelect = { calls.tags += it },
@@ -249,6 +264,68 @@ class MovementFormContentTest {
         show(state(amount = "0", errors = MovementFormErrors(amount = AmountError.MUST_BE_POSITIVE)))
 
         composeTestRule.onNodeWithText("El monto debe ser mayor que cero.").assertIsDisplayed()
+    }
+
+    // --- Monto con sumas y restas (RF-18) ---
+
+    @Test
+    fun thePlusAndMinusButtonsReportTheirAction_andKeepTheFocusOnTheAmount() {
+        val calls = show(state(amount = "1500"))
+
+        composeTestRule.onNodeWithTag("movement_form_amount").performClick()
+        composeTestRule.onNodeWithContentDescription("Sumar").performClick()
+        composeTestRule.onNodeWithContentDescription("Restar").performClick()
+
+        assertEquals(listOf(AmountOperator.PLUS, AmountOperator.MINUS), calls.operators)
+        composeTestRule.onNodeWithTag("movement_form_amount").assertIsFocused()
+        assertEquals(0, calls.amountFocusLost)
+    }
+
+    @Test
+    fun anExpressionShowsItsResultBelowTheAmount() {
+        val result = Money(3_600, "CLP")
+        show(state(amount = "1500+2300-200", amountPreview = result))
+
+        composeTestRule.onNodeWithText("= ${result.formatted()}").assertIsDisplayed()
+    }
+
+    @Test
+    fun theWarningTakesPrecedenceOverTheResult() {
+        val result = Money(-300, "CLP")
+        show(
+            state(
+                amount = "200-500", amountPreview = result,
+                errors = MovementFormErrors(amount = AmountError.MUST_BE_POSITIVE),
+            ),
+        )
+
+        composeTestRule.onNodeWithText("El monto debe ser mayor que cero.").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("= ${result.formatted()}").assertCountEquals(0)
+    }
+
+    @Test
+    fun aResultThatIsTooLargeHasItsOwnWarning() {
+        show(state(amount = "999999999999+1", errors = MovementFormErrors(amount = AmountError.TOO_LARGE)))
+
+        composeTestRule.onNodeWithText("El monto es demasiado grande.").assertIsDisplayed()
+    }
+
+    @Test
+    fun leavingTheAmountReportsIt() {
+        val calls = show(state(amount = "1500+"))
+
+        composeTestRule.onNodeWithTag("movement_form_amount").performClick()
+        composeTestRule.onNodeWithTag("movement_form_title").performClick()
+
+        assertEquals(1, calls.amountFocusLost)
+    }
+
+    @Test
+    fun thePlusAndMinusButtonsAreDisabledWhileSaving() {
+        show(state(amount = "1500", isSaving = true))
+
+        composeTestRule.onNodeWithTag("movement_form_amount_PLUS").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("movement_form_amount_MINUS").assertIsNotEnabled()
     }
 
     @Test
@@ -402,7 +479,8 @@ class MovementFormContentTest {
                 MovementFormContent(
                     state = state(amount = amount, title = title),
                     familyName = "Familia Plata", onClose = {}, onTypeChange = {},
-                    onAmountChange = { amount = it }, onTitleChange = { title = it }, onCategorySelect = {},
+                    onAmountChange = { amount = it }, onAmountOperator = {}, onAmountFocusLost = {},
+                    onTitleChange = { title = it }, onCategorySelect = {},
                     onTagSelect = {}, onPaymentMethodSelect = {}, onToday = {}, onYesterday = {}, onDateSelect = {},
                     onNoteChange = {}, onSave = {}, onRetryOptions = {}, onConfirmDiscard = {},
                     onDismissDiscard = {}, onNoticeConsumed = {},
@@ -561,7 +639,8 @@ class MovementFormContentTest {
                 FamilyFinAIAppTheme {
                     MovementFormContent(
                         state = state(categories = many), familyName = "Familia", onClose = {}, onTypeChange = {},
-                        onAmountChange = {}, onTitleChange = {}, onCategorySelect = {}, onTagSelect = {},
+                        onAmountChange = {}, onAmountOperator = {}, onAmountFocusLost = {}, onTitleChange = {},
+                        onCategorySelect = {}, onTagSelect = {},
                         onPaymentMethodSelect = {}, onToday = {}, onYesterday = {}, onDateSelect = {}, onNoteChange = {},
                         onSave = {}, onRetryOptions = {}, onConfirmDiscard = {}, onDismissDiscard = {},
                         onNoticeConsumed = {},

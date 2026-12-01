@@ -10,9 +10,12 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.categories.Tag
 import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
 import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.money.AmountEvaluation
+import com.rocioplata.familyfinaiapp.domain.money.AmountOperator
 import com.rocioplata.familyfinaiapp.domain.money.MoneyInput
 import com.rocioplata.familyfinaiapp.domain.movements.CategoryChange
 import com.rocioplata.familyfinaiapp.domain.movements.DateError
+import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.domain.movements.FieldValidation
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementChanges
@@ -139,6 +142,15 @@ class MovementFormViewModel(
         edit { it.copy(amountText = MoneyInput.filter(text, fractionDigits(it.original)), errors = it.errors.copy(amount = null)) }
     }
 
+    /** Botones "+" y "−" del monto (RF-18): añaden el signo al final; el filtro ignora uno inicial y uno repetido. */
+    fun onAmountOperator(operator: AmountOperator) = onAmountChange(fields.value.amountText + operator.symbol)
+
+    /**
+     * La persona salió del campo de monto (RF-18): una expresión se reemplaza por su resultado; si el resultado no es
+     * un monto válido, se conserva y se avisa junto al campo. Un solo monto no cambia ni se valida aquí (CA-06).
+     */
+    fun onAmountFocusLost() = edit(::resolvingAmount)
+
     fun onTitleChange(text: String) {
         edit { it.copy(title = text.take(MovementValidation.MAX_TITLE_LENGTH), errors = it.errors.copy(title = null)) }
     }
@@ -189,8 +201,10 @@ class MovementFormViewModel(
      * operación a la vez: `isSaving` se fija antes de lanzar la corrutina.
      */
     fun save() {
+        if (fields.value.isSaving || fields.value.confirmingDiscard || (isEdit && fields.value.original == null)) return
+        // Lo que se guarda, y lo que queda en el campo si el guardado falla, es el resultado de la expresión (RF-18).
+        edit(::resolvingAmount)
         val current = fields.value
-        if (current.isSaving || current.confirmingDiscard || (isEdit && current.original == null)) return
         val valid = validate(current, currentState()) ?: return
         val original = current.original
         if (original == null) {
@@ -245,6 +259,17 @@ class MovementFormViewModel(
         initialMonth = YearMonth.from(movement.date)
     }
 
+    private fun resolvingAmount(current: Fields): Fields {
+        if (!MoneyInput.isExpression(current.amountText)) return current
+        val digits = fractionDigits(current.original)
+        val resolved = MoneyInput.resolve(current.amountText, digits)
+            ?: return current.copy(errors = current.errors.copy(amount = amountError(current.amountText, digits)))
+        return current.copy(amountText = resolved, errors = current.errors.copy(amount = null))
+    }
+
+    private fun amountError(text: String, digits: Int): AmountError? =
+        (MovementValidation.validateAmount(MoneyInput.evaluate(text, digits)) as? FieldValidation.Invalid)?.error
+
     // Mientras se guarda, o mientras se lee el movimiento que se edita, el formulario no cambia.
     private fun edit(transform: (Fields) -> Fields) {
         fields.update { if (it.isSaving || (isEdit && it.original == null)) it else transform(it) }
@@ -275,7 +300,7 @@ class MovementFormViewModel(
     private fun validate(current: Fields, state: MovementFormUiState): Valid? {
         // Sin moneda válida no hay nada que guardar: la pantalla lo explica y deshabilita "Guardar" (RF-05).
         val currency = currencyFor(current.original) ?: return null
-        val amount = MovementValidation.validateAmount(MoneyInput.parse(current.amountText, fractionDigits(current.original)))
+        val amount = MovementValidation.validateAmount(MoneyInput.evaluate(current.amountText, fractionDigits(current.original)))
         val title = MovementValidation.validateTitle(current.title)
         val note = MovementValidation.validateNote(current.note)
         val date = MovementValidation.validateDate(current.date, today)
@@ -418,7 +443,8 @@ class MovementFormViewModel(
         if (isEdit) {
             // El descarte compara con el movimiento original, no con un formulario vacío (CA-19).
             if (original == null) return false
-            return MoneyInput.parse(current.amountText, fractionDigits(original)) != original.amount.amountMinor ||
+            return MoneyInput.evaluate(current.amountText, fractionDigits(original)) !=
+                AmountEvaluation.Value(original.amount.amountMinor) ||
                 current.title.trim() != original.title || current.note.trim() != original.note.orEmpty() ||
                 current.date != original.date || current.categoryId != original.categoryId ||
                 current.tagId != original.tagId || current.paymentMethodId != original.paymentMethodId
@@ -475,6 +501,7 @@ class MovementFormViewModel(
         return MovementFormUiState(
             type = fields.type,
             amountText = fields.amountText,
+            amountPreview = amountPreview(fields.amountText, original),
             currency = currencyFor(original),
             title = fields.title,
             categories = availableCategories,
@@ -504,6 +531,14 @@ class MovementFormViewModel(
             isLoadingMovement = isEdit && original == null,
             savedPartially = fields.savedPartially,
         )
+    }
+
+    // Resultado de una expresión mientras se escribe (RF-18), también cero o negativo para que se vea por qué no vale.
+    private fun amountPreview(text: String, original: Movement?): Money? {
+        val currency = currencyFor(original) ?: return null
+        if (!MoneyInput.isExpression(text)) return null
+        val value = MoneyInput.evaluate(text, fractionDigits(original)) as? AmountEvaluation.Value ?: return null
+        return Money(value.amountMinor, currency)
     }
 
     // Una etiqueta se ofrece si está activa o, al editar, si es la actual del movimiento en su categoría.

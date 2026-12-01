@@ -1,6 +1,7 @@
 # SPEC: Movimientos
 
 **Estado:** Aprobada <!-- Borrador | En revisión | Aprobada -->
+<!-- 2026-12-01: ampliación «Monto con sumas y restas» (RF-18, CA-27 y CA-28), pedida por la persona el 2026-12-01 junto con su plan e implementación. Lo anterior (RF-01 a RF-17, CA-01 a CA-26) sigue aprobado y ya implementado. -->
 
 <!-- PARA LA PERSONA
 Copia esta plantilla como SPEC.md en una carpeta de la funcionalidad.
@@ -98,6 +99,12 @@ criterios, decisiones del plan y tareas. -->
   activos de la familia. El formulario propone de entrada el último que ese
   usuario usó en ese dispositivo para esa familia, si sigue activo; si no hay
   ninguno (primera vez o medio archivado), hay que elegirlo.
+- **RF-18:** Al escribir el monto, en el alta y en la edición, se pueden sumar
+  y restar varios montos: junto al campo hay botones "+" y "−" y el campo
+  admite una expresión como `1500+2300-200`. Mientras la expresión tiene más
+  de un monto, debajo del campo se muestra su resultado con el formato de la
+  moneda. Al salir del campo, y al guardar, la expresión se reemplaza por su
+  resultado, que es el monto del movimiento.
 
 **Detalle, edición y eliminación**
 
@@ -171,6 +178,9 @@ Acordado:
 - Elegir o ver el medio de pago predeterminado (spec de Perfil; BG-08).
 - Hacer cambios sin conexión para enviarlos después.
 - Cambiar la moneda de la familia.
+- En el monto (RF-18): multiplicar, dividir, paréntesis o porcentajes; solo se
+  suma y se resta. Tampoco se guarda la expresión: el movimiento guarda solo
+  el resultado y el detalle y el listado muestran solo ese monto.
 
 No lo permite el backend (no es una decisión de esta spec; ver "Restricciones
 del pedido"): movimientos con fecha futura, en una moneda distinta de la de la
@@ -207,6 +217,12 @@ y comportamiento, sin diseñar tablas, DTO, DAO ni almacenamiento. -->
 - Monto: obligatorio, mayor que cero, en la moneda de la familia, que se
   muestra y no se puede cambiar. Con monedas sin decimales (CLP) no se admiten
   decimales; con USD y EUR, hasta dos.
+- Monto con sumas y restas (RF-18): cada monto de la expresión sigue las
+  reglas anteriores (decimales de la moneda y 12 dígitos enteros como máximo).
+  No se puede empezar por un operador; dos operadores seguidos dejan solo el
+  último, y un operador al final se ignora al calcular. El resultado debe ser
+  mayor que cero y no superar 12 dígitos enteros; si no, se conserva la
+  expresión, se avisa junto al campo y no se guarda.
 - Concepto: obligatorio, de 1 a 100 caracteres. Observaciones: opcional, hasta
   500.
   Los espacios al inicio y al final se eliminan.
@@ -246,16 +262,16 @@ ni conservación de todo el estado. Expresa resultados, no mecanismos técnicos.
 | --- | --- |
 | Carga o acción en curso | Al abrir el listado o cambiar de mes sin datos: indicador de carga. Durante un guardado o una eliminación se muestra progreso y la acción queda deshabilitada; pulsaciones repetidas no duplican la operación (un alta repetida crearía dos movimientos). |
 | Sin datos | Mes sin movimientos: mensaje de vacío con invitación a registrar uno. Familia sin categorías activas del tipo elegido o sin medios de pago activos: el formulario lo explica e indica dónde crearlos. |
-| Entrada inválida | Monto vacío o cero, concepto vacío, categoría o medio de pago sin elegir: al guardar se avisa junto a cada campo y no se guarda. No se puede escribir más allá de los límites ni elegir una fecha futura. |
+| Entrada inválida | Monto vacío o cero, concepto vacío, categoría o medio de pago sin elegir: al guardar se avisa junto a cada campo y no se guarda. No se puede escribir más allá de los límites ni elegir una fecha futura. Una expresión de monto con resultado cero, negativo o demasiado grande se conserva y se avisa junto al campo al salir de él o al guardar (RF-18). |
 | Error o espera excesiva | Listado sin datos: error con "Reintentar". En una acción: mensaje de error, se conserva lo escrito y se puede reintentar. Si la categoría, la etiqueta o el medio de pago elegidos ya no están disponibles, se informa y se actualizan las opciones. Si el movimiento ya no existe, se informa y se vuelve al listado actualizado. |
 | Sin conexión o conexión interrumpida | Las acciones de cambio informan de que requieren conexión (RF-14). Consulta: los meses ya consultados se muestran desde la copia local, con aviso si es antigua; un mes sin copia muestra un error con "Reintentar". Al recuperar la conexión, los datos se actualizan. |
 | Cancelar o volver atrás | Salir del formulario con cambios sin guardar pide confirmación; sin cambios se sale directamente. Cancelar la confirmación de eliminar no cambia nada. Atrás desde el detalle vuelve al listado. |
 | Pasar a segundo plano y regresar | Se conserva la pantalla y lo escrito; el listado se actualiza al volver. |
-| Recrear la pantalla | Se conservan el mes mostrado, la pantalla abierta (listado, detalle o formulario) y lo escrito y elegido en el formulario. |
+| Recrear la pantalla | Se conservan el mes mostrado, la pantalla abierta (listado, detalle o formulario) y lo escrito y elegido en el formulario, también una expresión de monto sin resolver; recrear la pantalla no cuenta como salir del campo. |
 | Reabrir después de terminarse el proceso | La app abre en Inicio; no se conservan cambios sin guardar. |
 | Cambio de familia activa | El listado muestra los movimientos de la nueva familia. No es posible cambiar de familia con el formulario o el detalle abiertos. |
 | Cambios hechos por otro miembro | Se ven al actualizarse el listado (al abrirlo, al volver a la app y al recuperar conexión); no hay actualización en tiempo real. |
-| Otros puntos aplicables de la guía | Teclado numérico para el monto; el teclado no tapa el campo activo ni la acción de guardar. Montos y fechas con el formato regional del dispositivo. Gasto e ingreso se distinguen también por texto o signo, no solo por color. Áreas táctiles de al menos 48 dp, conceptos largos truncados sin romper la fila, también con texto grande. Lista desplazable y fluida con un mes de muchos movimientos. Textos traducibles. Sin montos ni conceptos en logs. |
+| Otros puntos aplicables de la guía | Teclado numérico para el monto; el teclado no tapa el campo activo ni la acción de guardar. Montos y fechas con el formato regional del dispositivo. Gasto e ingreso se distinguen también por texto o signo, no solo por color. Áreas táctiles de al menos 48 dp, conceptos largos truncados sin romper la fila, también con texto grande. Lista desplazable y fluida con un mes de muchos movimientos. Textos traducibles. Sin montos ni conceptos en logs. Monto con sumas y restas (RF-18): los botones "+" y "−" existen porque el teclado numérico no tiene esos signos; tienen nombre accesible ("Sumar", "Restar"), área táctil de 48 dp, no quitan el foco del campo ni cierran el teclado, y el resultado lo lee el lector de pantalla. |
 
 **Puntos de la guía no aplicables y motivo:** permisos y capacidades del
 dispositivo (no se piden; la cámara es de la spec de recibos), trabajo en
@@ -319,6 +335,8 @@ Repite el formato según sea necesario. -->
 - **CA-23 · RF-05:** Dada una familia sin categorías activas del tipo elegido o sin medios de pago activos, cuando abre el formulario, entonces se le explica que debe crearlos y dónde.
 - **CA-24 · RF-15:** Dado un movimiento en el listado o en su detalle, entonces muestra las iniciales y el nombre de quien lo registró, con "Tú" si fue el propio usuario; "Ex-miembro" si ya no pertenece a la familia; un texto genérico si su nombre viene vacío; el detalle muestra además su rol y en ningún caso su correo. Si la lista de miembros no se pudo obtener, el detalle indica que el dato no está disponible y el listado lo omite, sin impedir ver el resto.
 - **CA-25 · RF-05:** Dado el formulario de alta, entonces ocupa toda la pantalla, muestra el nombre de la familia activa y su moneda, y la "X" lo cierra (con confirmación si hay cambios, CA-19).
+- **CA-27 · RF-18:** Dado el formulario de alta o de edición en CLP, cuando escribe 1500, toca "+", escribe 2300, toca "−" y escribe 200, entonces el campo muestra `1500+2300-200` y debajo "= $3.600"; al salir del campo, el campo muestra 3600; al guardar, el movimiento queda con $3.600. En USD, `10,50+2` da 12,50.
+- **CA-28 · RF-18:** Dada una expresión cuyo resultado es cero o negativo (`200-500`) o supera 12 dígitos enteros, cuando sale del campo o intenta guardar, entonces la expresión se conserva, ve el aviso junto al monto y no se guarda; tocar "+" o "−" con el campo vacío no escribe nada y tocar uno tras otro deja solo el último.
 - **CA-26 · RF-17:** Dado un mes con gastos e ingresos, entonces el resumen muestra el total de ingresos, el total de gastos y su diferencia como balance, y cada día muestra su subtotal; con el filtro "Gastos" o "Ingresos" el resumen del mes no cambia y los subtotales de cada día reflejan solo los movimientos visibles; tras registrar, editar o eliminar un movimiento, resumen y subtotales se actualizan.
 
 ## Cómo se comprueba el comportamiento
@@ -354,6 +372,8 @@ No marques los criterios como superados durante la especificación. -->
 | CA-23 | Familia sin categorías activas de un tipo; familia sin medios de pago activos | Explicación y dónde crearlos |
 | CA-24 | Listado y detalle de un movimiento propio, de otro miembro, de alguien que ya no es miembro y de un miembro sin nombre; sin poder obtener los miembros | Iniciales y nombre con "Tú"; nombre; "Ex-miembro"; texto genérico; rol solo en el detalle y nunca el correo; dato no disponible con el resto visible |
 | CA-25 | Abrir el alta desde Inicio y desde "Movimientos"; tocar la "X" | Pantalla completa con familia y moneda; se cierra |
+| CA-27 | En el alta y en la edición, en CLP y en USD: escribir una expresión con los botones "+" y "−"; salir del campo; guardar | Resultado visible bajo el campo; el campo pasa al resultado al salir; el movimiento se guarda con el resultado |
+| CA-28 | Expresión con resultado negativo, cero y demasiado grande; salir del campo y guardar; tocar un operador con el campo vacío y dos seguidos | Expresión conservada, aviso y sin guardar; operador ignorado o reemplazado |
 | CA-26 | Mes con gastos e ingresos en varios días; aplicar cada filtro de tipo; registrar, editar y eliminar un movimiento | Totales y balance del mes correctos y estables con el filtro; subtotales por día de lo visible; todo actualizado tras cada cambio |
 
 ## Decisiones pendientes
@@ -368,6 +388,10 @@ consulta sin conexión (meses ya consultados), botón "+" (Inicio y
 registró el movimiento (en el listado y en el detalle, sin correo), resumen
 del mes y subtotal por día, elementos de los mockups que se omiten y edición
 en un solo formulario que incluye categoría y etiqueta.
+
+Ampliación RF-18, resuelta con la persona el 2026-12-01: botones "+" y "−"
+junto al campo (no un teclado con signos), la expresión se reemplaza por su
+resultado al salir del campo (y al guardar), y vale en el alta y en la edición.
 
 <!-- ANTES DE SOLICITAR APROBACIÓN
 Comprueba que el alcance está acordado, los flujos son coherentes, los puntos

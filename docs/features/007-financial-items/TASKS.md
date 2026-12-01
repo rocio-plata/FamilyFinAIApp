@@ -185,6 +185,44 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
   - **Hecho cuando:** documentos coherentes con lo implementado.
   - **Evidencia:** Revisión documental, sin compilación (solo cambian documentos). `AGENTS.md`: nuevos apartados «Dinero y moneda de la familia», «Miembros de la familia» y «Movimientos» (capas, repositorio, caché `movements_cache` y `members_cache`, fecha como día, errores, ViewModels y claves por apertura), y actualizados «Sesión» (se vacían también las cachés de categorías, medios, movimientos y miembros), «Presentación» (pestaña seleccionada en `MainViewModel`), «Navegación» (rutas `MovementRoute`, hueco `movementsContent`, `closeManagement`) y «Tests» (`Fakes.kt`). `docs/ROADMAP.md`: la fila 7 y su detalle pasan a **Hecha**, con BG-06, BG-07 y BG-11 y lo que queda sin verificar. `BACKEND_GAPS.md`: nueva sección «Observado en ejecución (2026-11-17)» con lo comprobado por brecha y lo que sigue sin comprobarse; no aparecieron brechas nuevas. `PLAN.md`: nueva sección «Ajustes durante la implementación» con los nueve puntos en que lo hecho difiere del plan o lo precisa (el plan aprobado no se reescribió). `TASKS.md`: nueva tabla «Estado de verificación por criterio» con los 26 criterios. Comprobaciones: se extrajeron las rutas de archivo (`.kt`, `.xml`, `.md`, `.png`, `.toml`…) citadas en `SPEC.md`, `PLAN.md`, `TASKS.md`, `BACKEND_GAPS.md`, `AGENTS.md` y `ROADMAP.md` y se comprobó que existen en el repositorio: faltan solo `app/build/reports/lint-results-debug.xml` y `lint-results-debug.xml`, que son una salida de compilación que no se versiona; los identificadores citados en `AGENTS.md` (`MovementsScreen`, `movementsContent`, `closeManagement`, `managementRouteInstance`, `selectedTab`, `formattedSigned`, `onSessionEnded`, `MemberLabel`, `MovementEditResult`, `Fakes.kt` y las claves de caché) se comprobaron con `grep` en el código. **Resultado de la revisión de coherencia:** SPEC (Aprobada) y PLAN (Aprobado) no cambian de estado. No se tocó la SPEC: ninguno de los ajustes cambia un requisito ni un criterio. La SPEC 001 ya estaba modificada para la pestaña en el ViewModel (T-11). **Criterios sin verificar de extremo a extremo** (ver la tabla): CA-12, CA-15 y CA-22; parciales: CA-06, CA-07, CA-08, CA-10, CA-13, CA-16, CA-23 y CA-24; solo automático: CA-18. Pendiente fuera de esta funcionalidad: BG-11 (a pedir al backend).
 
+## Monto con sumas y restas (ampliación del 2026-12-01)
+
+- [x] **T-25 · Expresiones en el monto**
+  - **Cubre:** RF-18 (CA-27, CA-28) · **Depende de:** —
+  - **Alcance:** `domain/money/MoneyInput.kt`: `filter` de expresiones (operador inicial descartado, dos seguidos → el último, `−` como `-`), `isExpression`, `evaluate` → `AmountEvaluation` (`Empty`, `Value`, `TooLarge`), `resolve` y `AmountOperator`. `domain/movements/MovementValidation.kt`: `AmountError.TOO_LARGE` y `validateAmount(AmountEvaluation)`. Sin `Double`.
+  - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.domain.*"` con casos nuevos en `MoneyInputTest` y `MovementValidationTest`: CLP y USD, separador conservado, negativo, cero, tope, operador inicial, final y repetido, intermedio grande; los tests existentes siguen pasando.
+  - **Hecho cuando:** los tests pasan y el paquete no usa `Double` ni `Float`.
+  - **Evidencia:** 2026-12-01. `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.domain.*"` → BUILD SUCCESSFUL; `MoneyInputTest` 28 tests (10 nuevos: filtro de expresiones en CLP y USD, operador inicial, repetido, final y `−`, monto solo con separador, `isExpression`, `evaluate` con suma, resta, cero, negativo, vacío, tope y paso intermedio grande, `resolve` con separador conservado y nulo si no vale) y `MovementValidationTest` 13 tests (1 nuevo, `TOO_LARGE`); 0 fallos, 0 errores, 0 omitidos (leído de `app/build/test-results/testDebugUnitTest`). Los tests anteriores de `filter` y `parse` no cambiaron. `domain/money` sigue sin `Double` ni `Float` (usa `BigInteger` para la suma). `parse` queda para un solo monto y usa el filtro de un número (`filterNumber`, privado).
+- [x] **T-26 · Formulario: operadores, resultado y resolución**
+  - **Cubre:** RF-18 (CA-27, CA-28) · **Depende de:** T-25
+  - **Alcance:** `MovementFormViewModel`: `onAmountOperator`, `onAmountFocusLost`, resolución antes de validar en `onSave`, `validate` y `hasChanges` con `evaluate`. `MovementFormUiState.amountPreview`.
+  - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.ui.movements.MovementFormViewModelTest"` con casos nuevos: operadores con campo vacío y repetidos, vista previa, salida del campo con resultado válido e inválido, guardado de una expresión (alta y edición) y con resultado no válido (sin llamar al repositorio), `hasChanges`.
+  - **Hecho cuando:** los tests nuevos y los existentes pasan.
+  - **Evidencia:** 2026-12-01. `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.ui.movements.MovementFormViewModelTest"` → 120 tests (11 nuevos), 0 fallos: expresión con los operadores y resultado, un solo monto sin resultado, operador con campo vacío y dos seguidos, resultado negativo visible, salida del campo con resultado válido (USD `10,50+2` → `12,50`) y no válido (negativo y demasiado grande, se conserva y avisa; escribir quita el aviso), un solo monto no cambia al salir, alta que guarda $3.600 de `1500+2300-200`, alta con resultado negativo que no llama al repositorio, edición `45900+4100` → $50.000 y `+0` sin cambios no pide descartar. `amountPreview` quedó como último parámetro de `MovementFormUiState` (con valor por defecto) para no romper los constructores posicionales de los tests de UI.
+- [x] **T-27 · Campo de monto con «+» y «−»**
+  - **Cubre:** RF-18 (CA-27, CA-28) · **Depende de:** T-26
+  - **Alcance:** `AmountField` en `MovementFormContent.kt` (botones con nombre accesible, cursor al final tras un cambio del ViewModel, resultado bajo el campo, salida del campo con `rememberUserBlurHandler`), parámetros nuevos de `MovementFormContent` conectados en `MovementFormScreen` y textos en `strings.xml`.
+  - **Validación:** `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.rocioplata.familyfinaiapp.ui.movements.MovementFormContentTest` con casos nuevos: los botones llaman a su callback y no aparecen habilitados al guardar, el resultado se ve, el error tiene prioridad sobre el resultado.
+  - **Hecho cuando:** los tests pasan. No dejar la app desinstalada del emulador de la persona.
+  - **Evidencia:** 2026-12-01. `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=…MovementFormContentTest` → `MovementFormContentTest` 43 tests (6 nuevos), 0 fallos, 0 omitidos, emulador «Medium_Phone_API_37.0»: los botones «Sumar» y «Restar» llaman a su callback y el campo conserva el foco, el resultado se ve, el aviso tiene prioridad sobre el resultado, aviso «demasiado grande», salir del campo lo informa una vez, botones deshabilitados al guardar. La clase gana un `@After` con `closeSoftKeyboard()`. **Desviación del plan:** no se añadió un test de recreación de la actividad en esta clase (usa `createComposeRule`); el campo usa el mismo `rememberUserBlurHandler` que ya prueban `ProfileFormsTest` y `AuthScreenTest` con la actividad recreada, y se comprobó a mano (T-29). App reinstalada después (`installDebug`).
+- [x] **T-28 · Comprobaciones automáticas completas**
+  - **Cubre:** CA-27, CA-28 y regresión · **Depende de:** T-27
+  - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`; lint sin avisos nuevos respecto a los 23 de la 011.
+  - **Hecho cuando:** todo pasa o cada fallo queda registrado con su causa.
+  - **Evidencia:** 2026-12-01. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` → BUILD SUCCESSFUL; JVM 1701 tests, 0 fallos, 0 errores, 0 omitidos (suma de `app/build/test-results/testDebugUnitTest`; 22 más que en la 011). Lint: 0 errores y los mismos 23 avisos previos (`NewerVersionAvailable` 9, `GradleDependency` 8, `AndroidGradlePluginVersion`, `OldTargetApi`, `DiscouragedApi`, `LockedOrientationActivity`, `RedundantLabel`, `Typos`), ninguno en `domain/money` ni `ui/movements`. No se ejecutó la suite instrumentada completa, solo `MovementFormContentTest` (T-27).
+- [x] **T-29 · Prueba manual del monto con sumas y restas**
+  - **Cubre:** CA-27, CA-28 · **Depende de:** T-28
+  - **Alcance:** emulador con el backend local: alta en CLP con `1500+2300-200`, salir del campo, guardar y ver el detalle; edición sumando al monto; resultado negativo; recrear con una expresión; texto grande y modo oscuro.
+  - **Validación:** pasos manuales con resultado observado.
+  - **Hecho cuando:** cada escenario tiene resultado o motivo de bloqueo.
+  - **Evidencia:** 2026-12-01, emulador «Medium_Phone_API_37.0» (configuración regional en-US) con el backend local y el usuario de prueba de `local.properties`, familia en CLP. (1) Alta: `1500`, «+», `2300`, «−», `200` → el campo muestra `1500+2300-200`, el cursor queda al final y debajo «= CLP3,600»; al pasar a «Concepto» el campo muestra `3600`; guardado → el listado muestra «Prueba suma» con -CLP3,600 y el balance del mes -CLP3,600. (2) Edición del mismo movimiento: «−» con el campo sin foco añade el signo y le da el foco; `5000` → «= -CLP1,400»; al salir del campo se conserva `3600-5000` con «El monto debe ser mayor que cero.» y el campo en rojo; corregido a `3600+400` (tocar «+» tras borrar reemplaza el signo) → «= CLP4,000»; guardar sin salir del campo → el detalle muestra -CLP4,000. (3) Alta con `1500+2-` y cambio a modo oscuro (recrea la actividad) → la expresión y «= CLP1,502» se conservan, sin aviso. (4) Texto al 200 % → monto, botones y resultado se ven completos. Emulador restaurado (modo claro, fuente 1.0) y alta descartada con la confirmación. **Sin verificar:** el teclado en pantalla no aparece en este emulador (escribe el teclado del equipo), así que no se vio que siga abierto al tocar «+»; el foco sí se conserva (test de T-27). TalkBack con voz, como en el resto de la 007. Queda en el backend local el movimiento de prueba «Prueba suma» ($4.000, hoy).
+- [x] **T-30 · Documentación de la ampliación**
+  - **Cubre:** RF-18 · **Depende de:** T-29
+  - **Alcance:** `AGENTS.md` (entrada «Dinero y moneda de la familia»), `docs/ROADMAP.md` (nota de la 007) y la tabla de estado por criterio con CA-27 y CA-28.
+  - **Validación:** revisión documental: nombres citados existen en el código.
+  - **Hecho cuando:** documentos coherentes con lo implementado.
+  - **Evidencia:** 2026-12-01. Revisión documental, sin compilación. `AGENTS.md`: la entrada «Dinero y moneda de la familia» describe las expresiones de `MoneyInput` (`evaluate`, `resolve`, `AmountEvaluation`) y el campo con «+» y «−». `docs/ROADMAP.md`: la nota de la 007 menciona RF-18. Tabla de estado por criterio con CA-27 y CA-28. Nombres citados comprobados con `grep` en el código: `MoneyInput.evaluate`, `MoneyInput.resolve`, `AmountEvaluation`, `AmountOperator`, `AmountError.TOO_LARGE`, `onAmountOperator`, `onAmountFocusLost`, `amountPreview`, `rememberUserBlurHandler`.
+
 ## Cobertura de criterios
 
 | Criterio | Tareas |
@@ -215,6 +253,8 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
 | CA-24 | T-05, T-13, T-15, T-18, T-19 |
 | CA-25 | T-04, T-17 |
 | CA-26 | T-01, T-14, T-15, T-23 |
+| CA-27 | T-25 a T-29 |
+| CA-28 | T-25, T-26, T-28, T-29 |
 
 ## Estado de verificación por criterio
 
@@ -248,5 +288,7 @@ Resultado al cerrar la funcionalidad. **JVM**: tests unitarios; **UI**: tests in
 | CA-24 | sí | sí | parcial | Parcial: movimiento propio con «Tú» y rol, sin correo; otro miembro, «Ex-miembro», nombre vacío y lista no disponible solo en JVM y UI |
 | CA-25 | | sí | sí | Verificado |
 | CA-26 | sí | sí | sí | Verificado |
+| CA-27 | sí | sí | sí | Verificado en CLP (alta y edición); USD solo en JVM |
+| CA-28 | sí | sí | parcial | Parcial: resultado negativo al salir del campo, operador repetido (reemplazo); «demasiado grande» y operador con el campo vacío solo en JVM y UI |
 
 **No verificados en absoluto:** TalkBack con voz (no se puede manejar por `adb`) y el prefijo real de los códigos de error del backend (BG-07).

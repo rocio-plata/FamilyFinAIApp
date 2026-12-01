@@ -3,6 +3,7 @@
 **SPEC de referencia:** `docs/features/007-financial-items/SPEC.md`
 **Versión de la spec revisada:** Aprobada el 2026-11-15 (17 requisitos, RF-01 a RF-17; 26 criterios, CA-01 a CA-26)
 **Estado:** Aprobado <!-- Borrador | En revisión | Aprobado -->
+<!-- 2026-12-01: se añade al final la sección «Ampliación: monto con sumas y restas» (RF-18, CA-27 y CA-28), pedida por la persona el 2026-12-01 junto con su implementación. El resto del plan sigue aprobado e implementado. -->
 
 <!-- PARA LA PERSONA
 Copia esta plantilla como PLAN.md junto a la SPEC.md aprobada.
@@ -449,3 +450,100 @@ tarea indicada de `TASKS.md`.
 - **Pruebas.** Los repositorios falsos de los tests de movimientos se comparten
   en `app/src/test/…/ui/movements/Fakes.kt`.
 
+## Ampliación: monto con sumas y restas (RF-18, CA-27, CA-28)
+
+**Spec revisada:** ampliación del 2026-12-01 (decisiones: botones «+» y «−» junto al campo, la expresión se resuelve al
+salir del campo y al guardar, vale en el alta y en la edición).
+
+### Contexto verificado
+
+- El campo de monto es `AmountField` en `ui/movements/MovementFormContent.kt`: `OutlinedTextField` con `String`, teclado
+  `Number` (CLP) o `Decimal` (USD, EUR), prefijo con el símbolo de la moneda y el error como `supportingText`.
+- `MovementFormViewModel.onAmountChange` guarda `MoneyInput.filter(texto, decimales)` en `amountText`; `validate` y
+  `hasChanges` usan `MoneyInput.parse`; el formulario de edición rellena el texto con `MoneyInput.format`.
+- `MoneyInput.filter` ya descarta `+` y `-` (test `filter_clpNoAdmiteSeparadorNiLetras`). Con CLP el separador se
+  ignora («45.900» son 45900), con decimales hay un separador, coma o punto. No hay separador de miles.
+- `MovementValidation.validateAmount(Long?)` da `REQUIRED` o `MUST_BE_POSITIVE`.
+- `ui/common/UserBlur.kt` (`rememberUserBlurHandler`) avisa de la salida de un campo sin contar la recreación de la
+  actividad; lo usan «Perfil» y el acceso.
+- `Money.formatted()` (`MoneyFormat.kt`) da formato a un monto negativo con el signo regional.
+
+### Solución propuesta
+
+1. **Dominio (`MoneyInput`).** El texto del campo pasa a ser una expresión: montos separados por `+` o `-`.
+   - `filter` trata cada monto con la regla actual (decimales, 12 dígitos enteros, ceros a la izquierda) y además:
+     descarta un operador al inicio, un operador tras otro reemplaza al anterior y un monto sin dígitos (solo el
+     separador) seguido de un operador se descarta. Acepta también `−` (U+2212) como `-`. Un texto sin operadores se
+     filtra igual que hoy.
+   - `isExpression(texto)`: hay un operador después del primer monto.
+   - `evaluate(texto, decimales): AmountEvaluation` con `Empty` (ningún monto), `Value(amountMinor: Long)` (puede ser
+     cero o negativo) o `TooLarge` (el valor absoluto supera 12 dígitos enteros). Un operador final se ignora. Suma
+     con `BigInteger` para que un paso intermedio grande no desborde; sin `Double`.
+   - `resolve(texto, decimales): String?`: si es una expresión con resultado mayor que cero y dentro del tope, el
+     resultado como texto editable (`format`, con el separador que haya escrito la persona o coma); si no, nulo.
+   - `parse` se mantiene para un solo monto y lo usan `evaluate` y los tests existentes.
+2. **Validación.** `AmountError` gana `TOO_LARGE`; `validateAmount(AmountEvaluation)` sustituye a la versión con
+   `Long?`: `Empty` → `REQUIRED`, `TooLarge` → `TOO_LARGE`, `Value` ≤ 0 → `MUST_BE_POSITIVE`.
+3. **ViewModel.** `MovementFormViewModel`:
+   - `onAmountOperator(AmountOperator.PLUS|MINUS)` añade el signo al final pasando por `filter` (campo vacío: no hace
+     nada; tras otro operador: lo reemplaza) y limpia el error del monto.
+   - `onAmountFocusLost()`: si el texto es una expresión, lo reemplaza por `resolve`; si `resolve` es nulo, deja la
+     expresión y fija el error de `validateAmount`. Un texto sin operadores no cambia (los errores de un solo monto
+     siguen apareciendo al guardar, como hoy).
+   - `onSave` resuelve la expresión antes de validar, así lo que se guarda y lo que queda en el campo (si el guardado
+     falla) es el resultado.
+   - `hasChanges` y `validate` usan `evaluate`; en edición, `1000+0` sobre un original de 1000 no cuenta como cambio.
+   - `MovementFormUiState.amountPreview: Money?`: el resultado mientras el texto es una expresión con valor (también
+     negativo, para que se vea por qué fallará); nulo si no.
+4. **UI.** `AmountField`:
+   - Botones «+» y «−» como `trailingIcon` del campo (dos `IconButton` de 48 dp con `Icons.Filled.Add` y
+     `Icons.Filled.Remove`, nombre accesible «Sumar» y «Restar», deshabilitados mientras se guarda). Un toque no
+     pide el foco, así que el campo lo conserva y el teclado sigue abierto.
+   - El campo pasa a `TextFieldValue` local sincronizado con `amountText`: cuando el texto cambia desde el ViewModel
+     (operador, resolución, filtro), el cursor va al final, para que lo siguiente que se escriba vaya detrás del signo.
+   - `supportingText`: el error si lo hay; si no, «= $3.600» (`amountPreview.formatted()`), que el lector de pantalla
+     lee con el campo.
+   - Salida del campo con `onFocusChanged(rememberUserBlurHandler(onAmountFocusLost))`: recrear la actividad no
+     resuelve ni marca errores.
+   - Nuevo parámetro de `MovementFormContent`: `onAmountOperator` y `onAmountFocusLost`; `MovementFormScreen` los
+     conecta.
+5. **Sin cambios** en datos, red, caché, backend, detalle ni listado: el movimiento sigue guardando un solo `Money`.
+
+### Componentes afectados
+
+| Componente o ruta | Acción | Cambio y responsabilidad | Requisito |
+| --- | --- | --- | --- |
+| `domain/money/MoneyInput.kt` | Modificar | Filtro de expresiones, `isExpression`, `evaluate`, `resolve`, `AmountEvaluation`, `AmountOperator`. | RF-18 |
+| `domain/movements/MovementValidation.kt` | Modificar | `AmountError.TOO_LARGE` y `validateAmount(AmountEvaluation)`. | RF-18 |
+| `ui/movements/MovementFormViewModel.kt`, `MovementFormUiState.kt` | Modificar | `onAmountOperator`, `onAmountFocusLost`, resolución al guardar, `amountPreview`. | RF-18 |
+| `ui/movements/MovementFormContent.kt`, `MovementFormScreen.kt` | Modificar | Botones, cursor al final, resultado, salida del campo. | RF-18 |
+| `res/values/strings.xml` | Modificar | «Sumar», «Restar», «= %1$s», error «demasiado grande». | RF-18 |
+| `AGENTS.md` | Modificar | `MoneyInput` admite sumas y restas. | — |
+
+### Estrategia de validación
+
+| Criterio | Método y test | Entorno y datos | Evidencia prevista |
+| --- | --- | --- | --- |
+| CA-27 | `MoneyInputTest` (filtro de expresiones en CLP y USD, `evaluate`, `resolve`, separador conservado); `MovementFormViewModelTest` (operadores, vista previa, resolución al salir y al guardar, alta y edición, `hasChanges`); `MovementFormContentTest` (botones llaman a su callback, resultado visible, nombres accesibles) | JVM y emulador | Tests verdes |
+| CA-28 | `MoneyInputTest` (negativo, cero, demasiado grande, operador inicial, dos seguidos, operador final); `MovementValidationTest` (`TOO_LARGE`); `MovementFormViewModelTest` (error al salir y al guardar sin llamar al repositorio, expresión conservada) | JVM | Tests verdes |
+| Mobile | `MovementFormContentTest`: recrear la actividad con una expresión y el foco en el campo no la resuelve ni marca error | Emulador | Test verde |
+| Regresión | Suite JVM completa, `MovementFormContentTest`, `lintDebug` sin avisos nuevos (23 previos, T-12 de la 011) | — | Mismos resultados |
+
+Manual en el emulador con el backend local: alta en CLP con `1500+2300-200`, salida del campo, guardado y detalle;
+edición sumando al monto existente; resultado negativo; texto grande y modo oscuro (que los botones no tapen el monto).
+
+### Orden de implementación
+
+1. `MoneyInput` y validación con sus tests. Comprobación: tests de dominio verdes.
+2. ViewModel y estado con sus tests (depende de 1).
+3. `AmountField`, textos y tests de UI (depende de 2).
+4. Cierre: `assembleDebug`, `testDebugUnitTest`, `lintDebug`, `connectedDebugAndroidTest` de la clase del formulario,
+   prueba manual, `AGENTS.md` y evidencias en `TASKS.md`.
+
+### Riesgos y decisiones pendientes
+
+- *CLP con punto:* como «45.900» son 45900, `1.500+2.300` también da 3800; se mantiene la regla actual.
+- *Cursor:* si la persona pone el cursor en medio y escribe, el texto resultante se filtra igual; los botones siempre
+  añaden al final (decisión de este plan: el campo es corto y es lo esperable en una calculadora).
+- *Ancho con texto grande:* dos iconos al final restan espacio al monto; se revisa a 200 % en la prueba manual.
+- **Decisiones pendientes:** Ninguna.

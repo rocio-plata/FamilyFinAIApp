@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.domain.movements
 
+import com.rocioplata.familyfinaiapp.domain.money.AmountEvaluation
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -10,21 +11,28 @@ class MovementValidationTest {
 
     // --- monto ---
 
+    private fun amount(value: Long) = AmountEvaluation.Value(value)
+
     @Test
     fun monto_vacioEsObligatorio() {
-        assertEquals(invalid(AmountError.REQUIRED), MovementValidation.validateAmount(null))
+        assertEquals(invalid(AmountError.REQUIRED), MovementValidation.validateAmount(AmountEvaluation.Empty))
     }
 
     @Test
     fun monto_ceroONegativoNoEsValido() {
-        assertEquals(invalid(AmountError.MUST_BE_POSITIVE), MovementValidation.validateAmount(0))
-        assertEquals(invalid(AmountError.MUST_BE_POSITIVE), MovementValidation.validateAmount(-5))
+        assertEquals(invalid(AmountError.MUST_BE_POSITIVE), MovementValidation.validateAmount(amount(0)))
+        assertEquals(invalid(AmountError.MUST_BE_POSITIVE), MovementValidation.validateAmount(amount(-5)))
     }
 
     @Test
     fun monto_positivoEsValido_tambienElMinimo() {
-        assertEquals(valid(1L), MovementValidation.validateAmount(1))
-        assertEquals(valid(45_900L), MovementValidation.validateAmount(45_900))
+        assertEquals(valid(1L), MovementValidation.validateAmount(amount(1)))
+        assertEquals(valid(45_900L), MovementValidation.validateAmount(amount(45_900)))
+    }
+
+    @Test
+    fun monto_demasiadoGrandeNoEsValido() {
+        assertEquals(invalid(AmountError.TOO_LARGE), MovementValidation.validateAmount(AmountEvaluation.TooLarge))
     }
 
     // --- concepto ---

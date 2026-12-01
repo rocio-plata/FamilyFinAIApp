@@ -24,9 +24,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,13 +61,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -75,6 +82,7 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.categories.Tag
 import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
+import com.rocioplata.familyfinaiapp.domain.money.AmountOperator
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.domain.movements.DateError
@@ -84,6 +92,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.TitleError
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
+import com.rocioplata.familyfinaiapp.ui.common.rememberUserBlurHandler
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -111,6 +120,8 @@ fun MovementFormContent(
     onClose: () -> Unit,
     onTypeChange: (MovementType) -> Unit,
     onAmountChange: (String) -> Unit,
+    onAmountOperator: (AmountOperator) -> Unit,
+    onAmountFocusLost: () -> Unit,
     onTitleChange: (String) -> Unit,
     onCategorySelect: (String) -> Unit,
     onTagSelect: (String?) -> Unit,
@@ -182,7 +193,7 @@ fun MovementFormContent(
                 }
                 // El tipo de un movimiento no se puede cambiar al editarlo (RF-09).
                 TypeSelector(state.type, enabled = !state.isSaving && !state.isEditing, onTypeChange)
-                AmountField(state, onAmountChange)
+                AmountField(state, onAmountChange, onAmountOperator, onAmountFocusLost)
                 TitleField(state, onTitleChange)
                 CategorySection(state, onCategorySelect, onTagSelect, onRetryOptions)
                 PaymentMethodSection(state, onPaymentMethodSelect)
@@ -247,25 +258,80 @@ private fun TypeSelector(type: MovementType, enabled: Boolean, onTypeChange: (Mo
     }
 }
 
+/**
+ * Monto (RF-05) con sumas y restas (RF-18): los botones "+" y "−" existen porque el teclado numérico no tiene esos
+ * signos. Debajo va el error o, si no lo hay, el resultado de la expresión. Al salir del campo el ViewModel la resuelve.
+ */
 @Composable
-private fun AmountField(state: MovementFormUiState, onAmountChange: (String) -> Unit) {
+private fun AmountField(
+    state: MovementFormUiState,
+    onAmountChange: (String) -> Unit,
+    onAmountOperator: (AmountOperator) -> Unit,
+    onAmountFocusLost: () -> Unit,
+) {
     val label = stringResource(
         if (state.type == MovementType.EXPENSE) R.string.movement_form_amount_expense else R.string.movement_form_amount_income,
     )
     val decimals = state.currency?.let { Money.fractionDigitsOf(it) } ?: 0
+    val enabled = !state.isSaving && !state.currencyMissing
+    val focusRequester = remember { FocusRequester() }
+    // Con un `String` el cursor se quedaría donde estaba cuando el ViewModel cambia el texto (un signo añadido, el
+    // resultado o el filtro), y lo siguiente se escribiría delante del signo: en ese caso va al final.
+    var field by remember { mutableStateOf(TextFieldValue(state.amountText, TextRange(state.amountText.length))) }
+    val value = if (field.text == state.amountText) field else TextFieldValue(state.amountText, TextRange(state.amountText.length))
+    val error = state.errors.amount
+    val preview = state.amountPreview
     OutlinedTextField(
-        value = state.amountText,
-        onValueChange = onAmountChange,
-        enabled = !state.isSaving && !state.currencyMissing,
+        value = value,
+        onValueChange = {
+            field = it
+            onAmountChange(it.text)
+        },
+        enabled = enabled,
         label = { Text(label) },
         prefix = state.currency?.let { code -> { Text(currencySymbol(code)) } },
+        trailingIcon = {
+            Row {
+                AmountOperatorButton(AmountOperator.PLUS, enabled) {
+                    onAmountOperator(it)
+                    focusRequester.requestFocus()
+                }
+                AmountOperatorButton(AmountOperator.MINUS, enabled) {
+                    onAmountOperator(it)
+                    focusRequester.requestFocus()
+                }
+            }
+        },
         textStyle = MaterialTheme.typography.headlineSmall,
         singleLine = true,
-        isError = state.errors.amount != null,
-        supportingText = state.errors.amount?.let { error -> { Text(stringResource(error.messageRes())) } },
+        isError = error != null,
+        supportingText = when {
+            error != null -> { { Text(stringResource(error.messageRes())) } }
+            preview != null -> { { Text(stringResource(R.string.movement_form_amount_result, preview.formatted())) } }
+            else -> null
+        },
         keyboardOptions = KeyboardOptions(keyboardType = if (decimals > 0) KeyboardType.Decimal else KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth().testTag("movement_form_amount"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .onFocusChanged(rememberUserBlurHandler(onAmountFocusLost))
+            .testTag("movement_form_amount"),
     )
+}
+
+@Composable
+private fun AmountOperatorButton(operator: AmountOperator, enabled: Boolean, onClick: (AmountOperator) -> Unit) {
+    val (icon, description) = when (operator) {
+        AmountOperator.PLUS -> Icons.Filled.Add to R.string.movement_form_amount_add
+        AmountOperator.MINUS -> Icons.Filled.Remove to R.string.movement_form_amount_subtract
+    }
+    IconButton(
+        onClick = { onClick(operator) },
+        enabled = enabled,
+        modifier = Modifier.testTag("movement_form_amount_${operator.name}"),
+    ) {
+        Icon(icon, contentDescription = stringResource(description))
+    }
 }
 
 private fun currencySymbol(code: String): String = Currency.getInstance(code).getSymbol(Locale.getDefault())
@@ -273,6 +339,7 @@ private fun currencySymbol(code: String): String = Currency.getInstance(code).ge
 private fun AmountError.messageRes() = when (this) {
     AmountError.REQUIRED -> R.string.movement_form_error_amount_required
     AmountError.MUST_BE_POSITIVE -> R.string.movement_form_error_amount_positive
+    AmountError.TOO_LARGE -> R.string.movement_form_error_amount_too_large
 }
 
 @Composable
@@ -652,7 +719,8 @@ private fun MovementFormContentPreview() {
                 noPaymentMethods = false, isSaving = false, confirmingDiscard = false, notice = null,
             ),
             familyName = "Familia Plata",
-            onClose = {}, onTypeChange = {}, onAmountChange = {}, onTitleChange = {}, onCategorySelect = {},
+            onClose = {}, onTypeChange = {}, onAmountChange = {}, onAmountOperator = {}, onAmountFocusLost = {},
+            onTitleChange = {}, onCategorySelect = {},
             onTagSelect = {}, onPaymentMethodSelect = {}, onToday = {}, onYesterday = {}, onDateSelect = {},
             onNoteChange = {}, onSave = {}, onRetryOptions = {}, onConfirmDiscard = {}, onDismissDiscard = {},
             onNoticeConsumed = {},

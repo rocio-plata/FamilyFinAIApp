@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.domain.movements
 
+import com.rocioplata.familyfinaiapp.domain.money.AmountEvaluation
 import java.time.LocalDate
 
 /** Resultado de validar un campo: el valor ya normalizado, que es el que se envía y guarda, o su error. */
@@ -8,7 +9,7 @@ sealed interface FieldValidation<out T, out E> {
     data class Invalid<out E>(val error: E) : FieldValidation<Nothing, E>
 }
 
-enum class AmountError { REQUIRED, MUST_BE_POSITIVE }
+enum class AmountError { REQUIRED, MUST_BE_POSITIVE, TOO_LARGE }
 enum class TitleError { REQUIRED, TOO_LONG }
 enum class NoteError { TOO_LONG }
 enum class DateError { FUTURE }
@@ -21,11 +22,13 @@ object MovementValidation {
     const val MAX_TITLE_LENGTH = 100
     const val MAX_NOTE_LENGTH = 500
 
-    /** [amountMinor] es nulo si el campo está vacío o no es un número. */
-    fun validateAmount(amountMinor: Long?): FieldValidation<Long, AmountError> = when {
-        amountMinor == null -> FieldValidation.Invalid(AmountError.REQUIRED)
-        amountMinor <= 0L -> FieldValidation.Invalid(AmountError.MUST_BE_POSITIVE)
-        else -> FieldValidation.Valid(amountMinor)
+    /** El monto es el resultado del campo, un solo monto o una suma y resta de varios (RF-18). */
+    fun validateAmount(amount: AmountEvaluation): FieldValidation<Long, AmountError> = when (amount) {
+        AmountEvaluation.Empty -> FieldValidation.Invalid(AmountError.REQUIRED)
+        AmountEvaluation.TooLarge -> FieldValidation.Invalid(AmountError.TOO_LARGE)
+        is AmountEvaluation.Value ->
+            if (amount.amountMinor <= 0L) FieldValidation.Invalid(AmountError.MUST_BE_POSITIVE)
+            else FieldValidation.Valid(amount.amountMinor)
     }
 
     fun validateTitle(title: String): FieldValidation<String, TitleError> {

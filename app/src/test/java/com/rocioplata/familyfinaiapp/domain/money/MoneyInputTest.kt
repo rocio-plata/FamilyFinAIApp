@@ -1,7 +1,9 @@
 package com.rocioplata.familyfinaiapp.domain.money
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -143,5 +145,87 @@ class MoneyInputTest {
                 assertEquals(text, MoneyInput.filter(text, digits))
             }
         }
+    }
+
+    // --- expresiones (RF-18) ---
+
+    @Test
+    fun filter_expresion_cadaMontoConSusReglas() {
+        assertEquals("1500+2300-200", MoneyInput.filter("1500+2300-200", 0))
+        assertEquals("1500+2300", MoneyInput.filter("1.500+2.300", 0))
+        assertEquals("10,5+2,25", MoneyInput.filter("10,5+2,256", 2))
+        assertEquals("7+0", MoneyInput.filter("007+000", 0))
+        assertEquals("123456789012+1", MoneyInput.filter("1234567890123+1", 0))
+    }
+
+    @Test
+    fun filter_expresion_operadorInicialRepetidoYFinal() {
+        assertEquals("1500", MoneyInput.filter("+1500", 0))
+        assertEquals("", MoneyInput.filter("-+", 0))
+        assertEquals("1500-", MoneyInput.filter("1500+-", 0))
+        assertEquals("1500+", MoneyInput.filter("1500+", 0))
+        assertEquals("1500-200", MoneyInput.filter("1500\u2212200", 0))
+    }
+
+    @Test
+    fun filter_expresion_montoSoloConSeparadorSeguidoDeOperador_seDescarta() {
+        assertEquals("10+", MoneyInput.filter("10+,+", 2))
+        assertEquals("10+,", MoneyInput.filter("10+,", 2))
+    }
+
+    @Test
+    fun isExpression() {
+        assertTrue(MoneyInput.isExpression("1500+2300"))
+        assertTrue(MoneyInput.isExpression("1500-"))
+        assertFalse(MoneyInput.isExpression("1500"))
+        assertFalse(MoneyInput.isExpression(""))
+    }
+
+    @Test
+    fun evaluate_sumaYResta() {
+        assertEquals(AmountEvaluation.Value(3_600), MoneyInput.evaluate("1500+2300-200", 0))
+        assertEquals(AmountEvaluation.Value(1_250), MoneyInput.evaluate("10,50+2", 2))
+        assertEquals(AmountEvaluation.Value(1_500), MoneyInput.evaluate("1500+", 0))
+        assertEquals(AmountEvaluation.Value(45_900), MoneyInput.evaluate("45900", 0))
+    }
+
+    @Test
+    fun evaluate_ceroYNegativo_seDevuelven() {
+        assertEquals(AmountEvaluation.Value(-300), MoneyInput.evaluate("200-500", 0))
+        assertEquals(AmountEvaluation.Value(0), MoneyInput.evaluate("200-200", 0))
+    }
+
+    @Test
+    fun evaluate_vacio() {
+        assertEquals(AmountEvaluation.Empty, MoneyInput.evaluate("", 2))
+        assertEquals(AmountEvaluation.Empty, MoneyInput.evaluate(",", 2))
+        assertEquals(AmountEvaluation.Empty, MoneyInput.evaluate("+", 0))
+    }
+
+    @Test
+    fun evaluate_topeDeDoceDigitos_soloEnElResultado() {
+        assertEquals(AmountEvaluation.Value(999_999_999_999), MoneyInput.evaluate("999999999998+1", 0))
+        assertEquals(AmountEvaluation.TooLarge, MoneyInput.evaluate("999999999999+1", 0))
+        assertEquals(AmountEvaluation.TooLarge, MoneyInput.evaluate("999999999999,99+0,01", 2))
+        // Un paso intermedio grande no desborda si el resultado cabe.
+        assertEquals(AmountEvaluation.Value(1), MoneyInput.evaluate("999999999999+999999999999-999999999999-999999999998", 0))
+    }
+
+    @Test
+    fun resolve_expresionValida_conElSeparadorEscrito() {
+        assertEquals("3600", MoneyInput.resolve("1500+2300-200", 0))
+        assertEquals("12,50", MoneyInput.resolve("10,50+2", 2))
+        assertEquals("12.50", MoneyInput.resolve("10.50+2", 2))
+        assertEquals("12,00", MoneyInput.resolve("10+2", 2))
+        assertEquals("1500", MoneyInput.resolve("1500+", 0))
+    }
+
+    @Test
+    fun resolve_sinExpresionOResultadoNoValido_esNulo() {
+        assertNull(MoneyInput.resolve("1500", 0))
+        assertNull(MoneyInput.resolve("", 0))
+        assertNull(MoneyInput.resolve("200-500", 0))
+        assertNull(MoneyInput.resolve("200-200", 0))
+        assertNull(MoneyInput.resolve("999999999999+1", 0))
     }
 }
