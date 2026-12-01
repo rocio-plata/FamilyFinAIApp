@@ -18,3 +18,7 @@ local.properties
 
 # Archivos de sesión del compilador de Kotlin
 .kotlin/
+
+# Claves de firma: nunca se versionan
+*.jks
+*.keystore

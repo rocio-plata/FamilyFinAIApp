@@ -10,17 +10,25 @@ val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use(::load)
 }
+val productionBackendUrl = "https://familyfinai-backend.onrender.com"
 val devTargetUrls = mapOf(
     "emulator" to "http://10.0.2.2:3000",
     // Requiere `adb reverse tcp:3000 tcp:3000` con el dispositivo conectado por USB.
     "device" to "http://localhost:3000",
 )
-val devTarget = localProperties.getProperty("DEV_TARGET", "emulator").trim()
+val devTarget = localProperties.getProperty("DEV_TARGET", "device").trim()
 val devBackendUrl = localProperties.getProperty("BACKEND_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: devTargetUrls[devTarget].orEmpty()
-val devBuildConfig = mapOf(
-    "BACKEND_BASE_URL" to devBackendUrl,
+val releaseSigningKeys = listOf(
+    "RELEASE_STORE_FILE",
+    "RELEASE_STORE_PASSWORD",
+    "RELEASE_KEY_ALIAS",
+    "RELEASE_KEY_PASSWORD",
 )
+val releaseSigning = releaseSigningKeys
+    .mapNotNull { key -> localProperties.getProperty(key)?.takeIf { it.isNotBlank() }?.let { key to it } }
+    .toMap()
+val hasReleaseSigning = releaseSigning.size == releaseSigningKeys.size
 
 fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -42,16 +50,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    buildTypes {
-        debug {
-            devBuildConfig.forEach { (name, value) ->
-                buildConfigField("String", name, buildConfigString(value))
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseSigning.getValue("RELEASE_STORE_FILE").trim())
+                storePassword = releaseSigning.getValue("RELEASE_STORE_PASSWORD")
+                keyAlias = releaseSigning.getValue("RELEASE_KEY_ALIAS").trim()
+                keyPassword = releaseSigning.getValue("RELEASE_KEY_PASSWORD")
             }
         }
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "BACKEND_BASE_URL", buildConfigString(devBackendUrl))
+        }
         release {
-            devBuildConfig.keys.forEach { name ->
-                buildConfigField("String", name, "\"\"")
-            }
+            signingConfig = signingConfigs.findByName("release")
+            buildConfigField("String", "BACKEND_BASE_URL", buildConfigString(productionBackendUrl))
             optimization {
                 enable = false
             }
@@ -110,4 +126,22 @@ val checkDevProperties = tasks.register("checkDevProperties") {
 
 tasks.matching { it.name == "preDebugBuild" }.configureEach {
     dependsOn(checkDevProperties)
+}
+
+// Sin ninguna propiedad de firma, release se genera sin firmar; una configuración a medias es un error.
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    val missing = if (releaseSigning.isEmpty()) emptyList() else releaseSigningKeys - releaseSigning.keys
+    val storeFile = releaseSigning["RELEASE_STORE_FILE"]?.let { rootProject.file(it.trim()) }
+    doLast {
+        if (missing.isNotEmpty()) {
+            throw GradleException("Faltan en local.properties para firmar release: ${missing.joinToString()}.")
+        }
+        if (storeFile != null && !storeFile.isFile) {
+            throw GradleException("RELEASE_STORE_FILE no apunta a un archivo existente: $storeFile")
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(checkReleaseSigning)
 }
