@@ -27,6 +27,8 @@ import com.rocioplata.familyfinaiapp.data.network.SessionAuth
 import com.rocioplata.familyfinaiapp.data.paymentmethods.PaymentMethodsLocalDataSource
 import com.rocioplata.familyfinaiapp.data.paymentmethods.PaymentMethodsRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.paymentmethods.PaymentMethodsRepositoryImpl
+import com.rocioplata.familyfinaiapp.data.profile.ProfileRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.profile.ProfileRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
 import com.rocioplata.familyfinaiapp.domain.auth.AuthRepository
@@ -38,6 +40,7 @@ import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
+import com.rocioplata.familyfinaiapp.domain.profile.ProfileRepository
 import com.rocioplata.familyfinaiapp.session.SessionManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -172,6 +175,14 @@ class AppContainer(context: Context) {
             header = headerRepository,
             members = membersRepository,
             sessionProvider = sessionManager,
+            connectivity = connectivityObserver,
+        )
+    }
+
+    val profileRepository: ProfileRepository by lazy {
+        ProfileRepositoryImpl(
+            remote = ProfileRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL),
+            header = headerRepository,
             connectivity = connectivityObserver,
         )
     }
