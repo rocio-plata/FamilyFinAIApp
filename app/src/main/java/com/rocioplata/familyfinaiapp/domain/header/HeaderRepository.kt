@@ -27,8 +27,8 @@ interface HeaderRepository {
     /** Cambia rol, moneda o número de miembros de una familia; sin ella en la lista no hace nada. */
     suspend fun updateFamily(familyId: String, change: (Family) -> Family)
 
-    /** Fija el número de invitaciones pendientes recibidas, que acaba de conocerse. */
-    suspend fun setPendingInvitations(count: Int)
+    /** Fija el número de notificaciones sin leer (el contador de la campana, RF-06 de la 012), que acaba de conocerse. */
+    suspend fun setUnreadNotifications(count: Int)
 
     /** Fija el nombre visible que acaba de confirmar el backend (RF-04 de la 011). */
     suspend fun setDisplayName(name: String)

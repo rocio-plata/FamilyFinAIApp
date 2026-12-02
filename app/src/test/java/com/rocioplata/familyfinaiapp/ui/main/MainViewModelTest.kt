@@ -59,7 +59,7 @@ class MainViewModelTest {
         override suspend fun removeFamily(familyId: String) = Unit
         override suspend fun setFamilyOrder(orderedIds: List<String>) = Unit
         override suspend fun updateFamily(familyId: String, change: (Family) -> Family) = Unit
-        override suspend fun setPendingInvitations(count: Int) = Unit
+        override suspend fun setUnreadNotifications(count: Int) = Unit
         override suspend fun setDisplayName(name: String) = Unit
     }
 
@@ -236,21 +236,21 @@ class MainViewModelTest {
         val repo = FakeRepository().apply {
             onRefresh = {
                 it.data.value = families(plata, depto)
-                HeaderRefreshResult(pendingInvitations = HeaderFailure.Network)
+                HeaderRefreshResult(unreadNotifications = HeaderFailure.Network)
             }
         }
 
         val vm = create(repo)
 
         assertEquals(plata, vm.content().activeFamily)
-        assertNull(vm.uiState.value.pendingInvitations)
+        assertNull(vm.uiState.value.unreadNotifications)
     }
 
     @Test
     fun contadorYNombre_sonDelUsuarioYNoCambianAlElegirOtraFamilia() = runTest {
         val repo = FakeRepository().apply {
             data.value = families(plata, depto).copy(
-                pendingInvitations = Timed(3, 1L),
+                unreadNotifications = Timed(3, 1L),
                 displayName = Timed("rocío", 1L),
             )
         }
@@ -259,7 +259,7 @@ class MainViewModelTest {
         vm.selectFamily("f-2")
         advanceUntilIdle()
 
-        assertEquals(3, vm.uiState.value.pendingInvitations)
+        assertEquals(3, vm.uiState.value.unreadNotifications)
         assertEquals("rocío", vm.uiState.value.displayName)
         assertFalse(vm.uiState.value.hasLocalChanges)
     }
@@ -1087,11 +1087,11 @@ class MainViewModelTest {
     private fun MainViewModel.open(route: ManagementRoute) = when (route) {
         FamilyRoute.Manage -> openFamilyManagement()
         FamilyRoute.Create -> openFamilyCreate()
-        InvitationsRoute -> openInvitations()
+        NotificationsRoute -> openNotifications()
         else -> error("no es una ruta de familias")
     }
 
-    private val familyRoutes = listOf(FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute)
+    private val familyRoutes = listOf(FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute)
 
     @Test
     fun familias_cadaRutaSeAbreYAtrasVuelveALaPestanaDeOrigen() = runTest {
@@ -1139,9 +1139,9 @@ class MainViewModelTest {
         advanceUntilIdle()
         assertEquals(FamilyRoute.Create, vm.route())
         vm.managementBack()
-        vm.openInvitations()
+        vm.openNotifications()
         advanceUntilIdle()
-        assertEquals(InvitationsRoute, vm.route())
+        assertEquals(NotificationsRoute, vm.route())
     }
 
     @Test
@@ -1154,9 +1154,9 @@ class MainViewModelTest {
         advanceUntilIdle()
         assertNull(vm.route())
 
-        vm.openInvitations()
+        vm.openNotifications()
         advanceUntilIdle()
-        assertEquals(InvitationsRoute, vm.route())
+        assertEquals(NotificationsRoute, vm.route())
     }
 
     @Test
@@ -1190,7 +1190,7 @@ class MainViewModelTest {
 
         vm.openFamilyManagement()
         vm.openFamilyCreate()
-        vm.openInvitations()
+        vm.openNotifications()
         advanceUntilIdle()
 
         assertEquals(CategoriesRoute.List, vm.route())
@@ -1265,7 +1265,7 @@ class MainViewModelTest {
     fun cambiarAUnaFamilia_cierraLaGestion_laActivaYVaAInicio() = runTest {
         val (_, vm) = createWithFamilies(plata, depto)
         vm.selectTab(MainDestination.Reports)
-        vm.openInvitations()
+        vm.openNotifications()
         advanceUntilIdle()
 
         vm.switchToFamily("f-2")
@@ -1280,7 +1280,7 @@ class MainViewModelTest {
     fun cambiarAUnaFamiliaQueNoEsta_soloCierraLaGestion() = runTest {
         val (_, vm) = createWithFamilies(plata, depto)
         vm.selectTab(MainDestination.Reports)
-        vm.openInvitations()
+        vm.openNotifications()
         advanceUntilIdle()
 
         vm.switchToFamily("f-9")
@@ -1341,12 +1341,12 @@ class MainViewModelTest {
     @Test
     fun crearFamiliaEInvitaciones_noSeCierranNiAvisanSiCambianLasFamilias() = runTest {
         val (repo, vm) = createWithFamilies(plata, depto)
-        vm.openInvitations()
+        vm.openNotifications()
         advanceUntilIdle()
 
         repo.data.value = families(plata)
         advanceUntilIdle()
-        assertEquals(InvitationsRoute, vm.route())
+        assertEquals(NotificationsRoute, vm.route())
         assertNull(vm.uiState.value.notice)
 
         vm.managementBack()
@@ -1590,7 +1590,7 @@ class MainViewModelTest {
 
         vm.openProfile()
         advanceUntilIdle()
-        vm.openInvitations()
+        vm.openNotifications()
         vm.openFamilyCreate()
         vm.openFamilyManagement()
         vm.openPaymentMethods()

@@ -49,7 +49,7 @@ class MainScreenTest {
 
     private val severalFamilies = MainUiState(
         families = contentState(),
-        pendingInvitations = 3,
+        unreadNotifications = 3,
         displayName = "rocío",
     )
 
@@ -58,7 +58,7 @@ class MainScreenTest {
         setHost(severalFamilies)
 
         composeTestRule.onNodeWithContentDescription(OWNER_SELECTOR).assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 invitaciones pendientes")
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer")
             .assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Agregar").assertIsDisplayed()
@@ -153,27 +153,27 @@ class MainScreenTest {
     fun theBellOpensTheInvitations_withPending() {
         setHost(severalFamilies)
 
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 invitaciones pendientes").performClick()
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer").performClick()
 
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("family_route_back").performClick()
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 invitaciones pendientes").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer").assertIsDisplayed()
     }
 
     @Test
     fun theBellOpensTheInvitations_alsoWithoutPending() {
-        setHost(MainUiState(families = contentState(), pendingInvitations = 0))
+        setHost(MainUiState(families = contentState(), unreadNotifications = 0))
 
         composeTestRule.onNodeWithContentDescription("Notificaciones").performClick()
 
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
     }
 
     @Test
     fun theBellIsAtLeast48dp() {
         setHost(severalFamilies)
 
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 invitaciones pendientes")
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer")
             .assertTouchHeightIsEqualTo(48.dp).assertWidthIsAtLeast(48.dp)
     }
 
@@ -182,8 +182,8 @@ class MainScreenTest {
         setHost(severalFamilies)
         composeTestRule.onNodeWithText("Reportes").performClick()
 
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 invitaciones pendientes").performClick()
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer").performClick()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
         pressBack()
 
         composeTestRule.onNodeWithText("Reportes").assertIsSelected()
@@ -191,7 +191,7 @@ class MainScreenTest {
 
     // --- Sin familias (RF-24) ---
 
-    private val noFamilies = MainUiState(families = FamiliesState.NoData, pendingInvitations = 2, displayName = "rocío")
+    private val noFamilies = MainUiState(families = FamiliesState.NoData, unreadNotifications = 2, displayName = "rocío")
 
     @Test
     fun withoutFamilies_everyTabShowsTheMessageWithCreateAndInvitations_andNoAddButton() {
@@ -202,7 +202,7 @@ class MainScreenTest {
             composeTestRule.onNodeWithTag("no_families_content").assertIsDisplayed()
             composeTestRule.onNodeWithText("Todavía no perteneces a ninguna familia").assertIsDisplayed()
             composeTestRule.onNodeWithTag("no_families_create").assertIsDisplayed()
-            composeTestRule.onNodeWithTag("no_families_invitations").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("no_families_notifications").assertIsDisplayed()
             composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
         }
     }
@@ -212,8 +212,8 @@ class MainScreenTest {
         setHost(noFamilies)
 
         composeTestRule.onNodeWithContentDescription("Sin familias").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 2 invitaciones pendientes").performClick()
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 2 sin leer").performClick()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
     }
 
     @Test
@@ -223,8 +223,8 @@ class MainScreenTest {
         composeTestRule.onNodeWithTag("no_families_create").performClick()
         composeTestRule.onNodeWithTag("family_create_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("family_route_back").performClick()
-        composeTestRule.onNodeWithTag("no_families_invitations").performClick()
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("no_families_notifications").performClick()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
     }
 
     @Test
@@ -253,7 +253,7 @@ class MainScreenTest {
 
     @Test
     fun noInvitationsShowsNoCounter() {
-        setHost(MainUiState(families = contentState(), pendingInvitations = 0))
+        setHost(MainUiState(families = contentState(), unreadNotifications = 0))
 
         composeTestRule.onNodeWithContentDescription("Notificaciones").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("0").assertCountEquals(0)
@@ -261,10 +261,18 @@ class MainScreenTest {
 
     @Test
     fun singleInvitationUsesSingularDescription() {
-        setHost(MainUiState(families = contentState(), pendingInvitations = 1))
+        setHost(MainUiState(families = contentState(), unreadNotifications = 1))
 
-        composeTestRule.onNodeWithContentDescription("Notificaciones, 1 invitación pendiente")
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 1 sin leer")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun counterShowsTheUnreadNumberWithoutUpperLimit() {
+        setHost(MainUiState(families = contentState(), unreadNotifications = 100))
+
+        // El número visible queda fuera del árbol de semántica (`clearAndSetSemantics`): lo anuncia la etiqueta.
+        composeTestRule.onNodeWithContentDescription("Notificaciones, 100 sin leer").assertIsDisplayed()
     }
 
     @Test

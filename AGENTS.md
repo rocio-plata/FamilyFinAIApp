@@ -242,9 +242,9 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `updateCategory`. El color se guarda en `categories_cache` y se aplica a memoria y caché tras un cambio correcto.
 - **Gestión de familias** (`domain/family`, `data/family`, `ui/family`; 009): `FamilyManagementRepositoryImpl` (crear,
   reordenar, ajustes y moneda, rol, quitar, salir, invitaciones enviadas) e `InvitationsRepositoryImpl` (recibidas, aceptar,
-  rechazar) devuelven `FamilyAccessResult` con un `FamilyAccessFailure` tipado; sin conexión devuelven `Offline` sin llamar al
-  backend y no hay cola offline. Las invitaciones no se guardan en disco: la lista recibida fija el contador de la campana y
-  cada respuesta lo baja. La fuente remota es `FamilyAccessRemoteDataSource` (errores `FAMILY.*`). **La cabecera es la fuente
+  rechazar; sin listar) devuelven `FamilyAccessResult` con un `FamilyAccessFailure` tipado; sin conexión devuelven `Offline` sin llamar al
+  backend y no hay cola offline. Las invitaciones no se guardan en disco y ya no hay `received()`: la lista de recibidas vive en «Notificaciones» (012) y
+  cada respuesta baja en 1 el contador de la campana. La fuente remota es `FamilyAccessRemoteDataSource` (errores `FAMILY.*`). **La cabecera es la fuente
   de verdad de las familias**: `HeaderRepository` ganó cambios locales (`addFamily`, `removeFamily`, `setFamilyOrder`,
   `updateFamily`, `setPendingInvitations`) y un refresco que llega con datos anteriores no los pisa (versión por recurso en
   `HeaderRepositoryImpl`). `Family` lleva `memberCount` (opcional, de `GET /me/families`). **Familias perdidas (RF-23)**: tras
@@ -256,9 +256,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   invitar es incierto: antes de reintentar se comprueba si ya existe para no duplicarla. Las claves de los ViewModels de
   Movimientos y Dashboard incluyen `Family.currency`, así que cambiar la moneda los reinicia. Presentación:
   `FamilyCreateViewModel` (crear), `FamilyManagementViewModel` («Mi familia»: miembros, rol, quitar, salir, moneda e
-  invitaciones enviadas con su formulario `InviteMemberDialog`) e `InvitationsViewModel` (recibidas: cargar, aceptar,
-  rechazar con confirmación y aviso «Cambiar a esta familia»; los tipos se llaman `Received…` para no chocar con los de las
-  enviadas). Todos permiten una sola operación a la vez, con el indicador fijado antes de lanzar la corrutina, y sus claves
+  invitaciones enviadas con su formulario `InviteMemberDialog`) (las invitaciones recibidas se ven y responden desde `NotificationsViewModel`, 012). Todos permiten una sola operación a la vez, con el indicador fijado antes de lanzar la corrutina, y sus claves
   llevan la sesión y la apertura de la ruta. Límites del backend vigentes (BG-01 a BG-09 en
   `docs/features/009-family-management/BACKEND_GAPS.md`): el backend ya permite salir a un Integrante (BG-01, 2026-11-24, rama `feat/families-management-gaps` sin mergear a `main`; sin verificar en ejecución),
   `FAMILY_ACCESS.INVITATION_ALREADY_PENDING` (BG-04, resuelta en el backend) se muestra como «ya invitado» y recarga la lista enviada, las invitaciones vencidas siguen `PENDING` (BG-05) y no se envía ningún correo (BG-08).
@@ -277,6 +275,30 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   stateless. Los campos de «Perfil» y del acceso solo avisan al salir del campo si la pantalla sigue activa
   (`ui/common/UserBlur.kt`): al recrearse la actividad el campo pierde el foco sin que la persona haya salido de él.
   Límites del backend en `docs/features/011-profile/BACKEND_GAPS.md` (BG-01 a BG-04).
+- **Notificaciones** (`domain/notifications`, `data/notifications`, `ui/notifications`; 012): centro de notificaciones dentro de
+  la app, sin push ni avisos del sistema; sustituye a la pantalla «Invitaciones». `NotificationsRepositoryImpl` (`list(offset)`,
+  `markRead`, `markAllRead`) devuelve `NotificationsResult` con un `NotificationsFailure` tipado; sin conexión devuelve
+  `Offline` sin llamar al backend y **no guarda nada en disco** (la lista siempre sale del backend). La fuente remota
+  (`NotificationsRemoteDataSource`) lee `GET /me/notifications?limit=20&offset=` (`items,total,limit,offset`), `GET
+  /me/notifications/unread-count` y `POST …/:id/read` y `/read-all` (204, idempotentes, sin cuerpo ni `Content-Type`); los
+  tipos o estados desconocidos se omiten (`NotificationsPage.nextOffset` cuenta lo que devolvió el backend) y un tipo conocido
+  mal formado es `InvalidData`. Dominio: `AppNotification` sellado con `InvitationReceivedNotification` (su id es el de la
+  invitación; `InvitationState` `PENDING/ACCEPTED/DECLINED/REVOKED/EXPIRED`, solo `PENDING` permite responder) e
+  `InvitationRespondedNotification` (solo para quien invitó). Errores `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` y
+  `INVALID_NOTIFICATION_ID`; retención de 90 días y páginas de 20 (máx. 50) las fija el backend. **El contador de la campana**
+  es `HeaderData.unreadNotifications` (clave de caché heredada `pending_invitations`; `HeaderRepository.setUnreadNotifications`,
+  con versión por recurso para que un refresco antiguo no lo pise) y viene de `unread-count`; una invitación pendiente cuenta
+  como no leída y verla no la marca. `NotificationsViewModel` (clave `main-<generación>-notifications-<instancia>`) carga
+  la primera página, `loadMore`/`retryLoadMore` añaden sin repetir ids, recarga al iniciar, en `ON_START` y al recuperar la
+  conexión (la primera emisión se ignora). Marcar leída es optimista (`markRead` solo sobre respuestas: baja el contador al
+  instante, conserva lo visible si el backend falla y reintenta las lecturas sin confirmar antes de cada recarga;
+  `markAllRead` no recarga la lista y refresca la cabecera para el contador exacto). Aceptar y rechazar reutilizan
+  `InvitationsRepository` (confirmación de rechazo, aviso «Cambiar a esta familia», una sola operación a la vez con `busyId`
+  fijado antes de lanzar la corrutina) y actualizan la fila sin recargar; ante `InvitationNotFound/Expired/NotPending/NotForUser`
+  informan y recargan. `NotificationsContent` es stateless; tocar una respuesta no leída solo la marca leída (no navega); el
+  estado leída/no leída se muestra con el texto «Sin leer» y un punto, no solo con color. `NotificationsRoute` es una ruta en
+  memoria de `MainViewModel` (`openNotifications()`), sin familia, que abren la campana y «Ver notificaciones» sin familias.
+  Backend probado en ejecución el 2026-12-01; límites y pendientes en `docs/features/012-notifications/`.
 - **Presentación**: `MainViewModel` combina el flujo del repositorio con estado local
   (familia activa solo en memoria, selector abierto, refresco en curso) en un
   `StateFlow<MainUiState>`; `FamiliesState` es un sealed interface
@@ -303,11 +325,11 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   origen. Una edición que mueve el movimiento a otro mes cierra todo de una vez (`closeManagement()`), porque el
   detalle ya no lo encontraría. `MainViewModel.onInsufficientRole()` vuelve a consultar la cabecera cuando el
   backend rechaza una acción por rol: si el usuario ya no es miembro, la familia desaparece y la ruta se cierra sola.
-  Las gestiones de familias son rutas en memoria del mismo estilo (`FamilyRoute.Manage`, `FamilyRoute.Create` e
-  `InvitationsRoute`): «Mi familia» está ligada a la familia activa con la que se abrió, mientras que crear familia e
-  invitaciones no dependen de ninguna y se abren también sin familias (`NoFamiliesContent`). El selector de familias se abre
+  Las gestiones de familias son rutas en memoria del mismo estilo (`FamilyRoute.Manage`, `FamilyRoute.Create` y
+  `NotificationsRoute`): «Mi familia» está ligada a la familia activa con la que se abrió, mientras que crear familia y
+  notificaciones no dependen de ninguna y se abren también sin familias (`NoFamiliesContent`). El selector de familias se abre
   siempre (también con una sola), permite reordenar arrastrando (`ui/common/DragReorder.kt`) y abre «Mi familia» y
-  «Crear familia»; la campana abre «Invitaciones» desde cualquier pestaña. Tras crear una familia se activa y se abre su gestión
+  «Crear familia»; la campana abre «Notificaciones» desde cualquier pestaña. Tras crear una familia se activa y se abre su gestión
   (`MainViewModel.onFamilyCreated`); tras aceptar una invitación la activa no cambia salvo con «Cambiar a esta familia»
   (`switchToFamily`, que lleva a Inicio). Si la familia activa desaparece, `MainUiState.notice` (`MainNotice.NoLongerMember`)
   avisa con un aviso de una sola vez. «Perfil» es otra ruta en memoria (`ProfileRoute`), no ligada a ninguna familia: el

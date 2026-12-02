@@ -31,11 +31,11 @@ class HeaderLocalDataSourceTest {
         val source = HeaderLocalDataSource(newStore())
 
         source.saveFamilies("u-1", 1_000L, families)
-        source.savePendingInvitations("u-1", 2_000L, 3)
+        source.saveUnreadNotifications("u-1", 2_000L, 3)
         source.saveDisplayName("u-1", 3_000L, "rocío")
 
         assertEquals(Cached("u-1", 1_000L, families), source.readFamilies())
-        assertEquals(Cached("u-1", 2_000L, 3), source.readPendingInvitations())
+        assertEquals(Cached("u-1", 2_000L, 3), source.readUnreadNotifications())
         assertEquals(Cached("u-1", 3_000L, "rocío"), source.readDisplayName())
     }
 
@@ -98,7 +98,7 @@ class HeaderLocalDataSourceTest {
         val source = HeaderLocalDataSource(newStore())
 
         assertNull(source.readFamilies())
-        assertNull(source.readPendingInvitations())
+        assertNull(source.readUnreadNotifications())
         assertNull(source.readDisplayName())
     }
 
@@ -106,13 +106,13 @@ class HeaderLocalDataSourceTest {
     fun borrar_dejaTodoVacio() = runTest {
         val source = HeaderLocalDataSource(newStore())
         source.saveFamilies("u-1", 1L, families)
-        source.savePendingInvitations("u-1", 1L, 1)
+        source.saveUnreadNotifications("u-1", 1L, 1)
         source.saveDisplayName("u-1", 1L, "A")
 
         source.clear()
 
         assertNull(source.readFamilies())
-        assertNull(source.readPendingInvitations())
+        assertNull(source.readUnreadNotifications())
         assertNull(source.readDisplayName())
     }
 
@@ -121,7 +121,7 @@ class HeaderLocalDataSourceTest {
         val source = HeaderLocalDataSource(newStore())
         source.saveFamilies("u-1", 1L, families)
 
-        source.savePendingInvitations("u-1", 2L, 5)
+        source.saveUnreadNotifications("u-1", 2L, 5)
 
         assertEquals(Cached("u-1", 1L, families), source.readFamilies())
     }
@@ -134,7 +134,7 @@ class HeaderLocalDataSourceTest {
                 """{"schemaVersion":99,"userId":"u-1","savedAtMillis":1,"value":3}"""
         }
 
-        assertNull(HeaderLocalDataSource(store).readPendingInvitations())
+        assertNull(HeaderLocalDataSource(store).readUnreadNotifications())
     }
 
     @Test

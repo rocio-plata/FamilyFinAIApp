@@ -13,5 +13,5 @@ sealed interface FamilyRoute : ManagementRoute {
     data object Create : FamilyRoute
 }
 
-/** «Invitaciones» recibidas (RF-18): no depende de ninguna familia y se abre también sin ellas (RF-24). */
-data object InvitationsRoute : ManagementRoute
+/** «Notificaciones» recibidas (RF-18): no depende de ninguna familia y se abre también sin ellas (RF-24). */
+data object NotificationsRoute : ManagementRoute

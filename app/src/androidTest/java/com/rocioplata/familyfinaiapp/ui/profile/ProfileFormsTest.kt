@@ -56,7 +56,7 @@ class ProfileFormsTest {
         override suspend fun removeFamily(familyId: String) = Unit
         override suspend fun setFamilyOrder(orderedIds: List<String>) = Unit
         override suspend fun updateFamily(familyId: String, change: (Family) -> Family) = Unit
-        override suspend fun setPendingInvitations(count: Int) = Unit
+        override suspend fun setUnreadNotifications(count: Int) = Unit
         override suspend fun setDisplayName(name: String) {
             data.value = data.value.copy(displayName = Timed(name, 1L))
         }

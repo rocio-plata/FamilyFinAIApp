@@ -117,10 +117,27 @@ class HeaderRemoteDataSourceTest {
     }
 
     @Test
-    fun invitaciones_exito_devuelveElTamanoDeLaLista() = runTest {
-        val source = source(reply(HttpStatusCode.OK, """[{"id":"a","status":"PENDING"},{"id":"b","status":"PENDING"}]"""))
+    fun noLeidas_exito_devuelveElContador() = runTest {
+        val source = source(reply(HttpStatusCode.OK, """{"count":2}"""))
 
-        assertEquals(RemoteResult.Success(2), source.pendingInvitations())
+        assertEquals(RemoteResult.Success(2), source.unreadNotifications())
+    }
+
+    @Test
+    fun noLeidas_pideElContadorDeNotificaciones() = runTest {
+        var path: String? = null
+        val source = source { path = it.url.encodedPath; respond("""{"count":0}""", HttpStatusCode.OK, jsonHeaders) }
+
+        source.unreadNotifications()
+
+        assertEquals("/me/notifications/unread-count", path)
+    }
+
+    @Test
+    fun noLeidas_cuerpoSinContador_esDatosInvalidos() = runTest {
+        val source = source(reply(HttpStatusCode.OK, """{"total":3}"""))
+
+        assertEquals(RemoteResult.Failure(HeaderFailure.InvalidData), source.unreadNotifications())
     }
 
     @Test
@@ -155,7 +172,7 @@ class HeaderRemoteDataSourceTest {
     fun error401_esNoAutorizado() = runTest {
         val source = source(reply(HttpStatusCode.Unauthorized, """{"error":"AUTH.INVALID_TOKEN","message":"x","details":null}"""))
 
-        assertEquals(RemoteResult.Failure(HeaderFailure.Unauthorized), source.pendingInvitations())
+        assertEquals(RemoteResult.Failure(HeaderFailure.Unauthorized), source.unreadNotifications())
     }
 
     @Test
@@ -176,6 +193,6 @@ class HeaderRemoteDataSourceTest {
     fun sinConexion_esErrorDeRed() = runTest {
         val source = source { throw IOException("sin red") }
 
-        assertEquals(RemoteResult.Failure(HeaderFailure.Network), source.pendingInvitations())
+        assertEquals(RemoteResult.Failure(HeaderFailure.Network), source.unreadNotifications())
     }
 }

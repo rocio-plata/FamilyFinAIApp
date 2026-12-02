@@ -47,7 +47,7 @@ class HeaderRepositoryImpl(
     // Se suben con cada cambio local de ese recurso: un refresco que empezó antes descarta lo que trae de él, porque
     // desharía el cambio (por ejemplo, una familia recién creada desaparecería hasta el refresco siguiente).
     private var familiesVersion = 0
-    private var invitationsVersion = 0
+    private var unreadVersion = 0
     private var displayNameVersion = 0
 
     override val header: Flow<HeaderData> = state
@@ -60,7 +60,7 @@ class HeaderRepositoryImpl(
         }
         val start = storageLock.withLock {
             loadCache(session.userId)
-            Start(clearEpoch, familiesVersion, invitationsVersion, displayNameVersion)
+            Start(clearEpoch, familiesVersion, unreadVersion, displayNameVersion)
         }
         fetch(session, start)
     }
@@ -80,12 +80,12 @@ class HeaderRepositoryImpl(
         list.map { if (it.id == familyId) change(it) else it }
     }
 
-    override suspend fun setPendingInvitations(count: Int) = storageLock.withLock {
+    override suspend fun setUnreadNotifications(count: Int) = storageLock.withLock {
         val userId = currentUserIdOrNull() ?: return@withLock
-        invitationsVersion++
+        unreadVersion++
         val now = clock()
-        local.savePendingInvitations(userId, now, count)
-        state.update { build(invitations = Timed(count, now), current = it) }
+        local.saveUnreadNotifications(userId, now, count)
+        state.update { build(unread = Timed(count, now), current = it) }
     }
 
     // El `savedAt` pasa a ser el del cambio: el backend acaba de confirmar este nombre.
@@ -108,9 +108,9 @@ class HeaderRepositoryImpl(
     private suspend fun loadCache(userId: String) {
         val now = clock()
         val families = local.readFamilies()
-        val invitations = local.readPendingInvitations()
+        val unread = local.readUnreadNotifications()
         val profile = local.readDisplayName()
-        val entries = listOfNotNull(families, invitations, profile)
+        val entries = listOfNotNull(families, unread, profile)
         val discard = entries.any { it.userId != userId || CachePolicy.isExpired(it.savedAtMillis, now) }
         if (discard) {
             local.clear()
@@ -119,7 +119,7 @@ class HeaderRepositoryImpl(
         }
         state.value = build(
             families = families?.let { Timed(it.value, it.savedAtMillis) },
-            invitations = invitations?.let { Timed(it.value, it.savedAtMillis) },
+            unread = unread?.let { Timed(it.value, it.savedAtMillis) },
             name = profile?.let { Timed(it.value, it.savedAtMillis) },
         )
     }
@@ -144,15 +144,15 @@ class HeaderRepositoryImpl(
         null
     }
 
-    private class Start(val epoch: Int, val familiesVersion: Int, val invitationsVersion: Int, val displayNameVersion: Int)
+    private class Start(val epoch: Int, val familiesVersion: Int, val unreadVersion: Int, val displayNameVersion: Int)
 
     private suspend fun fetch(session: Session, start: Start): HeaderRefreshResult = coroutineScope {
         val families = async { remote.families() }
-        val invitations = async { remote.pendingInvitations() }
+        val unread = async { remote.unreadNotifications() }
         val profile = async { remote.displayName() }
 
         val familiesResult = families.await()
-        val invitationsResult = invitations.await()
+        val unreadResult = unread.await()
         val profileResult = profile.await()
         val now = clock()
 
@@ -165,9 +165,9 @@ class HeaderRepositoryImpl(
                 state.update { build(families = Timed(familiesResult.value, now), current = it) }
                 knownFamilies = familiesResult.value.map { it.id }.toSet()
             }
-            if (invitationsResult is RemoteResult.Success && start.invitationsVersion == invitationsVersion) {
-                local.savePendingInvitations(session.userId, now, invitationsResult.value)
-                state.update { build(invitations = Timed(invitationsResult.value, now), current = it) }
+            if (unreadResult is RemoteResult.Success && start.unreadVersion == unreadVersion) {
+                local.saveUnreadNotifications(session.userId, now, unreadResult.value)
+                state.update { build(unread = Timed(unreadResult.value, now), current = it) }
             }
             if (profileResult is RemoteResult.Success && start.displayNameVersion == displayNameVersion) {
                 local.saveDisplayName(session.userId, now, profileResult.value)
@@ -179,26 +179,26 @@ class HeaderRepositoryImpl(
 
         HeaderRefreshResult(
             families = (familiesResult as? RemoteResult.Failure)?.failure,
-            pendingInvitations = (invitationsResult as? RemoteResult.Failure)?.failure,
+            unreadNotifications = (unreadResult as? RemoteResult.Failure)?.failure,
             profile = (profileResult as? RemoteResult.Failure)?.failure,
         )
     }
 
     private fun build(
         families: Timed<List<Family>>? = null,
-        invitations: Timed<Int>? = null,
+        unread: Timed<Int>? = null,
         name: Timed<String>? = null,
         current: HeaderData = HeaderData(),
     ): HeaderData {
         val merged = current.copy(
             families = families ?: current.families,
-            pendingInvitations = invitations ?: current.pendingInvitations,
+            unreadNotifications = unread ?: current.unreadNotifications,
             displayName = name ?: current.displayName,
         )
         val now = clock()
         val oldest = listOfNotNull(
             merged.families?.savedAtMillis,
-            merged.pendingInvitations?.savedAtMillis,
+            merged.unreadNotifications?.savedAtMillis,
             merged.displayName?.savedAtMillis,
         ).minOrNull()
         return merged.copy(isStale = oldest != null && CachePolicy.isStale(oldest, now))

@@ -11,8 +11,8 @@ sealed interface HeaderFailure {
 /** Un fallo nulo indica que ese recurso se refrescó correctamente. */
 data class HeaderRefreshResult(
     val families: HeaderFailure? = null,
-    val pendingInvitations: HeaderFailure? = null,
+    val unreadNotifications: HeaderFailure? = null,
     val profile: HeaderFailure? = null,
 ) {
-    val isSuccessful: Boolean get() = families == null && pendingInvitations == null && profile == null
+    val isSuccessful: Boolean get() = families == null && unreadNotifications == null && profile == null
 }

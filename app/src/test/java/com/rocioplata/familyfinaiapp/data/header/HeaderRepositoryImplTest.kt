@@ -72,7 +72,7 @@ class HeaderRepositoryImplTest {
             if (path in backend.offline) throw IOException("sin red")
             val body = when (path) {
                 "/me/families" -> """[{"familyId":"f-1","name":"Plata","role":"OWNER"}]"""
-                "/me/invitations" -> """[{"id":"a"},{"id":"b"}]"""
+                "/me/notifications/unread-count" -> """{"count":2}"""
                 else -> """{"displayName":"rocío"}"""
             }
             respond(body, HttpStatusCode.OK, jsonHeaders)
@@ -100,11 +100,11 @@ class HeaderRepositoryImplTest {
     private suspend fun Env.seed(ageMillis: Long, userId: String = "u-1") {
         val savedAt = clock - ageMillis
         local.saveFamilies(userId, savedAt, listOf(plata))
-        local.savePendingInvitations(userId, savedAt, 7)
+        local.saveUnreadNotifications(userId, savedAt, 7)
         local.saveDisplayName(userId, savedAt, "guardado")
     }
 
-    private val allPaths = setOf("/me/families", "/me/invitations", "/me/profile")
+    private val allPaths = setOf("/me/families", "/me/notifications/unread-count", "/me/profile")
 
     @Test
     fun conRed_sinCache_cargaLosTresRecursosYLosGuarda() = runTest {
@@ -115,7 +115,7 @@ class HeaderRepositoryImplTest {
         val data = env.repository.header.first()
         assertTrue(result.isSuccessful)
         assertEquals(listOf(plata), data.families?.value)
-        assertEquals(2, data.pendingInvitations?.value)
+        assertEquals(2, data.unreadNotifications?.value)
         assertEquals("rocío", data.displayName?.value)
         assertFalse(data.isStale)
         assertEquals(listOf(plata), env.local.readFamilies()?.value)
@@ -132,7 +132,7 @@ class HeaderRepositoryImplTest {
         val data = env.repository.header.first()
         assertEquals(HeaderFailure.Network, result.families)
         assertEquals("guardado", data.displayName?.value)
-        assertEquals(7, data.pendingInvitations?.value)
+        assertEquals(7, data.unreadNotifications?.value)
         assertFalse(data.isStale)
     }
 
@@ -212,26 +212,26 @@ class HeaderRepositoryImplTest {
     @Test
     fun fallaSoloInvitaciones_lasFamiliasSeCargan_yElContadorNoSeMuestra() = runTest {
         val env = env()
-        env.backend.offline = setOf("/me/invitations")
+        env.backend.offline = setOf("/me/notifications/unread-count")
 
         val result = env.repository.refresh()
 
         val data = env.repository.header.first()
         assertNull(result.families)
-        assertEquals(HeaderFailure.Network, result.pendingInvitations)
+        assertEquals(HeaderFailure.Network, result.unreadNotifications)
         assertEquals(listOf(plata), data.families?.value)
-        assertNull(data.pendingInvitations)
+        assertNull(data.unreadNotifications)
     }
 
     @Test
     fun fallaSoloInvitacionesConCache_conservaElContadorGuardado() = runTest {
         val env = env()
         env.seed(1.hours.inWholeMilliseconds)
-        env.backend.offline = setOf("/me/invitations")
+        env.backend.offline = setOf("/me/notifications/unread-count")
 
         env.repository.refresh()
 
-        assertEquals(7, env.repository.header.first().pendingInvitations?.value)
+        assertEquals(7, env.repository.header.first().unreadNotifications?.value)
     }
 
     @Test
@@ -343,14 +343,14 @@ class HeaderRepositoryImplTest {
     }
 
     @Test
-    fun setPendingInvitations_loFijaEnMemoriaYCache_tambienSinListaDeFamilias() = runTest {
+    fun setUnreadNotifications_loFijaEnMemoriaYCache_tambienSinListaDeFamilias() = runTest {
         val env = env()
 
-        env.repository.setPendingInvitations(4)
+        env.repository.setUnreadNotifications(4)
 
-        assertEquals(4, env.repository.header.first().pendingInvitations?.value)
-        assertEquals(4, env.local.readPendingInvitations()?.value)
-        assertEquals("u-1", env.local.readPendingInvitations()?.userId)
+        assertEquals(4, env.repository.header.first().unreadNotifications?.value)
+        assertEquals(4, env.local.readUnreadNotifications()?.value)
+        assertEquals("u-1", env.local.readUnreadNotifications()?.userId)
         assertNull(env.repository.header.first().families)
     }
 
@@ -372,7 +372,7 @@ class HeaderRepositoryImplTest {
         assertEquals(env.clock, saved?.savedAtMillis)
         // Los demás recursos no cambian ni dejan de estar desactualizados.
         assertEquals(listOf(plata), data.families?.value)
-        assertEquals(7, data.pendingInvitations?.value)
+        assertEquals(7, data.unreadNotifications?.value)
         assertTrue(data.isStale)
     }
 
@@ -405,7 +405,7 @@ class HeaderRepositoryImplTest {
         assertTrue(result.isSuccessful)
         assertEquals("Rocío Plata", data.displayName?.value)
         assertEquals("Rocío Plata", env.local.readDisplayName()?.value)
-        assertEquals(2, data.pendingInvitations?.value)
+        assertEquals(2, data.unreadNotifications?.value)
         assertEquals(listOf(plata), data.families?.value)
         assertEquals(env.clock, data.families?.savedAtMillis)
     }
@@ -430,10 +430,10 @@ class HeaderRepositoryImplTest {
         env.session.failure = SessionFailure.NOT_SIGNED_IN
 
         env.repository.addFamily(depto)
-        env.repository.setPendingInvitations(9)
+        env.repository.setUnreadNotifications(9)
 
         assertEquals(listOf(plata), env.repository.header.first().families?.value)
-        assertEquals(2, env.repository.header.first().pendingInvitations?.value)
+        assertEquals(2, env.repository.header.first().unreadNotifications?.value)
         assertEquals(listOf(plata), env.local.readFamilies()?.value)
     }
 
@@ -466,7 +466,7 @@ class HeaderRepositoryImplTest {
         assertTrue(result.isSuccessful)
         assertEquals(listOf(plata, depto), data.families?.value)
         assertEquals(listOf(plata, depto), env.local.readFamilies()?.value)
-        assertEquals(2, data.pendingInvitations?.value)
+        assertEquals(2, data.unreadNotifications?.value)
         assertEquals("rocío", data.displayName?.value)
     }
 
@@ -496,13 +496,13 @@ class HeaderRepositoryImplTest {
         val refresh = async { env.repository.refresh() }
         runCurrent()
 
-        env.repository.setPendingInvitations(9)
+        env.repository.setUnreadNotifications(9)
         gate.complete(Unit)
         refresh.await()
 
         val data = env.repository.header.first()
-        assertEquals(9, data.pendingInvitations?.value)
-        assertEquals(9, env.local.readPendingInvitations()?.value)
+        assertEquals(9, data.unreadNotifications?.value)
+        assertEquals(9, env.local.readUnreadNotifications()?.value)
         assertEquals(listOf(plata), data.families?.value)
         assertEquals(env.clock, data.families?.savedAtMillis)
     }
@@ -562,7 +562,7 @@ class HeaderRepositoryImplTest {
         env.backend.offline = allPaths
 
         env.repository.refresh()
-        env.repository.setPendingInvitations(3)
+        env.repository.setUnreadNotifications(3)
 
         assertEquals(emptyList<Set<String>>(), env.known)
     }
@@ -574,7 +574,7 @@ class HeaderRepositoryImplTest {
         env.repository.refresh()
         assertEquals(emptyList<Set<String>>(), env.known)
 
-        env.backend.offline = setOf("/me/invitations")
+        env.backend.offline = setOf("/me/notifications/unread-count")
         env.repository.refresh()
         assertEquals(listOf(setOf("f-1")), env.known)
     }
@@ -621,9 +621,9 @@ class HeaderRepositoryImplTest {
         runCurrent()
 
         // El aviso sigue esperando, pero el candado de la cabecera ya se soltó: otro cambio no se bloquea.
-        env.repository.setPendingInvitations(1)
+        env.repository.setUnreadNotifications(1)
         assertFalse(add.isCompleted)
-        assertEquals(1, env.repository.header.first().pendingInvitations?.value)
+        assertEquals(1, env.repository.header.first().unreadNotifications?.value)
         release.complete(Unit)
         add.await()
     }
@@ -637,10 +637,10 @@ class HeaderRepositoryImplTest {
 
         val data = env.repository.header.first()
         assertNull(data.families)
-        assertNull(data.pendingInvitations)
+        assertNull(data.unreadNotifications)
         assertNull(data.displayName)
         assertNull(env.local.readFamilies())
-        assertNull(env.local.readPendingInvitations())
+        assertNull(env.local.readUnreadNotifications())
         assertNull(env.local.readDisplayName())
     }
 

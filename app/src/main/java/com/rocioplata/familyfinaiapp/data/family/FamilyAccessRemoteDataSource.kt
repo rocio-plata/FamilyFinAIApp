@@ -118,14 +118,6 @@ class FamilyAccessRemoteDataSource(
     suspend fun revokeInvitation(invitationId: String): FamilyAccessResult<Unit> =
         sendDiscardingBody(HttpStatusCode.NoContent) { client.delete { path("invitations", invitationId); applyTimeouts() } }
 
-    suspend fun receivedInvitations(): FamilyAccessResult<List<ReceivedInvitation>> =
-        send(HttpStatusCode.OK, request = { client.get { path("me", "invitations"); applyTimeouts() } }) { dtos: List<ReceivedInvitationDto> ->
-            val invitations = dtos.map {
-                it.toDomain() ?: return@send FamilyAccessResult.Failure(FamilyAccessFailure.InvalidData)
-            }
-            FamilyAccessResult.Success(invitations)
-        }
-
     // Sin cuerpo ni `Content-Type`: el backend responde `500` a un POST con la cabecera y el cuerpo vacío (BG-08 de la 006).
     suspend fun acceptInvitation(invitationId: String): FamilyAccessResult<Unit> =
         sendDiscardingBody(HttpStatusCode.NoContent) { client.post { path("invitations", invitationId, "accept"); applyTimeouts() } }
@@ -234,12 +226,6 @@ class FamilyAccessRemoteDataSource(
         return SentInvitation(id, invitedEmail, parsedRole, expires)
     }
 
-    private fun ReceivedInvitationDto.toDomain(): ReceivedInvitation? {
-        val parsedRole = FamilyRole.entries.firstOrNull { it.name == role } ?: return null
-        val expires = instantOrNull(expiresAt) ?: return null
-        return ReceivedInvitation(id, familyId, familyName, invitedBy?.displayName, parsedRole, expires)
-    }
-
     private fun instantOrNull(text: String): Instant? = try {
         Instant.parse(text)
     } catch (e: DateTimeParseException) {
@@ -263,19 +249,6 @@ class FamilyAccessRemoteDataSource(
         val role: String,
         val expiresAt: String,
         val status: String = PENDING,
-    )
-
-    @Serializable
-    private data class InviterDto(val displayName: String? = null)
-
-    @Serializable
-    private data class ReceivedInvitationDto(
-        val id: String,
-        val familyId: String,
-        val familyName: String,
-        val role: String,
-        val expiresAt: String,
-        val invitedBy: InviterDto? = null,
     )
 
     @Serializable

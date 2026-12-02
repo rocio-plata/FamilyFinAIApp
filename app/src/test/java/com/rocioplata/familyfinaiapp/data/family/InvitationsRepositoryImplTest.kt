@@ -43,35 +43,6 @@ class InvitationsRepositoryImplTest {
     private fun <T> FamilyAccessResult<T>.failure() = (this as FamilyAccessResult.Failure).failure
 
     @Test
-    fun recibidas_fijanElContadorConLaListaRecibida() = runTest {
-        val env = env(pending = 7)
-        env.backend.on(HttpMethod.Get, "/me/invitations", HttpStatusCode.OK, "[${json("i-1")},${json("i-2")}]")
-
-        val result = env.repository.received().value()
-
-        assertEquals(listOf("i-1", "i-2"), result.map { it.id })
-        assertEquals(2, env.header.pending)
-    }
-
-    @Test
-    fun recibidas_sinInvitaciones_dejaElContadorEnCero() = runTest {
-        val env = env(pending = 3)
-        env.backend.on(HttpMethod.Get, "/me/invitations", HttpStatusCode.OK, "[]")
-
-        assertEquals(emptyList<ReceivedInvitation>(), env.repository.received().value())
-        assertEquals(0, env.header.pending)
-    }
-
-    @Test
-    fun recibidas_conFallo_noCambiaElContador() = runTest {
-        val env = env(pending = 3)
-        env.backend.offline = true
-
-        assertEquals(FamilyAccessFailure.Network, env.repository.received().failure())
-        assertEquals(3, env.header.pending)
-    }
-
-    @Test
     fun aceptar_anadeLaFamiliaConLoQueDiceLaInvitacion_bajaElContadorYRefrescaLaCabecera() = runTest {
         val env = env(pending = 2)
         env.backend.on(HttpMethod.Post, "/invitations/i-1/accept", HttpStatusCode.NoContent)
@@ -154,7 +125,6 @@ class InvitationsRepositoryImplTest {
         env.connectivity.online = false
         val offline = FamilyAccessResult.Failure(FamilyAccessFailure.Offline)
 
-        assertEquals(offline, env.repository.received())
         assertEquals(offline, env.repository.accept(gomez))
         assertEquals(offline, env.repository.decline("i-1"))
 

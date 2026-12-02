@@ -243,6 +243,65 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/MyPendingInvitation' }
 
+  /me/notifications:
+    get:
+      tags: [Families]
+      summary: Lista las notificaciones de invitaciones del usuario
+      description: >
+        De la más reciente a la más antigua. `INVITATION_RECEIVED` se deriva de las invitaciones
+        dirigidas al correo del usuario; `INVITATION_ACCEPTED` e `INVITATION_DECLINED` solo llegan
+        a quien creó la invitación. Nunca incluye correos. Retención de 90 días.
+      operationId: listMyNotifications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Página de notificaciones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationsPage' }
+
+  /me/notifications/unread-count:
+    get:
+      tags: [Families]
+      summary: Cuenta las notificaciones no leídas
+      operationId: getUnreadNotificationsCount
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Contador
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count: { type: integer, minimum: 0 }
+
+  /me/notifications/read-all:
+    post:
+      tags: [Families]
+      summary: Marca todas las notificaciones como leídas (idempotente)
+      operationId: markAllNotificationsRead
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Notificaciones marcadas }
+
+  /me/notifications/{notificationId}/read:
+    post:
+      tags: [Families]
+      summary: Marca una notificación como leída (idempotente)
+      description: Responde 404 `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` si no existe o es de otra persona.
+      operationId: markNotificationRead
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Notificación marcada }
+        '404': { description: Notificación inexistente o ajena }
+
   /me/families/order:
     put:
       tags: [Families]
@@ -368,14 +427,21 @@ paths:
   /families/{familyId}/members/{memberId}:
     delete:
       tags: [Families]
-      summary: Elimina un miembro
+      summary: Elimina un miembro o permite salir de la familia
+      description: >
+        Quitar a otra persona es exclusivo de `OWNER`. Cualquier miembro (`OWNER` o `MEMBER`)
+        puede quitarse a si mismo (`memberId` = su propio userId) para salir de la familia.
+        Se pierde el acceso, se borra su medio de pago predeterminado y se conservan sus movimientos.
       operationId: removeMember
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/FamilyId' }
         - { $ref: '#/components/parameters/MemberId' }
       responses:
-        '204': { description: Miembro eliminado }
+        '204': { description: Miembro eliminado o salida de la familia }
+        '400': { description: "FAMILY_ACCESS.CANNOT_REMOVE_LAST_OWNER (es el unico OWNER)" }
+        '403': { description: "FAMILY.NOT_A_MEMBER, o FAMILY.INSUFFICIENT_ROLE si un MEMBER intenta quitar a otro" }
+        '404': { description: FAMILY_ACCESS.MEMBER_NOT_FOUND }
 
   /families/{familyId}/members/{memberId}/role:
     patch:
@@ -1375,6 +1441,48 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         status: { type: string }
         expiresAt: { $ref: '#/components/schemas/DateValue' }
+    NotificationsPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    Notification:
+      type: object
+      required: [id, type, createdAt, isRead, family, actor]
+      properties:
+        id: { type: string, format: uuid }
+        type:
+          type: string
+          description: INVITATION_RECEIVED, INVITATION_ACCEPTED o INVITATION_DECLINED (tolerar desconocidos)
+        createdAt: { type: string, format: date-time }
+        isRead: { type: boolean }
+        family:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        actor:
+          type: object
+          required: [displayName]
+          properties:
+            displayName: { type: string, nullable: true }
+        invitation:
+          type: object
+          description: Solo en INVITATION_RECEIVED
+          required: [id, role, status, expiresAt]
+          properties:
+            id: { type: string, format: uuid }
+            role: { type: string, enum: [OWNER, MEMBER] }
+            status: { type: string, enum: [PENDING, ACCEPTED, DECLINED, REVOKED, EXPIRED] }
+            expiresAt: { type: string, format: date-time }
+
     MyPendingInvitation:
       type: object
       required: [id, familyId, familyName, invitedEmail, invitedBy, role, status, expiresAt]
@@ -1394,7 +1502,13 @@ components:
         expiresAt: { $ref: '#/components/schemas/DateValue' }
     FamilySettings:
       type: object
-      additionalProperties: true
+      required: [defaultCurrency, currencyLocked, currencyLockReasons]
+      properties:
+        defaultCurrency: { $ref: '#/components/schemas/Currency' }
+        currencyLocked: { type: boolean }
+        currencyLockReasons:
+          type: array
+          items: { type: string, enum: [ITEMS_EXIST, ACTIVE_BUDGETS_EXIST] }
     PaymentMethod:
       type: object
       properties:

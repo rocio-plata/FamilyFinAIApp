@@ -34,7 +34,7 @@ class AppRootTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val mainState = MainUiState(families = contentState(), pendingInvitations = 0, displayName = "rocío")
+    private val mainState = MainUiState(families = contentState(), unreadNotifications = 0, displayName = "rocío")
 
     @Test
     fun mientrasSeLeeLaSesion_noSeMuestraNiElAccesoNiLaPantallaPrincipal() {

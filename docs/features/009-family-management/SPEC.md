@@ -151,6 +151,9 @@ criterios, decisiones del plan y tareas. -->
 - **RF-18:** Tocar la campana abre «Invitaciones» a pantalla completa, también
   sin invitaciones pendientes. Cada una muestra el nombre de la familia, quién
   invita, el rol ofrecido y cuándo vence, con «Aceptar» y «Rechazar».
+  *(Modificado por la 012, RF-01: la pantalla pasó a llamarse «Notificaciones» y
+  muestra además las respuestas a las invitaciones enviadas; «Aceptar» y
+  «Rechazar» se mantienen sobre las invitaciones pendientes.)*
 - **RF-19:** Al aceptar, la familia se añade a la lista del usuario, la
   invitación desaparece, el contador de la campana se actualiza y un aviso
   ofrece «Cambiar a esta familia». La familia activa no cambia salvo que se

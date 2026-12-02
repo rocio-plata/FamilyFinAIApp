@@ -12,7 +12,6 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import java.io.IOException
 
 sealed interface RemoteResult<out T> {
@@ -40,8 +39,9 @@ class HeaderRemoteDataSource(
             RemoteResult.Success(families)
         }
 
-    suspend fun pendingInvitations(): RemoteResult<Int> =
-        get("/me/invitations") { items: List<JsonElement> -> RemoteResult.Success(items.size) }
+    /** Número de notificaciones sin leer (BG-02 de la 012): invitaciones pendientes vigentes y respuestas sin leer. */
+    suspend fun unreadNotifications(): RemoteResult<Int> =
+        get("/me/notifications/unread-count") { dto: UnreadCountDto -> RemoteResult.Success(dto.count) }
 
     suspend fun displayName(): RemoteResult<String> =
         get("/me/profile") { profile: ProfileDto -> RemoteResult.Success(profile.displayName) }
@@ -101,6 +101,9 @@ class HeaderRemoteDataSource(
 
     @Serializable
     private data class ProfileDto(val displayName: String)
+
+    @Serializable
+    private data class UnreadCountDto(val count: Int)
 
     @Serializable
     private data class ErrorDto(val error: String? = null)

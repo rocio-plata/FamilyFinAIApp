@@ -26,7 +26,7 @@ sealed interface MainNotice {
 
 data class MainUiState(
     val families: FamiliesState = FamiliesState.Loading,
-    val pendingInvitations: Int? = null,
+    val unreadNotifications: Int? = null,
     val displayName: String? = null,
     val selectorOpen: Boolean = false,
     /** El último reordenado de familias falló (RF-02): el selector lo muestra en línea; se limpia al cerrarlo o mover otra. */
