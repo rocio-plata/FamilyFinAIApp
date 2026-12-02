@@ -32,12 +32,12 @@ import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 /**
  * Lo que muestran las cinco pestañas cuando el usuario no pertenece a ninguna familia (RF-24 de la 009): pasa si lo quitan
  * de la única que tenía. Sin familia no hay nada que registrar ni consultar, así que solo ofrece crear una o ver las
- * invitaciones recibidas.
+ * notificaciones.
  */
 @Composable
 fun NoFamiliesContent(
     onCreate: () -> Unit,
-    onInvitations: () -> Unit,
+    onNotifications: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -72,14 +72,14 @@ fun NoFamiliesContent(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("no_families_create"),
         ) { Text(stringResource(R.string.no_families_create)) }
         OutlinedButton(
-            onClick = onInvitations,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("no_families_invitations"),
-        ) { Text(stringResource(R.string.no_families_invitations)) }
+            onClick = onNotifications,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("no_families_notifications"),
+        ) { Text(stringResource(R.string.no_families_notifications)) }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun NoFamiliesContentPreview() {
-    FamilyFinAIAppTheme { NoFamiliesContent(onCreate = {}, onInvitations = {}) }
+    FamilyFinAIAppTheme { NoFamiliesContent(onCreate = {}, onNotifications = {}) }
 }

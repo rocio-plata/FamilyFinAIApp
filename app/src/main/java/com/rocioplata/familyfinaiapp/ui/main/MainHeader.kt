@@ -208,7 +208,7 @@ private fun NotificationsIcon(count: Int, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(MinTouchTarget)
-            // Abre las invitaciones recibidas (RF-18 de la 009); sin ninguna, la pantalla lo dice.
+            // Abre «Notificaciones» (RF-01 de la 012); sin ninguna, la pantalla lo dice.
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -273,7 +273,7 @@ private fun contentState(families: List<Family>, active: Family) = FamiliesState
     isStale = false,
 )
 
-@Preview(name = "Varias familias, 3 invitaciones", showBackground = true)
+@Preview(name = "Varias familias, 3 sin leer", showBackground = true)
 @Composable
 private fun MainHeaderContentPreview() {
     FamilyFinAIAppTheme {

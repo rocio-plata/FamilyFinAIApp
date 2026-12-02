@@ -106,7 +106,7 @@ fun TestMainHost(
         },
         onManageFamily = { state = state.copy(selectorOpen = false, managementRoute = FamilyRoute.Manage) },
         onCreateFamily = { state = state.copy(selectorOpen = false, managementRoute = FamilyRoute.Create) },
-        onInvitationsClick = { state = state.copy(selectorOpen = false, managementRoute = InvitationsRoute) },
+        onNotificationsClick = { state = state.copy(selectorOpen = false, managementRoute = NotificationsRoute) },
         onProfileClick = { state = state.copy(selectorOpen = false, managementRoute = ProfileRoute) },
         onNoticeConsumed = { state = state.copy(notice = null) },
         homeDashboardContent = { contentModifier ->
@@ -148,7 +148,7 @@ fun TestMainHost(
                 PaymentMethodsRoute -> PaymentMethodsPlaceholder(onBack = back)
                 is CategoriesRoute -> CategoriesPlaceholder(onBack = back)
                 is MovementRoute -> MovementRoutePlaceholder(route, onBack = back)
-                is FamilyRoute, InvitationsRoute -> FamilyRoutePlaceholder(route, onBack = back)
+                is FamilyRoute, NotificationsRoute -> FamilyRoutePlaceholder(route, onBack = back)
                 ProfileRoute -> ProfilePlaceholder(onBack = back)
             }
         },

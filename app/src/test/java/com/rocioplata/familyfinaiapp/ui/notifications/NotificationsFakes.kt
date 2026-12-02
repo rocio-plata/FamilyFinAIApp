@@ -101,7 +101,6 @@ internal class FakeInvitationsResponder(private val notifications: FakeNotificat
     val accepted = mutableListOf<String>()
     val declined = mutableListOf<String>()
 
-    override suspend fun received(): FamilyAccessResult<List<ReceivedInvitation>> = error("no se usa")
 
     override suspend fun accept(invitation: ReceivedInvitation): FamilyAccessResult<Unit> {
         accepted += invitation.id

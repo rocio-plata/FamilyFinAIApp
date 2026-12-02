@@ -5,9 +5,6 @@ package com.rocioplata.familyfinaiapp.domain.family
  * baja en 1 tras cada respuesta.
  */
 interface InvitationsRepository {
-    /** Las pendientes y vigentes del usuario. Se retira con la pantalla «Invitaciones» (T-12 de la 012). */
-    suspend fun received(): FamilyAccessResult<List<ReceivedInvitation>>
-
     /** Acepta: la familia se añade a la cabecera con lo que dice la invitación y se refresca para completarla. */
     suspend fun accept(invitation: ReceivedInvitation): FamilyAccessResult<Unit>
 

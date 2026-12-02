@@ -36,7 +36,7 @@ class MainViewModel(
     private val selectorError = MutableStateFlow<FamilyAccessFailure?>(null)
     private val refreshState = MutableStateFlow(RefreshState())
 
-    // Ligada a la familia con la que se abrió (salvo crear familia e invitaciones, que no dependen de ninguna): si esa
+    // Ligada a la familia con la que se abrió (salvo crear familia y notificaciones, que no dependen de ninguna): si esa
     // familia deja de ser la activa, se descarta.
     private val managementRoute = MutableStateFlow<OpenRoute?>(null)
     private val notice = MutableStateFlow<MainNotice?>(null)
@@ -173,8 +173,8 @@ class MainViewModel(
     /** «Crear nueva familia» en el selector o sin familias (RF-04). */
     fun openFamilyCreate() = openRoute(FamilyRoute.Create)
 
-    /** La campana de la cabecera o «Ver invitaciones» sin familias (RF-18). */
-    fun openInvitations() = openRoute(InvitationsRoute)
+    /** La campana de la cabecera o «Ver notificaciones» sin familias (RF-18). */
+    fun openNotifications() = openRoute(NotificationsRoute)
 
     /** El avatar de la cabecera abre «Perfil» desde cualquier pestaña, también sin familias (RF-01 de la 011). */
     fun openProfile() = openRoute(ProfileRoute)
@@ -222,7 +222,7 @@ class MainViewModel(
         val open = managementRoute.value ?: return
         managementRoute.value = when (open.route) {
             CategoriesRoute.List, PaymentMethodsRoute -> null
-            FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute, ProfileRoute -> null
+            FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> null
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> open.copy(route = CategoriesRoute.List)
             is MovementRoute.Create, is MovementRoute.Detail -> null
             is MovementRoute.Edit -> open.copy(route = MovementRoute.Detail(open.route.movementId))
@@ -235,8 +235,8 @@ class MainViewModel(
     }
 
     private fun openRoute(route: ManagementRoute) {
-        // Crear familia, invitaciones y el perfil no dependen de ninguna familia; el resto sí y necesitan una activa.
-        val boundToFamily = route != FamilyRoute.Create && route != InvitationsRoute && route != ProfileRoute
+        // Crear familia, notificaciones y el perfil no dependen de ninguna familia; el resto sí y necesitan una activa.
+        val boundToFamily = route != FamilyRoute.Create && route != NotificationsRoute && route != ProfileRoute
         val content = uiState.value.families as? FamiliesState.Content
         if (boundToFamily && content == null) return
         // Desde las pestañas solo se abre un listado, el alta o el detalle de un movimiento; el alta y la edición de
@@ -249,7 +249,7 @@ class MainViewModel(
             PaymentMethodsRoute -> current == null || current == PaymentMethodsRoute
             is MovementRoute.Create, is MovementRoute.Detail -> current == null
             is MovementRoute.Edit -> current == MovementRoute.Detail(route.movementId)
-            FamilyRoute.Manage, FamilyRoute.Create, InvitationsRoute, ProfileRoute -> current == null
+            FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> current == null
         }
         if (!allowed) return
         // `uiState` se recalcula de forma asíncrona: la elección más reciente está en `activeFamilyId`.

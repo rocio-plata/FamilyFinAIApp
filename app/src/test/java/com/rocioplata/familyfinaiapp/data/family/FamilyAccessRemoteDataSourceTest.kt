@@ -68,11 +68,6 @@ class FamilyAccessRemoteDataSourceTest {
     private fun sentJson(id: String, email: String = "hermano@example.com", role: String = "MEMBER", status: String = "PENDING", at: String = expires) =
         """{"id":"$id","familyId":"f-1","invitedEmail":"$email","invitedBy":"u-1","role":"$role","status":"$status","expiresAt":"$at"}"""
 
-    private fun receivedJson(id: String, name: String? = "Carolina", role: String = "MEMBER", at: String = expires): String {
-        val inviter = """{"userId":"u-9","displayName":${if (name == null) "null" else "\"$name\""}}"""
-        return """{"id":"$id","familyId":"f-9","familyName":"Familia Gómez","invitedEmail":"yo@example.com","invitedBy":$inviter,"role":"$role","status":"PENDING","expiresAt":"$at"}"""
-    }
-
     /** Captura método, ruta, cuerpo y cabeceras de la única llamada que hace [call]. */
     private class Captured(
         var method: HttpMethod? = null,
@@ -298,62 +293,6 @@ class FamilyAccessRemoteDataSourceTest {
         assertNull(seen.contentType)
     }
 
-    // --- Recibidas ---
-
-    @Test
-    fun recibidas_pideLasInvitacionesDelUsuario() = runTest {
-        val seen = capture(HttpStatusCode.OK, "[]") { it.receivedInvitations() }
-
-        assertEquals(HttpMethod.Get, seen.method)
-        assertEquals("/me/invitations", seen.path)
-    }
-
-    @Test
-    fun recibidas_mapeanFamiliaQuienInvitaRolYVencimiento() = runTest {
-        val body = "[" + listOf(receivedJson("i-1"), receivedJson("i-2", role = "OWNER")).joinToString(",") + "]"
-
-        val result = source(reply(HttpStatusCode.OK, body)).receivedInvitations()
-
-        assertEquals(
-            listOf(
-                ReceivedInvitation("i-1", "f-9", "Familia Gómez", "Carolina", FamilyRole.MEMBER, Instant.parse(expires)),
-                ReceivedInvitation("i-2", "f-9", "Familia Gómez", "Carolina", FamilyRole.OWNER, Instant.parse(expires)),
-            ),
-            result.value(),
-        )
-    }
-
-    @Test
-    fun recibidas_quienInvitaSinNombre_quedaNulo() = runTest {
-        val body = "[" + receivedJson("i-1", name = null) + "]"
-
-        assertNull(source(reply(HttpStatusCode.OK, body)).receivedInvitations().value().single().invitedByName)
-    }
-
-    @Test
-    fun recibidas_sinDatosDeQuienInvita_quedaNulo() = runTest {
-        val body = """[{"id":"i-1","familyId":"f-9","familyName":"F","role":"MEMBER","expiresAt":"$expires"}]"""
-
-        assertNull(source(reply(HttpStatusCode.OK, body)).receivedInvitations().value().single().invitedByName)
-    }
-
-    @Test
-    fun recibidas_vacias_esExito() = runTest {
-        assertEquals(emptyList<ReceivedInvitation>(), source(reply(HttpStatusCode.OK, "[]")).receivedInvitations().value())
-    }
-
-    @Test
-    fun recibidas_fechaIlegibleORolDesconocido_esInvalidData() = runTest {
-        assertEquals(
-            FamilyAccessFailure.InvalidData,
-            source(reply(HttpStatusCode.OK, "[" + receivedJson("i-1", at = "pronto") + "]")).receivedInvitations().failure(),
-        )
-        assertEquals(
-            FamilyAccessFailure.InvalidData,
-            source(reply(HttpStatusCode.OK, "[" + receivedJson("i-1", role = "ADMIN") + "]")).receivedInvitations().failure(),
-        )
-    }
-
     // --- Aceptar y rechazar ---
 
     @Test
@@ -407,7 +346,6 @@ class FamilyAccessRemoteDataSourceTest {
         "enviadas" to { it.sentInvitations("f-1") },
         "invitar" to { it.invite("f-1", "a@b.cl", FamilyRole.MEMBER) },
         "revocar" to { it.revokeInvitation("i-1") },
-        "recibidas" to { it.receivedInvitations() },
         "aceptar" to { it.acceptInvitation("i-1") },
         "rechazar" to { it.declineInvitation("i-1") },
     )

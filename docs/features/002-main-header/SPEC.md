@@ -70,6 +70,8 @@ criterios, decisiones del plan y tareas. -->
   siempre que sea distinto de 0 (sin límite superior). Con 0 no se muestra
   contador. Tocar el icono abre las invitaciones recibidas. (Modificado por la
   009, RF-18: antes no ejecutaba ninguna acción.)
+  *(Modificado por la 012, RF-06: el contador es de notificaciones sin leer
+  —`GET /me/notifications/unread-count`— y el icono abre «Notificaciones».)*
 - **RF-05:** El icono de perfil muestra la inicial del nombre del usuario
   (`GET /me/profile`, `displayName`).
 - **RF-06:** Tocar el icono de perfil abre «Perfil» desde cualquier pestaña

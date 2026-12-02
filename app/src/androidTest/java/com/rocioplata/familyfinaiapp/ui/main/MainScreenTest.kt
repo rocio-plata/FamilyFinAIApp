@@ -155,7 +155,7 @@ class MainScreenTest {
 
         composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer").performClick()
 
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("family_route_back").performClick()
         composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer").assertIsDisplayed()
     }
@@ -166,7 +166,7 @@ class MainScreenTest {
 
         composeTestRule.onNodeWithContentDescription("Notificaciones").performClick()
 
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
     }
 
     @Test
@@ -183,7 +183,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("Reportes").performClick()
 
         composeTestRule.onNodeWithContentDescription("Notificaciones, 3 sin leer").performClick()
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
         pressBack()
 
         composeTestRule.onNodeWithText("Reportes").assertIsSelected()
@@ -202,7 +202,7 @@ class MainScreenTest {
             composeTestRule.onNodeWithTag("no_families_content").assertIsDisplayed()
             composeTestRule.onNodeWithText("Todavía no perteneces a ninguna familia").assertIsDisplayed()
             composeTestRule.onNodeWithTag("no_families_create").assertIsDisplayed()
-            composeTestRule.onNodeWithTag("no_families_invitations").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("no_families_notifications").assertIsDisplayed()
             composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
         }
     }
@@ -213,7 +213,7 @@ class MainScreenTest {
 
         composeTestRule.onNodeWithContentDescription("Sin familias").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Notificaciones, 2 sin leer").performClick()
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
     }
 
     @Test
@@ -223,8 +223,8 @@ class MainScreenTest {
         composeTestRule.onNodeWithTag("no_families_create").performClick()
         composeTestRule.onNodeWithTag("family_create_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("family_route_back").performClick()
-        composeTestRule.onNodeWithTag("no_families_invitations").performClick()
-        composeTestRule.onNodeWithTag("invitations_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("no_families_notifications").performClick()
+        composeTestRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
     }
 
     @Test

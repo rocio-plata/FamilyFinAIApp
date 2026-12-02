@@ -37,7 +37,7 @@ import com.rocioplata.familyfinaiapp.ui.categories.CategoryEditScreen
 import com.rocioplata.familyfinaiapp.ui.dashboard.DashboardScreen
 import com.rocioplata.familyfinaiapp.ui.family.FamilyCreateScreen
 import com.rocioplata.familyfinaiapp.ui.family.FamilyManagementScreen
-import com.rocioplata.familyfinaiapp.ui.family.InvitationsScreen
+import com.rocioplata.familyfinaiapp.ui.notifications.NotificationsScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementDetailScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
@@ -72,7 +72,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
         onMoveFamily = viewModel::moveFamily,
         onManageFamily = viewModel::openFamilyManagement,
         onCreateFamily = viewModel::openFamilyCreate,
-        onInvitationsClick = viewModel::openInvitations,
+        onNotificationsClick = viewModel::openNotifications,
         onProfileClick = viewModel::openProfile,
         onNoticeConsumed = viewModel::consumeNotice,
         onSelectTab = viewModel::selectTab,
@@ -126,15 +126,15 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onClose = viewModel::managementBack,
                     modifier = modifier,
                 )
-                // Crear familia e invitaciones no dependen de una familia: se abren también sin ninguna (RF-24).
+                // Crear familia y notificaciones no dependen de una familia: se abren también sin ninguna (RF-24).
                 route == FamilyRoute.Create -> FamilyCreateScreen(
                     viewModelKey = "${viewModelKey ?: "main"}-family-create-${uiState.managementRouteInstance}",
                     onCreated = viewModel::onFamilyCreated,
                     onClose = viewModel::managementBack,
                     modifier = modifier,
                 )
-                route == InvitationsRoute -> InvitationsScreen(
-                    viewModelKey = "${viewModelKey ?: "main"}-invitations-${uiState.managementRouteInstance}",
+                route == NotificationsRoute -> NotificationsScreen(
+                    viewModelKey = "${viewModelKey ?: "main"}-notifications-${uiState.managementRouteInstance}",
                     onBack = viewModel::managementBack,
                     onSwitchFamily = viewModel::switchToFamily,
                     modifier = modifier,
@@ -230,7 +230,7 @@ fun MainScreen(
     onMoveFamily: (familyId: String, targetIndex: Int) -> Unit = { _, _ -> },
     onManageFamily: () -> Unit = {},
     onCreateFamily: () -> Unit = {},
-    onInvitationsClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onNoticeConsumed: () -> Unit = {},
     onManagePaymentMethods: () -> Unit = {},
@@ -268,7 +268,7 @@ fun MainScreen(
         onMoveFamily = onMoveFamily,
         onManageFamily = onManageFamily,
         onCreateFamily = onCreateFamily,
-        onInvitationsClick = onInvitationsClick,
+        onNotificationsClick = onNotificationsClick,
         onProfileClick = onProfileClick,
         onNoticeConsumed = onNoticeConsumed,
         onManagePaymentMethods = onManagePaymentMethods,
@@ -286,7 +286,7 @@ private fun ManagementPlaceholder(route: ManagementRoute, onBack: () -> Unit, mo
         PaymentMethodsRoute -> PaymentMethodsPlaceholder(onBack = onBack, modifier = modifier)
         is CategoriesRoute -> CategoriesPlaceholder(onBack = onBack, modifier = modifier)
         is MovementRoute -> MovementRoutePlaceholder(route, onBack = onBack, modifier = modifier)
-        is FamilyRoute, InvitationsRoute -> FamilyRoutePlaceholder(route, onBack = onBack, modifier = modifier)
+        is FamilyRoute, NotificationsRoute -> FamilyRoutePlaceholder(route, onBack = onBack, modifier = modifier)
         ProfileRoute -> ProfilePlaceholder(onBack = onBack, modifier = modifier)
     }
 }
@@ -304,7 +304,7 @@ fun MainScreenContent(
     onMoveFamily: (familyId: String, targetIndex: Int) -> Unit = { _, _ -> },
     onManageFamily: () -> Unit = {},
     onCreateFamily: () -> Unit = {},
-    onInvitationsClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onNoticeConsumed: () -> Unit = {},
     onManagePaymentMethods: () -> Unit = {},
@@ -349,7 +349,7 @@ fun MainScreenContent(
                     state = uiState,
                     onFamilyClick = onFamilyClick,
                     onRetry = onRetry,
-                    onNotificationsClick = onInvitationsClick,
+                    onNotificationsClick = onNotificationsClick,
                     onProfileClick = onProfileClick,
                     modifier = Modifier.windowInsetsPadding(
                         WindowInsets.safeDrawing.only(
@@ -373,7 +373,7 @@ fun MainScreenContent(
         key(content?.activeFamily?.id) {
             val familyName = content?.activeFamily?.name
             if (hasNoFamilies) {
-                NoFamiliesContent(onCreate = onCreateFamily, onInvitations = onInvitationsClick, modifier = contentModifier)
+                NoFamiliesContent(onCreate = onCreateFamily, onNotifications = onNotificationsClick, modifier = contentModifier)
             } else if (selected == MainDestination.Home) {
                 HomeContent(
                     modifier = contentModifier,

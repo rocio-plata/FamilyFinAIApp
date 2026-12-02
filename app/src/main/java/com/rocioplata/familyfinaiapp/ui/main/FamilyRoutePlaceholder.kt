@@ -20,10 +20,10 @@ import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 
 /**
- * Pantalla de respaldo de las gestiones de familias («Mi familia», crear familia e «Invitaciones»): solo la barra con la
+ * Pantalla de respaldo de las gestiones de familias («Mi familia», crear familia e «Notificaciones»): solo la barra con la
  * flecha y el título. La usa la sobrecarga sin estado de `MainScreen` cuando no recibe el contenido real y los tests de
  * UI, igual que `PaymentMethodsPlaceholder`; las pantallas reales son `FamilyManagementScreen`, `FamilyCreateScreen` e
- * `InvitationsScreen` (009).
+ * `NotificationsScreen` (009).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,7 +31,7 @@ fun FamilyRoutePlaceholder(route: ManagementRoute, onBack: () -> Unit, modifier:
     val (title, tag) = when (route) {
         FamilyRoute.Manage -> R.string.family_manage_title to "family_manage_screen"
         FamilyRoute.Create -> R.string.family_create_title to "family_create_screen"
-        else -> R.string.invitations_title to "invitations_screen"
+        else -> R.string.notifications_title to "notifications_screen"
     }
     Scaffold(
         modifier = modifier.testTag(tag),
