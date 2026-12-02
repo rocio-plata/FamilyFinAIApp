@@ -12,8 +12,7 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
 `app/src/androidTest/…`, en el mismo paquete que lo que prueban.
 
 **Dependencia externa:** la rama `feat/notifications` del backend
-(`familyFinAI-backend`, ya mergeada a `main` en `6ea0531` el 2026-12-01, sin probar en
-ejecución) para las pruebas manuales (T-15). Lo que no coincida con lo documentado
+(`familyFinAI-backend`, ya mergeada a `main` en `6ea0531` el 2026-12-01; probada en ejecución en la T-15) para las pruebas manuales (T-15). Lo que no coincida con lo documentado
 se anota en `BACKEND_GAPS.md` de esta funcionalidad y se consulta antes de adaptar
 la app. Las contraseñas de las cuentas de prueba nunca se escriben en este documento.
 
