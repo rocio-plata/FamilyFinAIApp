@@ -38,7 +38,7 @@ las TASKS de cada una.
 | 9 | Gestión de familias | `009-family-management` | En curso | Implementada (T-01 a T-29); faltan el paso manual de T-24 y las pruebas manuales con dos cuentas y de accesibilidad (T-30, T-31). BG-01, BG-04 y BG-07: resueltas en el backend el 2026-11-24 (rama `feat/families-management-gaps`, sin mergear a `main`); falta verificar en ejecución que un Integrante salga. BG-02: no hay operación para renombrar ni eliminar una familia |
 | 10 | Categorías reversibles | `010-categories-reversible` | Hecha | Implementada y probada contra el backend local (2026-11-26): reactivar categorías y tags archivados, «Archivada en …» y reordenar categorías (BG-01, BG-03 y BG-04 de la 005). Sin verificar a mano: CA-07, CA-09, «sin fecha» de CA-13 y TalkBack real (T-15, T-16) |
 | 11 | Perfil | `011-profile` | Hecha | Adelantada para poder cerrar sesión. El avatar abre «Perfil»: nombre y correo, editar el nombre, cambiar la contraseña y cerrar sesión con confirmación. Probada contra el backend local (2026-12-01): CA-01 a CA-15 salvo CA-14 (solo por tests) y el caso «sin familias» de CA-01 (por tests). BG-01: cambiar la contraseña no cierra las demás sesiones (confirmado; a pedir al backend). BG-03: la app no renueva la sesión ante la contraseña actual incorrecta. El medio de pago predeterminado queda fuera hasta que el backend permita leerlo (BG-01 de la 006). Sin verificar: la voz de TalkBack (el emulador no la deja leer) |
-| 12 | Notificaciones | `012-notifications` | Tareas | Centro de notificaciones dentro de la app (sin push ni avisos del sistema): invitaciones recibidas y respuestas a las enviadas, con leída/no leída y contador en la campana; sustituye a «Invitaciones». Backend resuelto en la rama `feat/notifications` (BG-01 a BG-07 de la 012, sin commit ni merge a `main`, sin probar en ejecución) |
+| 12 | Notificaciones | `012-notifications` | Hecha | Centro de notificaciones dentro de la app (sin push ni avisos del sistema): invitaciones recibidas, con aceptar y rechazar, y respuestas a las enviadas, con leída/no leída, «Marcar todas como leídas», carga paginada y contador de no leídas en la campana; sustituye a «Invitaciones». Backend resuelto (BG-01 a BG-07 de la 012, mergeado a `main` del backend) y probado en ejecución con dos cuentas (2026-12-01). Sin verificar: invitación vencida vista en la app, leída en un segundo dispositivo, más de 20 notificaciones contra el backend y la voz de TalkBack (ver `TASKS.md`, T-15) |
 | 13 | Presupuestos | `budgets` | Pendiente | |
 | 14 | Reportes | `reports` | Pendiente | |
 | 15 | Registro por texto con IA | `ai-text-entry` | Pendiente | |
@@ -158,7 +158,7 @@ el sistema muestre el icono nuevo (CA-06).
   «Marcar todas como leídas». Sin push, sin avisos del sistema y sin otros
   eventos (acordado el 2026-12-01).
 - **Depende de:** cabecera (002) y gestión de familias (009).
-- **Backend:** Family Access (rama `feat/notifications`).
+- **Backend:** Family Access (mergeado a `main`).
 
 ### 13. Presupuestos
 

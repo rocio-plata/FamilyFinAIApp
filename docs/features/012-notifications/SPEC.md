@@ -1,6 +1,6 @@
 # SPEC: Notificaciones en la app
 
-**Estado:** Aprobada <!-- Borrador | En revisión | Aprobada -->
+**Estado:** Aprobada (implementada; ver `TASKS.md`) <!-- Borrador | En revisión | Aprobada -->
 
 <!-- PARA LA PERSONA
 Copia esta plantilla como SPEC.md en una carpeta de la funcionalidad.

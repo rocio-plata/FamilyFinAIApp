@@ -127,26 +127,26 @@ la persona lo pide.
   - **Validación:** cada CA con resultado observado, capturas donde aporten y pasos reproducibles; lo no comprobable queda marcado «sin verificar».
   - **Hecho cuando:** cada CA tiene evidencia o una limitación documentada.
   - **Evidencia:** 2026-12-01, backend local en `localhost:3000` con `feat/notifications` ya mergeado, emulador `Medium_Phone_API_37.0`, `adb reverse tcp:3000`, build debug de la rama. Dos cuentas de prueba de `local.properties` (A = Propietaria de su familia, B = segunda cuenta); no se escriben credenciales ni correos aquí. **1. Contrato en ejecución (script contra la API, sin la app):** `GET /me/notifications` devuelve `{items,total,limit,offset}` con `id,type,createdAt,isRead,family,actor` e `invitation` solo en `INVITATION_RECEIVED`; A invita a B → B ve `INVITATION_RECEIVED/PENDING` sin leer y `unread-count` = 1; `POST …/read` sobre esa invitación → 204 y sigue sin leer (BG-03); B rechaza → su invitación pasa a `DECLINED`, leída, contador 0, y **solo A** recibe `INVITATION_DECLINED` sin leer; B acepta otra → A recibe `INVITATION_ACCEPTED`; marcar una → 204 y de nuevo → 204 (idempotente), contador −1; B marcando la notificación de A → 404 `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND`; id inválido → 400 `FAMILY_ACCESS.INVALID_NOTIFICATION_ID`; `read-all` → 204 dos veces y contador 0; `limit=51` → 400; una invitación revocada por A aparece a B como `REVOKED`, leída, y baja el contador a 0. Todo coincide con el contrato; sin diferencias que anotar en `BACKEND_GAPS.md`. **2. En la app (capturas revisadas):** B con una invitación pendiente: la campana muestra 1 (CA-07); «Notificaciones» lista las cuatro de B de la más reciente a la más antigua, la pendiente con «Sin leer», «Aceptar» y «Rechazar» y las demás con «Aceptaste/Rechazaste esta invitación» sin acciones (CA-02, CA-03); «Rechazar» pide confirmación y, al confirmar, la fila queda «Rechazaste esta invitación», aparece «Invitación rechazada» y A recibe la respuesta (CA-03, CA-04 parcial); segundo plano (HOME) con una invitación nueva enviada mientras tanto → al volver aparece sin tocar nada (CA-08); modo avión → «Necesitas conexión para ver tus notificaciones.» con «Reintentar» y, al quitarlo, la lista se recarga sola (CA-08, CA-05); «Aceptar» → fila «Aceptaste esta invitación» y aviso «Ahora eres parte de … / Cambiar a esta familia» (CA-03), la familia se añadió en el backend; cerrar sesión desde «Perfil» y entrar como A → campana con 2 (las dos respuestas sin leer); tocar una respuesta no leída la deja leída sin salir de la pantalla y el contador del backend baja a 1 (CA-06); «Marcar todas como leídas» → todas leídas, el botón desaparece, contador 0 y la campana sin número al volver a Inicio (CA-06, CA-07). **Sin verificar en la app:** invitación revocada o vencida vista en pantalla (solo verificada en la API y con tests de UI/JVM), leída en un dispositivo y vista en otro (no hay un segundo dispositivo; el backend guarda el estado por cuenta, comprobado entre llamadas), cambio de cuenta con el contador de la anterior (se vio el contador correcto de A tras entrar), paginación con más de 20 notificaciones (solo con tests con fakes) y TalkBack. Observación sin cambiar el comportamiento: las invitaciones ya respondidas siguen mostrando «Vence el …», porque el contrato las trae con su vencimiento. Datos de prueba que quedan en el backend local: notificaciones de B y A de esta sesión; B quedó fuera de la familia de A al final.
-- [ ] **T-16 · Cierre documental**
+- [x] **T-16 · Cierre documental**
   - **Cubre:** consistencia de documentos · **Depende de:** T-15
   - **Alcance:** `BACKEND_GAPS.md` (commit del backend y diferencias halladas), tabla de CA con su evidencia en este documento, `docs/ROADMAP.md` (estado y notas), y `AGENTS.md` («Arquitectura actual»: Notificaciones, contador de la cabecera y navegación; retirar lo de «Invitaciones»).
   - **Validación:** revisar que cada requisito, decisión y estado coinciden con lo implementado; sin referencias obsoletas.
   - **Hecho cuando:** los documentos son coherentes con el código.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-01. `BACKEND_GAPS.md`: verificado en ejecución (T-15) y backend mergeado, sin diferencias halladas; `ROADMAP.md`: fila 12 en «Hecha» con lo sin verificar y el backend como mergeado; `SPEC.md`: estado «implementada»; tabla de cobertura de este documento con la evidencia de cada CA (CA-04, CA-09 y CA-12 con su limitación); `AGENTS.md` «Arquitectura actual»: nueva entrada «Notificaciones» y retiradas las menciones a `InvitationsViewModel`, `InvitationsRoute`, `received()` y «Invitaciones». Búsqueda de referencias obsoletas en código y `AGENTS.md`: sin resultados de `InvitationsRoute|InvitationsScreen|InvitationsViewModel|InvitationsContent`; `received()` solo aparece en `AGENTS.md` para decir que ya no existe; quedan menciones históricas en los TASKS/PLAN de 009, 011 y 012. Documental: no se ejecutó compilación.
 
 ## Cobertura de criterios
 
 | Criterio | Tareas | Evidencia |
 | --- | --- | --- |
-| CA-01 | T-08, T-12, T-15 | — |
-| CA-02 | T-08, T-11, T-15 | — |
-| CA-03 | T-07, T-09, T-15 | — |
-| CA-04 | T-09, T-15 | — |
-| CA-05 | T-03, T-11, T-15 | — |
-| CA-06 | T-10, T-15 | — |
-| CA-07 | T-05, T-06, T-15 | — |
-| CA-08 | T-05, T-08, T-15 | — |
-| CA-09 | T-04, T-10, T-15 | — |
-| CA-10 | T-12 | — |
-| CA-11 | T-04, T-09, T-15 | — |
-| CA-12 | T-06, T-11, T-14, T-15 | — |
+| CA-01 | T-08, T-12, T-15 | T-12 (rutas y `MainViewModelTest`), T-15 (campana → pantalla en emulador). Sin familias y vacío: tests (`MainScreenTest`, `NotificationsContentTest`) |
+| CA-02 | T-08, T-11, T-15 | T-11 (`NotificationsContentTest`), T-15 (orden y «Sin leer» vistos en emulador) |
+| CA-03 | T-07, T-09, T-15 | T-09 (JVM), T-11, T-15 (aceptar y rechazar con confirmación en emulador) |
+| CA-04 | T-09, T-15 | T-09 (JVM, los cuatro motivos) y API (`REVOKED` en T-15). **Sin verificar en la app:** invitación revocada o vencida vista en pantalla |
+| CA-05 | T-03, T-11, T-15 | T-03, T-11, T-15 (A recibió «aceptó» y «rechazó» tras responder B) |
+| CA-06 | T-10, T-15 | T-10 (JVM), T-14, T-15 (tocar una y «Marcar todas» en emulador; contador del backend 2 → 1 → 0) |
+| CA-07 | T-05, T-06, T-15 | T-05, T-06 (0, 1 y 100), T-15 (campana con 1, con 2 y sin número) |
+| CA-08 | T-05, T-08, T-15 | T-05, T-08, T-14, T-15 (segundo plano y modo avión en emulador) |
+| CA-09 | T-04, T-10, T-15 | T-04, T-10, T-15. El estado es de la cuenta (comprobado entre llamadas y al cambiar de cuenta). **Sin verificar:** segundo dispositivo |
+| CA-10 | T-12 | T-12 (búsqueda sin referencias a `InvitationsRoute`/`InvitationsScreen` en `app/src`) |
+| CA-11 | T-04, T-09, T-15 | T-04, T-09 (JVM, `Offline` sin llamar al backend), T-15 (modo avión: error con «Reintentar») |
+| CA-12 | T-06, T-11, T-14, T-15 | T-06, T-11 (fuente 2×, 48 dp, etiquetas), T-14 (recrear, semántica). **Sin verificar:** voz de TalkBack |
