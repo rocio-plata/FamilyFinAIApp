@@ -156,8 +156,8 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 <!-- Completa solo lo aplicable. Si un punto no aplica, indica el motivo. -->
 
 - **Modelos y contratos de entrada y salida:** los de la rama `feat/notifications`
-  del backend (sin commit ni merge, leídos del código y del contrato el
-  2026-12-01, sin probar en ejecución; ver `BACKEND_GAPS.md`):
+  del backend (commit `c1c0276`, mergeada a `main` en `6ea0531`; leídos del
+  código y del contrato el 2026-12-01, sin probar en ejecución; ver `BACKEND_GAPS.md`):
   - `GET /me/notifications?limit&offset` → `{ items, total, limit, offset }`; cada
     ítem: `id`, `type` (`INVITATION_RECEIVED`, `INVITATION_ACCEPTED`,
     `INVITATION_DECLINED`), `createdAt`, `isRead`, `family { id, name }`,
@@ -238,7 +238,7 @@ con el proyecto y justifica las incorporaciones. No agregues dependencias por de
   excluye push y `POST_NOTIFICATIONS`). Se reutilizan Ktor, kotlinx.serialization,
   DataStore, Compose Material 3 y el `ConnectivityObserver` ya configurados.
 - **Backend:** BG-01 a BG-07 de `BACKEND_GAPS.md` están resueltas en la rama
-  `feat/notifications` del backend (sin commit ni merge a `main`). Las pruebas contra
+  `feat/notifications` del backend (ya en `main`, `6ea0531`). Las pruebas contra
   el backend local requieren esa rama en ejecución; mientras, la app se construye y
   prueba con fakes y `ktor-client-mock`.
 
@@ -330,7 +330,7 @@ Escribe Ninguna en las decisiones pendientes cuando estén resueltas. -->
     marcados localmente hasta que el backend los confirme.
   - *Marcar leída perdida si muere el proceso antes del reintento*: es aceptable
     (queda no leída en el backend); se documenta, no se persiste.
-  - *Backend sin commit ni merge y sin probar en ejecución*: el contrato está
+  - *Backend sin probar en ejecución*: el contrato está
     leído del código, no verificado. Medida: tests con `ktor-client-mock` según ese
     contrato y comprobación de extremo a extremo antes de cerrar (CA-03 a CA-09).
   - *Tipos futuros*: el backend pide tolerar tipos desconocidos; si agrega uno que

@@ -12,7 +12,7 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
 `app/src/androidTest/…`, en el mismo paquete que lo que prueban.
 
 **Dependencia externa:** la rama `feat/notifications` del backend
-(`familyFinAI-backend`, sin commit ni merge a `main` al 2026-12-01, sin probar en
+(`familyFinAI-backend`, ya mergeada a `main` en `6ea0531` el 2026-12-01, sin probar en
 ejecución) para las pruebas manuales (T-15). Lo que no coincida con lo documentado
 se anota en `BACKEND_GAPS.md` de esta funcionalidad y se consulta antes de adaptar
 la app. Las contraseñas de las cuentas de prueba nunca se escriben en este documento.
@@ -22,12 +22,12 @@ la persona lo pide.
 
 ## Contrato
 
-- [ ] **T-01 · Copiar el contrato del backend a la app**
+- [x] **T-01 · Copiar el contrato del backend a la app**
   - **Cubre:** todos los RF (base del contrato) · **Depende de:** —
   - **Alcance:** copiar la sección «Notificaciones» y los errores `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` e `INVALID_NOTIFICATION_ID` de `docs/api-contract.md` y `docs/openapi.yaml` de la rama `feat/notifications` del backend a `docs/backend/api-contract.md` y `docs/backend/openapi.yaml`. Anotar en `BACKEND_GAPS.md` el commit del backend cuando exista. Sin tocar código.
   - **Validación:** comparar ambos documentos con los del backend (rutas, campos, `status`, códigos de error) y comprobar que coinciden con lo descrito en «Datos y contratos» del PLAN; si algo difiere, corregir el PLAN.
   - **Hecho cuando:** los documentos coinciden con el backend y el PLAN.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-01. Backend en `/Users/rocio/workspace/sources/proyectos-master/familyFinAI-backend`, rama `main` en `6ea0531` (PR #166, commit `c1c0276`). Se copiaron literalmente de su `docs/api-contract.md` la sección «Notificaciones» (cuatro rutas, tipos, lectura, retención y paginación) y las dos filas de error (`FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` 404 e `INVALID_NOTIFICATION_ID` 400), y de su `docs/openapi.yaml` las cuatro rutas `/me/notifications…` y los esquemas `NotificationsPage` y `Notification`. Comprobado con `diff` contra el backend: ya no quedan diferencias relacionadas con notificaciones (la única coincidencia de «notif» restante es la palabra «Notificar» de otra fila); `openapi.yaml` se carga como YAML válido (Ruby). Contrastado con «Datos y contratos» del PLAN: rutas, campos (`items/total/limit/offset`, `family`, `actor.displayName` nulo, `invitation.{id,role,status,expiresAt}`), `status` (`PENDING/ACCEPTED/DECLINED/REVOKED/EXPIRED`), `limit` 1–50 y errores coinciden; el PLAN solo se corrigió en el estado del backend (ya mergeado). **Sincronización adicional pedida por la persona (2026-12-01), fuera de la 012:** se trajo del backend, de forma selectiva, lo que la app no tenía: salir de la familia con `DELETE …/members/:id` (y `FAMILY.NOT_A_MEMBER`), `INVITATION_ALREADY_PENDING` y `SHARED.INVALID_EMAIL` en invitar, `CANNOT_REMOVE_LAST_OWNER` al salir, `deprecatedAt`/`displayOrder` y el duplicado «del mismo tipo» al crear una categoría, `INVALID_CATEGORY_ORDER` en la tabla de errores y el esquema `FamilySettings` en `openapi.yaml`. **No se copió** lo que en la app está más actualizado: `POST /auth/refresh` y `/auth/logout` ya implementados, las notas verificadas en ejecución de la 011 (`IDENTITY.USER_NOT_FOUND`, contraseña, nombre) y el texto de reordenar y reactivar categorías (010). Las diferencias que quedan en `diff` son esas. Nada probado en ejecución.
 
 ## Dominio y datos
 

@@ -5,7 +5,7 @@ Verificado el 2026-12-01 contra `docs/backend/api-contract.md` y
 concepto de notificación, de estado leído/no leído ni de contador de no leídas.
 El mismo día se verificó, **leyendo el árbol de trabajo** de la rama
 `feat/notifications` del backend (`familyFinAI-backend`, sobre `f0f8c25`, con los
-cambios **aún sin commit** y sin mergear a `main`), lo que resuelve BG-01 a
+cambios aún sin commit), lo que resuelve BG-01 a
 BG-07: contrato en su `docs/api-contract.md` (sección «Notificaciones») y
 `docs/openapi.yaml`, migración `0015`. **No se ha probado nada en ejecución.**
 Las rutas y los campos de abajo son los del backend; esta tabla recoge además el
@@ -25,7 +25,9 @@ Las rutas y los campos de abajo son los del backend; esta tabla recoge además e
 
 - Todo está leído del código y del contrato, no probado en ejecución; falta
   comprobarlo con dos cuentas en el emulador (ver `PLAN.md`).
-- La rama `feat/notifications` no tiene commit ni está mergeada a `main`: hay que
-  apuntar el commit cuando exista.
+- Ya hay commit y merge: el backend tiene `c1c0276` (`feat(family-access): add invitation notifications`)
+  mergeado a `main` en `6ea0531` (PR #166), comprobado el 2026-12-01 en su `git log`. Las rutas y
+  los campos verificados arriba (árbol de trabajo) coinciden con el contrato de `main`.
+  Los cambios de la app a `docs/backend/` se copiaron de ese contrato (T-01).
 - Los **tipos futuros** que el backend agregue siguen siendo un riesgo para el
   contador (ver `PLAN.md`).
