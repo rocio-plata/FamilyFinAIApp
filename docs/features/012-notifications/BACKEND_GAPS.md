@@ -23,8 +23,10 @@ Las rutas y los campos de abajo son los del backend; esta tabla recoge además e
 
 ## Pendiente de verificar
 
-- Todo está leído del código y del contrato, no probado en ejecución; falta
-  comprobarlo con dos cuentas en el emulador (ver `PLAN.md`).
+- Probado en ejecución el 2026-12-01 (T-15) con dos cuentas contra el backend local y la app en el
+  emulador: listado, contador, leer una y todas, respuesta solo para quien invitó, errores `404` y `400`,
+  límite de página y estado `REVOKED` coinciden con el contrato. Sin verificar: invitaciones vencidas
+  vistas en la app y más de 20 notificaciones contra el backend (ver `TASKS.md`, T-15).
 - Ya hay commit y merge: el backend tiene `c1c0276` (`feat(family-access): add invitation notifications`)
   mergeado a `main` en `6ea0531` (PR #166), comprobado el 2026-12-01 en su `git log`. Las rutas y
   los campos verificados arriba (árbol de trabajo) coinciden con el contrato de `main`.
