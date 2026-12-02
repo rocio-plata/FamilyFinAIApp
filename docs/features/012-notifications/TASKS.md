@@ -109,12 +109,12 @@ la persona lo pide.
 
 ## Validación y cierre
 
-- [ ] **T-13 · Regresión completa**
+- [x] **T-13 · Regresión completa**
   - **Cubre:** regresión · **Depende de:** T-12
   - **Alcance:** ejecutar la suite completa y el lint; corregir lo que rompa por esta funcionalidad.
   - **Validación:** `./gradlew :app:testDebugUnitTest`, `./gradlew :app:lintDebug`, `./gradlew :app:assembleDebug` y, con emulador, `./gradlew :app:connectedDebugAndroidTest`; registrar totales y fallos reales.
   - **Hecho cuando:** pasan, o los fallos preexistentes están documentados con su evidencia.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-01. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` → BUILD SUCCESSFUL; JVM 1748 tests, 0 fallos, 0 errores, 0 omitidos. `lintDebug`: 0 errores, 23 avisos (actualizaciones de dependencias y de AGP, `OldTargetApi`, `RedundantLabel`, `LockedOrientationActivity`, `DiscouragedApi` y un `Typos` en `family_currency_locked_unknown`, de la 009); ninguno en código de esta funcionalidad. `./gradlew :app:connectedDebugAndroidTest` en `Medium_Phone_API_37.0` → BUILD SUCCESSFUL en 13 min 15 s; 608 tests, 0 fallos, 0 errores, 1 omitido (`AuthWiringTest.login_cabeceraConBearer_sesionPersisteYSeBorra`, que se salta sin los argumentos de correo y contraseña; no es de esta funcionalidad). Sin fallos que corregir.
 - [ ] **T-14 · Recrear, segundo plano y accesibilidad**
   - **Cubre:** CA-12, comportamiento mobile · **Depende de:** T-12
   - **Alcance:** test instrumentado con `createAndroidComposeRule<ComponentActivity>()` y `scenario.recreate()` (diálogo de rechazo y desplazamiento conservados); comprobaciones de semántica de las filas y de la campana.
