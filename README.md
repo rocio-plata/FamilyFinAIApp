@@ -35,7 +35,7 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 
 La moneda es la de cada familia (**CLP** por defecto). El dinero se maneja siempre como un entero en la unidad menor de la moneda, nunca como `Double`.
 
-> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías, tags y medios de pago, llevar los movimientos de cada mes (alta, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes y gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas y recibidas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución). El resto (presupuestos, reportes, IA, etc.) está por construir: ver la sección *Features y estado*.
+> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas). El resto (presupuestos, reportes, IA, etc.) está por construir: ver la sección *Features y estado*.
 
 ----------
 
@@ -108,7 +108,6 @@ scripts/
 | Imágenes y cámara | Captura de recibos, permisos y compresión previa al envío |
 | Gráficos | Donut y barras para Dashboard y Reportes |
 | Librería de navegación | Solo si la navegación en memoria deja de bastar; no se introducen dos stacks sin una decisión documentada |
-| Moneda configurable | Hoy cada familia usa la moneda que devuelve el backend; elegirla vendrá con los ajustes |
 
 ### Estructura actual
 
@@ -120,16 +119,19 @@ app/src/main/java/com/rocioplata/familyfinaiapp/
 ├── session/             # SessionManager: sesión, renovación, cierre
 ├── domain/              # modelos, contratos de repositorio y reglas, sin Android
 │   ├── auth/  header/  categories/  paymentmethods/
-│   ├── members/  money/  movements/
+│   ├── members/  money/  movements/  dashboard/
+│   └── family/  profile/  notifications/
 ├── data/                # remoto (Ktor), local (DataStore) y repositorios
 │   ├── network/         # clientes HTTP y plugin SessionAuth (Bearer + renovación)
 │   ├── cache/           # CachePolicy (7 días / 24 h)
 │   ├── session/  auth/  header/  categories/  paymentmethods/
-│   └── members/  movements/
+│   └── members/  movements/  family/  profile/  notifications/
 └── ui/
     ├── theme/           # colores y tipografía (sin hexadecimales en las pantallas)
     ├── root/            # AppRoot: login o pantalla principal según la sesión
+    ├── common/          # utilidades compartidas (p. ej. reordenar arrastrando)
     └── auth/  main/  categories/  paymentmethods/  movements/
+        dashboard/  family/  profile/  notifications/
 ```
 
 Los tests JVM están en `app/src/test/…` (corrutinas, `ktor-client-mock`) y los de interfaz en `app/src/androidTest/…`, en el mismo paquete que lo que prueban.
@@ -140,7 +142,7 @@ Los tests JVM están en `app/src/test/…` (corrutinas, `ktor-client-mock`) y lo
 2. **Autenticación:** access token de corta duración y refresh token con rotación. Si el refresh falla o se detecta reuso, la sesión se cierra y se vuelve al login.
 3. **Los roles (Owner / Member) se respetan en la UI**, pero la autorización real siempre la hace el backend.
 4. **Lo que propone la IA nunca se guarda solo:** se muestra editable con badge "Sugerido por IA" y botón "Confirmar".
-5. **Categorías, tags y medios de pago archivados** siguen visibles en lo que ya los usa, marcados como "Archivada" o "Archivado". La app no permite reactivarlos todavía (el backend ya lo permite para categorías y tags desde el 2026-11-24; falta especificarlo).
+5. **Categorías, tags y medios de pago archivados** siguen visibles en lo que ya los usa, marcados como "Archivada" o "Archivado". Las categorías y los tags se pueden reactivar (feature 10); los medios de pago archivados todavía no (BG-02 de la 006).
 6. Los **íconos de categoría** llegan de la API como una clave de texto. Hay un catálogo de 15 y la app tolera una categoría sin ícono o con uno desconocido (ícono genérico).
 7. Los errores del backend llegan con un `code` de dominio: la app los traduce a mensajes comprensibles, sin mostrar errores técnicos. Hoy el backend emite `FINANCIAL_TRACKING.*` aunque el contrato documente `FINANCIAL.*`: la app acepta ambos prefijos.
 8. **Los cambios requieren conexión:** sin red se avisa y se conserva lo escrito; no hay cola offline.
@@ -162,13 +164,14 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 7 | Movimientos: alta, listado, detalle, edición y eliminación | `007-financial-items` | ✅ | Financial Tracking |
 | 8 | Dashboard | `008-dashboard` | ✅ | Financial Tracking |
 | 9 | Gestión de familias: miembros, roles, invitaciones | `009-family-management` | 🚧 | Family & Access |
-| 10 | Categorías reversibles: reactivar categorías y tags | `010-categories-reversible` | 📝 | Financial Tracking |
-| 11 | Presupuestos | `budgets` | ⏳ | Budgeting |
-| 12 | Reportes | `reports` | ⏳ | Reporting |
-| 13 | Registro por texto con IA | `ai-text-entry` | ⏳ | AI Assistance |
-| 14 | Registro por recibo con IA | `ai-receipt-entry` | ⏳ | AI Assistance |
-| 15 | Asistente: chat e insights | `assistant` | ⏳ | AI Assistance |
-| 16 | Perfil y ajustes | `profile` | ⏳ | Identity |
+| 10 | Categorías reversibles: reactivar categorías y tags, reordenar | `010-categories-reversible` | ✅ | Financial Tracking |
+| 11 | Perfil: nombre, contraseña y cerrar sesión | `011-profile` | ✅ | Identity |
+| 12 | Notificaciones: invitaciones recibidas y respuestas | `012-notifications` | ✅ | Family & Access |
+| 13 | Presupuestos | `budgets` | ⏳ | Budgeting |
+| 14 | Reportes | `reports` | ⏳ | Reporting |
+| 15 | Registro por texto con IA | `ai-text-entry` | ⏳ | AI Assistance |
+| 16 | Registro por recibo con IA | `ai-receipt-entry` | ⏳ | AI Assistance |
+| 17 | Asistente: chat e insights | `assistant` | ⏳ | AI Assistance |
 
 El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/ROADMAP.md`. Estados: ✅ hecha · 🚧 en curso · 📝 con spec · ⏳ pendiente.
 
@@ -318,10 +321,11 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | --- | --- |
 | Definición del producto y bounded contexts | ✅ |
 | Proyecto Android, arquitectura base, sesión y caché offline | ✅ |
-| Features 1 a 7 (andamiaje, cabecera, autenticación, identidad visual, categorías, medios de pago y movimientos) | ✅ con SPEC, PLAN, TASKS y evidencia |
-| Features 8 a 15 (dashboard, familias, presupuestos, reportes, IA, asistente y perfil) | ⏳ pendientes |
+| Features 1 a 8, 10, 11 y 12 (andamiaje, cabecera, autenticación, identidad visual, categorías, medios de pago, movimientos, dashboard, categorías reversibles, perfil y notificaciones) | ✅ con SPEC, PLAN, TASKS y evidencia |
+| Feature 9 (gestión de familias) | 🚧 implementada; faltan pruebas manuales con dos cuentas y de accesibilidad |
+| Features 13 a 17 (presupuestos, reportes, registro por texto y por recibo con IA, asistente) | ⏳ pendientes |
 | Pruebas | Unas mil pruebas JVM y unas trescientas instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
-| Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 7 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
+| Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
 | Producción | ⏳ sin URL de backend de producción ni licencia definidas |
 
 ----------

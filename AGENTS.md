@@ -258,7 +258,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `FamilyCreateViewModel` (crear), `FamilyManagementViewModel` («Mi familia»: miembros, rol, quitar, salir, moneda e
   invitaciones enviadas con su formulario `InviteMemberDialog`) (las invitaciones recibidas se ven y responden desde `NotificationsViewModel`, 012). Todos permiten una sola operación a la vez, con el indicador fijado antes de lanzar la corrutina, y sus claves
   llevan la sesión y la apertura de la ruta. Límites del backend vigentes (BG-01 a BG-09 en
-  `docs/features/009-family-management/BACKEND_GAPS.md`): el backend ya permite salir a un Integrante (BG-01, 2026-11-24, rama `feat/families-management-gaps` sin mergear a `main`; sin verificar en ejecución),
+  `docs/features/009-family-management/BACKEND_GAPS.md`): el backend ya permite salir a un Integrante (BG-01, 2026-11-24, ya en `main` del backend; sin verificar en ejecución),
   `FAMILY_ACCESS.INVITATION_ALREADY_PENDING` (BG-04, resuelta en el backend) se muestra como «ya invitado» y recarga la lista enviada, las invitaciones vencidas siguen `PENDING` (BG-05) y no se envía ningún correo (BG-08).
 - **Perfil** (`domain/profile`, `data/profile`, `ui/profile`; 011): se abre tocando el avatar de la cabecera.
   `ProfileRepositoryImpl` (`load`, `updateDisplayName`, `changePassword`) devuelve `ProfileResult` con un `ProfileFailure`

@@ -217,7 +217,7 @@ no queden pendientes funcionales ni restricciones por decidir. -->
 
 - **Contrato del backend:** resuelto el 2026-12-01: las brechas BG-01 a BG-07 de
   `BACKEND_GAPS.md` están resueltas en la rama `feat/notifications` del backend
-  (sin commit ni merge a `main`, sin probar en ejecución) y el PLAN usa sus rutas.
+  (entonces sin commit ni merge; ya en `main` del backend, `6ea0531`, y probada en ejecución el 2026-12-01) y el PLAN usa sus rutas.
 - **Retención y paginación:** resuelto: 90 días, página de 20 (máximo 50). La app
   pagina porque puede haber más.
 
