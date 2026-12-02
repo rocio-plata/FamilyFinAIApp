@@ -36,12 +36,12 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Cabecera con la misma semántica que `HeaderRepositoryImpl` para los cambios locales, sin red ni caché. */
 internal class FakeHeaderRepository(
     families: List<Family>? = null,
-    pendingInvitations: Int? = null,
+    unreadNotifications: Int? = null,
 ) : HeaderRepository {
     val data = MutableStateFlow(
         HeaderData(
             families = families?.let { Timed(it, 1L) },
-            pendingInvitations = pendingInvitations?.let { Timed(it, 1L) },
+            unreadNotifications = unreadNotifications?.let { Timed(it, 1L) },
         ),
     )
     var refreshes = 0
@@ -54,7 +54,7 @@ internal class FakeHeaderRepository(
     override val header: Flow<HeaderData> = data
 
     val families: List<Family>? get() = data.value.families?.value
-    val pending: Int? get() = data.value.pendingInvitations?.value
+    val pending: Int? get() = data.value.unreadNotifications?.value
 
     override suspend fun refresh(): HeaderRefreshResult {
         refreshes++
@@ -80,8 +80,8 @@ internal class FakeHeaderRepository(
     override suspend fun updateFamily(familyId: String, change: (Family) -> Family) =
         change { list -> list.map { if (it.id == familyId) change(it) else it } }
 
-    override suspend fun setPendingInvitations(count: Int) {
-        data.value = data.value.copy(pendingInvitations = Timed(count, 1L))
+    override suspend fun setUnreadNotifications(count: Int) {
+        data.value = data.value.copy(unreadNotifications = Timed(count, 1L))
     }
 
     override suspend fun setDisplayName(name: String) {

@@ -52,18 +52,18 @@ la persona lo pide.
 
 ## Cabecera y campana
 
-- [ ] **T-05 · Contador de no leídas en la cabecera**
+- [x] **T-05 · Contador de no leídas en la cabecera**
   - **Cubre:** RF-06, RF-07 (CA-07, CA-08) · **Depende de:** T-01
   - **Alcance:** `HeaderData.pendingInvitations` → `unreadNotifications`, `HeaderRepository.setPendingInvitations` → `setUnreadNotifications` y `HeaderRepositoryImpl`; `HeaderRemoteDataSource` lee `GET /me/notifications/unread-count` (`{ count }`). Se conserva la clave `pending_invitations` y el esquema de `header_cache`. Renombrar `MainUiState.pendingInvitations` y los fakes de los tests.
   - **Validación:** `./gradlew :app:testDebugUnitTest --tests "…data.header.HeaderRemoteDataSourceTest" --tests "…data.header.HeaderRepositoryImplTest" --tests "…data.header.HeaderLocalDataSourceTest" --tests "…session.SessionEndDuringHeaderRefreshTest"`: lee `count`; una copia guardada con el nombre antiguo se lee; un refresco antiguo no pisa un cambio local; fallo de un recurso no afecta a los otros. `./gradlew :app:testDebugUnitTest` (compilan los fakes).
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
-- [ ] **T-06 · Campana: etiqueta «n sin leer»**
+  - **Evidencia:** 2026-12-01. Renombrado en main, test y androidTest: `HeaderData.pendingInvitations` → `unreadNotifications`, `HeaderRefreshResult.pendingInvitations` → `unreadNotifications`, `HeaderRepository.setPendingInvitations` → `setUnreadNotifications`, `MainUiState.pendingInvitations` → `unreadNotifications` y los métodos del local data source; la clave guardada sigue siendo `pending_invitations` (copias anteriores se leen: ya lo comprobaba `HeaderLocalDataSourceTest`). `HeaderRemoteDataSource.unreadNotifications()` ahora pide `GET /me/notifications/unread-count` y lee `count` (cuerpo sin `count` → `InvalidData`). Tests adaptados a la ruta nueva (`HeaderRepositoryImplTest`, `FamilyDataRetentionWiringTest`) y 3 en `HeaderRemoteDataSourceTest` (contador, ruta, cuerpo sin contador). `./gradlew :app:testDebugUnitTest` → BUILD SUCCESSFUL; `HeaderRemoteDataSourceTest` 15, `HeaderRepositoryImplTest` 40, `HeaderLocalDataSourceTest` 11, 0 fallos; suite JVM completa 1727 tests, 0 fallos, 0 errores, 0 omitidos. `InvitationsRepositoryImpl` aún fija el contador con `received()`: lo cambia T-07.
+- [x] **T-06 · Campana: etiqueta «n sin leer»**
   - **Cubre:** RF-06, CA-07, CA-12 · **Depende de:** T-05
   - **Alcance:** `res/values/strings.xml`: plural `header_notifications_count_description` pasa a «Notificaciones, %d sin leer» (singular y plural); `MainHeader` sin más cambios. Actualizar los tests de UI que busquen el texto antiguo.
   - **Validación:** `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.rocioplata.familyfinaiapp.ui.main.MainScreenTest`: con 0 no hay contador, con 1 y 100 se muestra el número y la etiqueta lo anuncia.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-01. `strings.xml`: `header_notifications_count_description` ahora es «Notificaciones, %d sin leer» (singular y plural). `MainScreenTest` actualizado a la etiqueta nueva y con un test nuevo (100 sin leer, sin límite superior; el número dibujado queda fuera de la semántica por `clearAndSetSemantics`, así que se comprueba la etiqueta). `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest -P…class=…MainScreenTest,…MainScreenBehaviorTest,…AppRootTest` → BUILD SUCCESSFUL en el emulador «Medium_Phone_API_37.0»: `MainScreenTest` 49, `MainScreenBehaviorTest` 7 y `AppRootTest` 4, 0 fallos (leído de `app/build/outputs/androidTest-results/connected/debug`). La primera ejecución falló en mi test nuevo por buscar el texto «100» (no está en el árbol de semántica); corregido el test, no el código. Con 0 no hay contador (ya cubierto por `noInvitationsShowsNoCounter`).
 - [ ] **T-07 · `InvitationsRepository` solo responde**
   - **Cubre:** RF-03 (CA-03) · **Depende de:** T-05
   - **Alcance:** quitar `received()` de `InvitationsRepository`/`InvitationsRepositoryImpl` y, si nada más lo usa, `receivedInvitations` y su DTO en `FamilyAccessRemoteDataSource`; `accept` y `decline` bajan el contador con `setUnreadNotifications` (y `accept` mantiene `addFamily` + `refresh`). Adaptar `InvitationsRepositoryImplTest` y `FamilyAccessRemoteDataSourceTest`.

@@ -90,7 +90,7 @@ class FamilyDataRetentionWiringTest {
         val engine = MockEngine { request ->
             when (request.url.encodedPath) {
                 "/me/families" -> respond(familiesBody, HttpStatusCode.OK, jsonHeaders)
-                "/me/invitations" -> respond("[]", HttpStatusCode.OK, jsonHeaders)
+                "/me/notifications/unread-count" -> respond("""{"count":0}""", HttpStatusCode.OK, jsonHeaders)
                 else -> respond("""{"displayName":"rocío"}""", HttpStatusCode.OK, jsonHeaders)
             }
         }

@@ -81,7 +81,7 @@ fun MainHeader(
                     )
                 }
             }
-            NotificationsIcon(count = state.pendingInvitations ?: 0, onClick = onNotificationsClick)
+            NotificationsIcon(count = state.unreadNotifications ?: 0, onClick = onNotificationsClick)
             Spacer(Modifier.width(4.dp))
             Avatar(displayName = state.displayName, onClick = onProfileClick)
         }
@@ -280,7 +280,7 @@ private fun MainHeaderContentPreview() {
         MainHeader(
             state = MainUiState(
                 families = contentState(listOf(previewOwner, previewMember), previewOwner),
-                pendingInvitations = 3,
+                unreadNotifications = 3,
                 displayName = "rocío",
             ),
             onFamilyClick = {},

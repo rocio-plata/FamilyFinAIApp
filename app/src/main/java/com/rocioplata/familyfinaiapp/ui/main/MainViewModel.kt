@@ -321,7 +321,7 @@ class MainViewModel(
         }
         return MainUiState(
             families = familiesState,
-            pendingInvitations = data.pendingInvitations?.value,
+            unreadNotifications = data.unreadNotifications?.value,
             displayName = data.displayName?.value,
             selectorOpen = selector.open && familiesState is FamiliesState.Content,
             selectorError = selector.error,

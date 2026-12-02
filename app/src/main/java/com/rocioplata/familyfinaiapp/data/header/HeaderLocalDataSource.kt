@@ -38,10 +38,10 @@ class HeaderLocalDataSource(
     suspend fun saveFamilies(userId: String, savedAtMillis: Long, families: List<Family>) =
         save(FAMILIES_KEY, ListSerializer(FamilyJson.serializer()), userId, savedAtMillis, families.map(FamilyJson::from))
 
-    suspend fun readPendingInvitations(): Cached<Int>? = read(INVITATIONS_KEY, Int.serializer())
+    suspend fun readUnreadNotifications(): Cached<Int>? = read(UNREAD_KEY, Int.serializer())
 
-    suspend fun savePendingInvitations(userId: String, savedAtMillis: Long, count: Int) =
-        save(INVITATIONS_KEY, Int.serializer(), userId, savedAtMillis, count)
+    suspend fun saveUnreadNotifications(userId: String, savedAtMillis: Long, count: Int) =
+        save(UNREAD_KEY, Int.serializer(), userId, savedAtMillis, count)
 
     suspend fun readDisplayName(): Cached<String>? = read(PROFILE_KEY, String.serializer())
 
@@ -110,7 +110,7 @@ class HeaderLocalDataSource(
     private companion object {
         const val SCHEMA_VERSION = 1
         val FAMILIES_KEY = stringPreferencesKey("families")
-        val INVITATIONS_KEY = stringPreferencesKey("pending_invitations")
+        val UNREAD_KEY = stringPreferencesKey("pending_invitations")
         val PROFILE_KEY = stringPreferencesKey("profile")
     }
 }

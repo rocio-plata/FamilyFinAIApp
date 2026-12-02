@@ -59,7 +59,7 @@ class MainViewModelTest {
         override suspend fun removeFamily(familyId: String) = Unit
         override suspend fun setFamilyOrder(orderedIds: List<String>) = Unit
         override suspend fun updateFamily(familyId: String, change: (Family) -> Family) = Unit
-        override suspend fun setPendingInvitations(count: Int) = Unit
+        override suspend fun setUnreadNotifications(count: Int) = Unit
         override suspend fun setDisplayName(name: String) = Unit
     }
 
@@ -236,21 +236,21 @@ class MainViewModelTest {
         val repo = FakeRepository().apply {
             onRefresh = {
                 it.data.value = families(plata, depto)
-                HeaderRefreshResult(pendingInvitations = HeaderFailure.Network)
+                HeaderRefreshResult(unreadNotifications = HeaderFailure.Network)
             }
         }
 
         val vm = create(repo)
 
         assertEquals(plata, vm.content().activeFamily)
-        assertNull(vm.uiState.value.pendingInvitations)
+        assertNull(vm.uiState.value.unreadNotifications)
     }
 
     @Test
     fun contadorYNombre_sonDelUsuarioYNoCambianAlElegirOtraFamilia() = runTest {
         val repo = FakeRepository().apply {
             data.value = families(plata, depto).copy(
-                pendingInvitations = Timed(3, 1L),
+                unreadNotifications = Timed(3, 1L),
                 displayName = Timed("rocío", 1L),
             )
         }
@@ -259,7 +259,7 @@ class MainViewModelTest {
         vm.selectFamily("f-2")
         advanceUntilIdle()
 
-        assertEquals(3, vm.uiState.value.pendingInvitations)
+        assertEquals(3, vm.uiState.value.unreadNotifications)
         assertEquals("rocío", vm.uiState.value.displayName)
         assertFalse(vm.uiState.value.hasLocalChanges)
     }

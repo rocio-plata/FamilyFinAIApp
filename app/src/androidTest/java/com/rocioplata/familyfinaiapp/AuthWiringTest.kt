@@ -64,7 +64,7 @@ class AuthWiringTest {
             // Las tres llamadas de la cabecera salen por apiClient: sin Bearer el backend respondería 401.
             val refresh = first.headerRepository.refresh()
             assertNull("families", refresh.families)
-            assertNull("pendingInvitations", refresh.pendingInvitations)
+            assertNull("unreadNotifications", refresh.unreadNotifications)
             assertNull("profile", refresh.profile)
             val header = first.headerRepository.header.first()
             assertTrue("Sin familias", header.families?.value.orEmpty().isNotEmpty())

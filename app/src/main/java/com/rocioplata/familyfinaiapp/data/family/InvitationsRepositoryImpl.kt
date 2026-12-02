@@ -20,7 +20,7 @@ class InvitationsRepositoryImpl(
 ) : InvitationsRepository {
     override suspend fun received(): FamilyAccessResult<List<ReceivedInvitation>> = online {
         val result = remote.receivedInvitations()
-        if (result is FamilyAccessResult.Success) header.setPendingInvitations(result.value.size)
+        if (result is FamilyAccessResult.Success) header.setUnreadNotifications(result.value.size)
         result
     }
 
@@ -44,8 +44,8 @@ class InvitationsRepositoryImpl(
     }
 
     private suspend fun decrementCount() {
-        val count = header.header.first().pendingInvitations?.value ?: return
-        header.setPendingInvitations((count - 1).coerceAtLeast(0))
+        val count = header.header.first().unreadNotifications?.value ?: return
+        header.setUnreadNotifications((count - 1).coerceAtLeast(0))
     }
 
     private suspend fun <T> online(block: suspend () -> FamilyAccessResult<T>): FamilyAccessResult<T> =
