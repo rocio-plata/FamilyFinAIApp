@@ -1,0 +1,369 @@
+package com.rocioplata.familyfinaiapp.ui.notifications
+
+import com.rocioplata.familyfinaiapp.domain.notifications.InvitationState
+import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsFailure
+import com.rocioplata.familyfinaiapp.ui.family.ControllableConnectivity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotificationsViewModelTest {
+    private class Rig(val vm: NotificationsViewModel, val repo: FakeNotificationsRepository, val connectivity: ControllableConnectivity)
+
+    @Before
+    fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun rig(
+        initial: List<com.rocioplata.familyfinaiapp.domain.notifications.AppNotification> = listOf(received("i-1"), responded("r-1")),
+        pageSize: Int = 20,
+        online: Boolean = true,
+        configure: FakeNotificationsRepository.() -> Unit = {},
+    ): Rig {
+        val repo = FakeNotificationsRepository(initial, pageSize).apply(configure)
+        val connectivity = ControllableConnectivity(online)
+        return Rig(NotificationsViewModel(repo, connectivity), repo, connectivity)
+    }
+
+    private fun Rig.content() = vm.uiState.value.section as NotificationsSection.Content
+
+    private fun Rig.ids() = content().rows.map { it.id }
+
+    // --- Carga ---
+
+    @Test
+    fun alCrearse_estaCargandoYLuegoMuestraLaLista() = runTest {
+        val rig = rig()
+
+        assertEquals(NotificationsSection.Loading, rig.vm.uiState.value.section)
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1", "r-1"), rig.ids())
+        assertFalse(rig.vm.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun laListaConservaElOrdenDelBackend() = runTest {
+        val rig = rig(initial = listOf(received("c"), responded("a"), received("b")))
+        advanceUntilIdle()
+
+        assertEquals(listOf("c", "a", "b"), rig.ids())
+    }
+
+    @Test
+    fun cadaFilaTraeTipoEstadoDeLecturaYDatos() = runTest {
+        val rig = rig(initial = listOf(received("i-1", isRead = false), responded("r-1", accepted = false, isRead = true)))
+        advanceUntilIdle()
+
+        val invitation = rig.content().rows[0] as InvitationRow
+        val response = rig.content().rows[1] as ResponseRow
+        assertEquals("Familia i-1", invitation.familyName)
+        assertEquals("Carolina", invitation.invitedByName)
+        assertTrue(invitation.canRespond)
+        assertFalse(invitation.isRead)
+        assertFalse(response.accepted)
+        assertTrue(response.isRead)
+        assertEquals("Persona", response.responderName)
+    }
+
+    @Test
+    fun soloLaInvitacionPendienteOfreceResponder() = runTest {
+        val rig = rig(
+            initial = listOf(
+                received("a", state = InvitationState.PENDING), received("b", state = InvitationState.ACCEPTED),
+                received("c", state = InvitationState.DECLINED), received("d", state = InvitationState.REVOKED),
+                received("e", state = InvitationState.EXPIRED),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, false, false, false, false), rig.content().rows.map { (it as InvitationRow).canRespond })
+    }
+
+    @Test
+    fun sinNotificaciones_muestraElVacio() = runTest {
+        val rig = rig(initial = emptyList())
+        advanceUntilIdle()
+
+        assertEquals(NotificationsSection.Empty, rig.vm.uiState.value.section)
+    }
+
+    @Test
+    fun sinListaYConFallo_muestraErrorYReintentarCarga() = runTest {
+        val rig = rig { listFailure = NotificationsFailure.Network }
+        advanceUntilIdle()
+        assertEquals(NotificationsSection.Error(NotificationsFailure.Network), rig.vm.uiState.value.section)
+
+        rig.repo.listFailure = null
+        rig.vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1", "r-1"), rig.ids())
+    }
+
+    @Test
+    fun sinConexion_laPrimeraCargaMuestraErrorOffline() = runTest {
+        val rig = rig { listFailure = NotificationsFailure.Offline }
+        advanceUntilIdle()
+
+        assertEquals(NotificationsSection.Error(NotificationsFailure.Offline), rig.vm.uiState.value.section)
+    }
+
+    // --- Recarga ---
+
+    @Test
+    fun alVolverAPrimerPlano_recargaYMuestraLoNuevo() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.repo.server.add(0, responded("r-2"))
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(listOf("r-2", "i-1", "r-1"), rig.ids())
+    }
+
+    @Test
+    fun laRecargaConListaVisibleMarcaIsRefreshingYConservaLaLista() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.repo.listGate = CompletableDeferred()
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertTrue(rig.vm.uiState.value.isRefreshing)
+        assertEquals(listOf("i-1", "r-1"), rig.ids())
+        rig.repo.listGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(rig.vm.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun unaRecargaEnCursoIgnoraLasSiguientes() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.repo.listGate = CompletableDeferred()
+        val before = rig.repo.listOffsets.size
+
+        rig.vm.onStart()
+        rig.vm.onStart()
+        rig.vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(before + 1, rig.repo.listOffsets.size)
+        rig.repo.listGate!!.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun conListaVisibleUnFalloDeRecargaLaConservaYAvisaUnaVez() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.repo.listFailure = NotificationsFailure.Network
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1", "r-1"), rig.ids())
+        assertEquals(NotificationsEvent.Failed(NotificationsFailure.Network), rig.vm.uiState.value.event)
+        rig.vm.consumeEvent()
+        assertNull(rig.vm.uiState.value.event)
+    }
+
+    @Test
+    fun conListaVisibleUnFalloDeRecargaNoPisaUnAvisoPendiente() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.repo.listFailure = NotificationsFailure.Network
+        rig.vm.onStart()
+        advanceUntilIdle()
+        rig.repo.listFailure = NotificationsFailure.Unknown
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.Failed(NotificationsFailure.Network), rig.vm.uiState.value.event)
+    }
+
+    @Test
+    fun alRecuperarLaConexion_recargaPeroNoAlEmpezar() = runTest {
+        val rig = rig(online = true)
+        advanceUntilIdle()
+        assertEquals(1, rig.repo.listOffsets.size)
+
+        rig.connectivity.set(false)
+        advanceUntilIdle()
+        assertEquals(1, rig.repo.listOffsets.size)
+        rig.connectivity.set(true)
+        advanceUntilIdle()
+
+        assertEquals(2, rig.repo.listOffsets.size)
+    }
+
+    @Test
+    fun unaRecargaDescartaLaListaAnteriorYReiniciaLaPaginacion() = runTest {
+        val rig = rig(initial = (1..5).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(4, rig.ids().size)
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1", "n2"), rig.ids())
+        assertEquals(2, rig.content().nextOffset)
+    }
+
+    // --- Paginación ---
+
+    @Test
+    fun conMasNotificaciones_alLlegarAlFinalPideLaSiguienteYLaAnade() = runTest {
+        val rig = rig(initial = (1..5).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        assertEquals(listOf("n1", "n2"), rig.ids())
+        assertEquals(2, rig.content().nextOffset)
+
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1", "n2", "n3", "n4", "n5"), rig.ids())
+        assertNull(rig.content().nextOffset)
+        assertEquals(listOf(0, 2, 4), rig.repo.listOffsets)
+    }
+
+    @Test
+    fun sinMasPaginas_cargarMasNoLlamaAlBackend() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+
+        rig.vm.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf(0), rig.repo.listOffsets)
+    }
+
+    @Test
+    fun cargarMas_noRepiteIdsYaMostrados() = runTest {
+        val rig = rig(initial = (1..4).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        // Llega algo nuevo entre páginas: la segunda se desplaza y repite n2.
+        rig.repo.server.add(0, received("n0"))
+
+        rig.vm.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1", "n2", "n3"), rig.ids())
+    }
+
+    @Test
+    fun cargarMas_conVariasLlamadasSeguidasPideUnaSolaPagina() = runTest {
+        val rig = rig(initial = (1..6).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        rig.repo.listGate = CompletableDeferred()
+
+        rig.vm.loadMore()
+        rig.vm.loadMore()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+
+        assertTrue(rig.content().isLoadingMore)
+        assertEquals(listOf(0, 2), rig.repo.listOffsets)
+        rig.repo.listGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(rig.content().isLoadingMore)
+    }
+
+    @Test
+    fun cargarMas_conFallo_conservaLaListaYOfreceReintentar() = runTest {
+        val rig = rig(initial = (1..4).map { received("n$it") }, pageSize = 2) { moreFailure = NotificationsFailure.Network }
+        advanceUntilIdle()
+
+        rig.vm.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1", "n2"), rig.ids())
+        assertEquals(NotificationsFailure.Network, rig.content().loadMoreFailure)
+        assertFalse(rig.content().isLoadingMore)
+
+        // No se vuelve a pedir sola mientras haya un fallo sin reintentar.
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(0, 2), rig.repo.listOffsets)
+
+        rig.repo.moreFailure = null
+        rig.vm.retryLoadMore()
+        advanceUntilIdle()
+        assertEquals(listOf("n1", "n2", "n3", "n4"), rig.ids())
+        assertNull(rig.content().loadMoreFailure)
+    }
+
+    @Test
+    fun unaRecargaDescartaUnaPaginaExtraEnCurso() = runTest {
+        val rig = rig(initial = (1..6).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        rig.repo.listGate = CompletableDeferred()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        assertTrue(rig.content().isLoadingMore)
+
+        rig.vm.onStart()
+        rig.repo.listGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1", "n2"), rig.ids())
+        assertFalse(rig.content().isLoadingMore)
+    }
+
+    @Test
+    fun unaRecargaConFalloLiberaElIndicadorDeCargarMas() = runTest {
+        val rig = rig(initial = (1..6).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        rig.repo.listGate = CompletableDeferred()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        rig.repo.listFailure = NotificationsFailure.Network
+
+        rig.vm.onStart()
+        rig.repo.listGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(rig.content().isLoadingMore)
+        assertEquals(listOf("n1", "n2"), rig.ids())
+    }
+
+    @Test
+    fun unaPaginaConSoloTiposOcultosSigueConLaSiguiente() = runTest {
+        val rig = rig(initial = (1..5).map { received("n$it") }, pageSize = 2) { hidden += setOf("n1", "n2") }
+        advanceUntilIdle()
+
+        assertEquals(listOf("n3", "n4"), rig.ids())
+        assertEquals(listOf(0, 2), rig.repo.listOffsets)
+    }
+
+    @Test
+    fun siTodoLoQueHayEstaOculto_muestraElVacio() = runTest {
+        val rig = rig(initial = (1..3).map { received("n$it") }, pageSize = 1) { hidden += setOf("n1", "n2", "n3") }
+        advanceUntilIdle()
+
+        assertEquals(NotificationsSection.Empty, rig.vm.uiState.value.section)
+    }
+}
