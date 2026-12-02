@@ -31,24 +31,24 @@ la persona lo pide.
 
 ## Dominio y datos
 
-- [ ] **T-02 · Modelo y contrato del repositorio**
+- [x] **T-02 · Modelo y contrato del repositorio**
   - **Cubre:** RF-02 a RF-05 · **Depende de:** T-01
   - **Alcance:** `domain/notifications/AppNotification.kt` (sellado: `InvitationReceived(invitation: ReceivedInvitation, state)`, `InvitationAccepted`, `InvitationDeclined`; estado `Pending/Accepted/Declined/Revoked/Expired`, uno por cada `status` del contrato; `toString()` sin nombres), `NotificationsPage(items, total)`, `NotificationsRepository` (`list(offset)`, `markRead(id)`, `markAllRead()`) y `NotificationsResult`/`NotificationsFailure` (`Offline`, `Network`, `NotFound`, `Unauthorized`, `InvalidData`, `Unknown`).
   - **Validación:** `./gradlew :app:assembleDebug` compila; revisión de que el dominio no depende de Android ni de DTOs.
   - **Hecho cuando:** compila y no hay dependencias de capa incorrectas.
-  - **Evidencia:** —
-- [ ] **T-03 · Fuente remota y mapeo**
+  - **Evidencia:** 2026-12-01. `domain/notifications/AppNotification.kt` (`AppNotification` sellado con `InvitationReceivedNotification(invitation: ReceivedInvitation, state)` e `InvitationRespondedNotification(accepted)`; `InvitationState` con los cinco `status` del contrato; `asRead()`; `toString()` sin nombres) y `NotificationsRepository.kt` (`list(offset)`, `markRead`, `markAllRead`, `NotificationsPage(items, nextOffset)`, `NotificationsFailure` y `NotificationsResult`). Dos ajustes respecto al PLAN, ya reflejados en él: las respuestas son un solo tipo con `accepted` en vez de dos clases, y la página lleva `nextOffset` (calculado con lo que mandó el backend, no con lo que se muestra) en lugar de `total`. El dominio solo importa `domain.family.ReceivedInvitation` y `java.time`; sin Android ni DTOs. `./gradlew :app:compileDebugKotlin` → BUILD SUCCESSFUL.
+- [x] **T-03 · Fuente remota y mapeo**
   - **Cubre:** RF-02 a RF-05, CA-05 · **Depende de:** T-02
   - **Alcance:** `data/notifications/NotificationsRemoteDataSource.kt` y DTOs (`GET /me/notifications?limit=20&offset`, `POST …/:id/read`, `POST …/read-all`) sobre el `HttpClient` de API; tipos desconocidos descartados; campo obligatorio ausente → `InvalidData`; `displayName` nulo permitido; errores de dominio mapeados (`NOTIFICATION_NOT_FOUND` → `NotFound`); sin cuerpo ni `Content-Type` en los `POST` (como en 009); relanza `CancellationException`; nunca lee correos.
   - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.data.notifications.NotificationsRemoteDataSourceTest"` con `ktor-client-mock`: los tres tipos, `status` de la invitación, tipo desconocido ignorado, campos faltantes, `limit`/`offset` enviados, `404`/`400`/`401`, fallo de red.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
-- [ ] **T-04 · Repositorio y DI**
+  - **Evidencia:** 2026-12-01. `data/notifications/NotificationsRemoteDataSource.kt` (cliente Ktor sobre `apiClient`; `GET /me/notifications?limit=20&offset`, `POST …/:id/read` y `POST …/read-all` sin cuerpo ni `Content-Type`; relanza `CancellationException`; solo lee `error` de los fallos; los DTO no tienen campo de correo). `family`, `actor` e `invitation` son opcionales en el DTO: un tipo futuro sin ellos no rompe la lista. Tipo desconocido y estado de invitación desconocido se omiten; un tipo conocido malformado (sin `family`, sin `invitation`, fecha o rol inválidos) → `InvalidData` para toda la página. `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.data.notifications.*"` → BUILD SUCCESSFUL; `NotificationsRemoteDataSourceTest` 21 tests, 0 fallos (leído de `app/build/test-results/testDebugUnitTest`): petición (método, ruta, `limit`/`offset`, Bearer), los tres tipos, los cinco estados, orden conservado, nombre nulo, tipo y estado desconocidos, malformadas, cuerpo ilegible, paginación (siguiente, fin y página vacía), `POST` sin cuerpo, `NOT_FOUND`/`INVALID_NOTIFICATION_ID`/`401`/`500`, red, cancelación y `toString()` sin nombres. Mutación: contar lo mostrado en vez de lo recibido para `nextOffset` y no filtrar tipos desconocidos hacen fallar 2 tests; restaurado.
+- [x] **T-04 · Repositorio y DI**
   - **Cubre:** RF-07, RF-08, CA-11 · **Depende de:** T-03
   - **Alcance:** `data/notifications/NotificationsRepositoryImpl.kt`: sin conexión devuelve `Offline` sin llamar al backend; sin guardar nada en disco. Registrar `notificationsRepository` en `AppContainer`.
   - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.data.notifications.NotificationsRepositoryImplTest"`: `Offline` sin petición para las tres operaciones, éxito y fallo propagados. `./gradlew :app:assembleDebug`.
   - **Hecho cuando:** los tests pasan y compila.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-01. `data/notifications/NotificationsRepositoryImpl.kt`: sin conexión devuelve `Offline` sin llamar al backend en las tres operaciones; no guarda nada en disco. `AppContainer.notificationsRepository` registrado con `apiClient` y `connectivityObserver` (nada que vaciar en `onSessionEnded`). `NotificationsRepositoryImplTest` 3 tests, 0 fallos (sin conexión: 0 peticiones; con conexión: `GET`/`POST` esperados; fallo `401` propagado como `Unauthorized`). `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL; suite JVM completa 1725 tests, 0 fallos, 0 errores, 0 omitidos (suma de los XML de `app/build/test-results/testDebugUnitTest`). No se ejecutó `lintDebug` en esta sección.
 
 ## Cabecera y campana
 

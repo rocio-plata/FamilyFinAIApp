@@ -12,6 +12,8 @@ import com.rocioplata.familyfinaiapp.data.categories.CategoriesRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.family.FamilyAccessRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.family.FamilyManagementRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.family.InvitationsRepositoryImpl
+import com.rocioplata.familyfinaiapp.data.notifications.NotificationsRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.notifications.NotificationsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.header.HeaderLocalDataSource
 import com.rocioplata.familyfinaiapp.data.header.HeaderRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.header.HeaderRepositoryImpl
@@ -35,6 +37,7 @@ import com.rocioplata.familyfinaiapp.domain.auth.AuthRepository
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
 import com.rocioplata.familyfinaiapp.domain.family.FamilyManagementRepository
 import com.rocioplata.familyfinaiapp.domain.family.InvitationsRepository
+import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsRepository
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRepository
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -191,6 +194,13 @@ class AppContainer(context: Context) {
         InvitationsRepositoryImpl(
             remote = familyAccessRemote,
             header = headerRepository,
+            connectivity = connectivityObserver,
+        )
+    }
+
+    val notificationsRepository: NotificationsRepository by lazy {
+        NotificationsRepositoryImpl(
+            remote = NotificationsRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL),
             connectivity = connectivityObserver,
         )
     }

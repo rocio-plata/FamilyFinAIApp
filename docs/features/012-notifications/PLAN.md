@@ -77,10 +77,10 @@ InvitationsRepository.accept/decline ──────────────�
 
 **Modelo de lo mostrado (dominio, sin DTO):** `AppNotification` con
 identificador, instante de creación y `isRead`, y un tipo sellado:
-- `InvitationReceived(invitation: ReceivedInvitation, state)` con estado
+- `InvitationReceivedNotification(invitation: ReceivedInvitation, state)` con estado
   `Pending`, `Accepted`, `Declined`, `Revoked`, `Expired` (RF-03; solo `Pending`
   y vigente ofrece «Aceptar» y «Rechazar»);
-- `InvitationAccepted(familyName, responderName)` e `InvitationDeclined(…)`
+- `InvitationRespondedNotification(familyName, responderName, accepted)`
   (RF-04).
 El texto de cada una (por ejemplo «<nombre> aceptó tu invitación a <familia>»)
 sale de recursos de la app y de esos datos, no del backend. Un tipo que la app
@@ -140,7 +140,7 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 | Componente o ruta | Acción | Cambio y responsabilidad | Requisito relacionado |
 | --- | --- | --- | --- |
 | `domain/notifications/AppNotification.kt` | Crear | Modelo sellado de las notificaciones y estado de una invitación recibida. | RF-02 a RF-04 |
-| `domain/notifications/NotificationsRepository.kt` | Crear | `list(offset)` → página (`items`, `total`), `markRead(id)`, `markAllRead()`, con `NotificationsResult`/`NotificationsFailure` tipados (`Offline`, `Network`, `NotFound`, `Unauthorized`, `InvalidData`, `Unknown`). | RF-02, RF-05, RF-07 |
+| `domain/notifications/NotificationsRepository.kt` | Crear | `list(offset)` → página (`items`, `nextOffset`), `markRead(id)`, `markAllRead()`, con `NotificationsResult`/`NotificationsFailure` tipados (`Offline`, `Network`, `NotFound`, `Unauthorized`, `InvalidData`, `Unknown`). | RF-02, RF-05, RF-07 |
 | `data/notifications/NotificationsRemoteDataSource.kt`, `NotificationsRepositoryImpl.kt` (+ DTOs) | Crear | Cliente Ktor sobre el `HttpClient` de API; mapea DTO → dominio con tipos desconocidos descartados y falla con `InvalidData` si un campo obligatorio falta; `Offline` sin llamar al backend; relanza `CancellationException`. Sin caché en disco. | RF-02 a RF-05, RF-08 |
 | `domain/header/HeaderRepository.kt`, `HeaderData.kt`, `data/header/*` | Modificar | `pendingInvitations` → `unreadNotifications` y `setPendingInvitations` → `setUnreadNotifications`; `HeaderRemoteDataSource` lee `GET /me/notifications/unread-count` (`{ count }`, BG-02). Se **conserva** la clave `pending_invitations` y el esquema de `header_cache` para no invalidar copias existentes: un valor guardado es un entero y se corrige en el primer refresco. | RF-06 |
 | `domain/family/InvitationsRepository.kt`, `data/family/InvitationsRepositoryImpl.kt`, `FamilyAccessRemoteDataSource.kt` | Modificar | Quitar `received()` (y su `receivedInvitations`/DTO si nada más los usa) y el ajuste del contador por `decrementCount` pasa a `setUnreadNotifications`; `accept`/`decline` se mantienen. | RF-03 |
