@@ -1,5 +1,8 @@
 package com.rocioplata.familyfinaiapp.ui.notifications
 
+import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
+import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
+import com.rocioplata.familyfinaiapp.domain.family.InvitationsRepository
 import com.rocioplata.familyfinaiapp.domain.family.ReceivedInvitation
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.notifications.AppNotification
@@ -83,5 +86,46 @@ internal class FakeNotificationsRepository(initial: List<AppNotification> = empt
             if (!(item is InvitationReceivedNotification && item.state == InvitationState.PENDING)) server[i] = item.asRead()
         }
         return NotificationsResult.Success(Unit)
+    }
+}
+
+/**
+ * Responder invitaciones: al aceptar o rechazar con éxito cambia el estado de la notificación en [notifications] (el
+ * backend la da por leída); con [failure] devuelve el fallo y, si [invalidatesOnFailure] no es nulo, deja la invitación en
+ * ese estado (revocada, vencida…).
+ */
+internal class FakeInvitationsResponder(private val notifications: FakeNotificationsRepository) : InvitationsRepository {
+    var failure: FamilyAccessFailure? = null
+    var invalidatesOnFailure: InvitationState? = null
+    var gate: CompletableDeferred<Unit>? = null
+    val accepted = mutableListOf<String>()
+    val declined = mutableListOf<String>()
+
+    override suspend fun received(): FamilyAccessResult<List<ReceivedInvitation>> = error("no se usa")
+
+    override suspend fun accept(invitation: ReceivedInvitation): FamilyAccessResult<Unit> {
+        accepted += invitation.id
+        return answer(invitation.id, InvitationState.ACCEPTED)
+    }
+
+    override suspend fun decline(invitationId: String): FamilyAccessResult<Unit> {
+        declined += invitationId
+        return answer(invitationId, InvitationState.DECLINED)
+    }
+
+    private suspend fun answer(id: String, newState: InvitationState): FamilyAccessResult<Unit> {
+        gate?.await()
+        failure?.let {
+            invalidatesOnFailure?.let { state -> setState(id, state) }
+            return FamilyAccessResult.Failure(it)
+        }
+        setState(id, newState)
+        return FamilyAccessResult.Success(Unit)
+    }
+
+    private fun setState(id: String, newState: InvitationState) {
+        val index = notifications.server.indexOfFirst { it.id == id }
+        val item = notifications.server[index] as InvitationReceivedNotification
+        notifications.server[index] = item.copy(state = newState, isRead = true)
     }
 }

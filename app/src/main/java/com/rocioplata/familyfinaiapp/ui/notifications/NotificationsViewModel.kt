@@ -3,6 +3,10 @@ package com.rocioplata.familyfinaiapp.ui.notifications
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
+import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
+import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
+import com.rocioplata.familyfinaiapp.domain.family.InvitationsRepository
+import com.rocioplata.familyfinaiapp.domain.notifications.InvitationState
 import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsFailure
 import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsPage
 import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsRepository
@@ -17,10 +21,11 @@ import kotlinx.coroutines.launch
 /**
  * Estado de «Notificaciones» (RF-01, RF-02, RF-07). Se crea con una clave por apertura de la ruta. No hay copia local:
  * la lista sale siempre del backend (RF-08). Una recarga sustituye la lista por la primera página; «cargar más» añade la
- * siguiente al final sin repetir ids.
+ * siguiente al final sin repetir ids. Aceptar y rechazar invitaciones (RF-03) reutilizan [InvitationsRepository].
  */
 class NotificationsViewModel(
     private val repository: NotificationsRepository,
+    private val invitations: InvitationsRepository,
     connectivity: ConnectivityObserver,
 ) : ViewModel() {
     private val state = MutableStateFlow(NotificationsUiState())
@@ -50,6 +55,56 @@ class NotificationsViewModel(
         state.update { it.copy(event = null) }
     }
 
+    /** «Aceptar». Una sola operación a la vez: `busyId` se fija antes de lanzar la corrutina (009 CA-30). */
+    fun accept(invitationId: String) {
+        val row = respondableRow(invitationId) ?: return
+        if (!startOperation(invitationId)) return
+        viewModelScope.launch {
+            val result = try {
+                invitations.accept(row.toInvitation())
+            } finally {
+                state.update { it.copy(busyId = null) }
+            }
+            when (result) {
+                is FamilyAccessResult.Success -> {
+                    markResponded(invitationId, InvitationState.ACCEPTED)
+                    state.update { it.copy(event = NotificationsEvent.Accepted(row.familyId, row.familyName)) }
+                }
+                is FamilyAccessResult.Failure -> fail(result.failure)
+            }
+        }
+    }
+
+    /** «Rechazar»: pide confirmación y advierte de que haría falta otra invitación (009 RF-20). */
+    fun requestDecline(invitationId: String) {
+        val current = state.value
+        if (current.isBusy || current.pendingDecline != null) return
+        state.value = current.copy(pendingDecline = respondableRow(invitationId) ?: return)
+    }
+
+    fun dismissDecline() {
+        state.update { it.copy(pendingDecline = null) }
+    }
+
+    fun confirmDecline() {
+        val row = state.value.pendingDecline ?: return
+        if (!startOperation(row.id)) return
+        viewModelScope.launch {
+            val result = try {
+                invitations.decline(row.id)
+            } finally {
+                state.update { it.copy(busyId = null, pendingDecline = null) }
+            }
+            when (result) {
+                is FamilyAccessResult.Success -> {
+                    markResponded(row.id, InvitationState.DECLINED)
+                    state.update { it.copy(event = NotificationsEvent.Declined) }
+                }
+                is FamilyAccessResult.Failure -> fail(result.failure)
+            }
+        }
+    }
+
     /** Al llegar al final de la lista. Ignorado si no hay más, si ya se está cargando o si la última página extra falló. */
     fun loadMore() {
         val content = state.value.section as? NotificationsSection.Content ?: return
@@ -62,6 +117,40 @@ class NotificationsViewModel(
         val content = state.value.section as? NotificationsSection.Content ?: return
         if (content.nextOffset == null) return
         startLoadMore()
+    }
+
+    private fun respondableRow(id: String): InvitationRow? =
+        (state.value.section as? NotificationsSection.Content)?.rows?.firstOrNull { it.id == id && it is InvitationRow && it.canRespond } as? InvitationRow
+
+    private fun startOperation(id: String): Boolean {
+        val current = state.value
+        if (current.isBusy) return false
+        state.value = current.copy(busyId = id, event = null)
+        return true
+    }
+
+    /** La invitación pasa a respondida y a leída en la lista, sin recargarla (se conserva lo cargado y la posición). */
+    private fun markResponded(id: String, newState: InvitationState) {
+        updateContent { content ->
+            content.copy(
+                rows = content.rows.map { row ->
+                    if (row is InvitationRow && row.id == id) row.copy(state = newState, isRead = true) else row
+                },
+            )
+        }
+    }
+
+    /**
+     * Informa del fallo. Si la invitación ya no se puede responder, la lista se vuelve a pedir (009 RF-21); un fallo de
+     * red o sin conexión solo informa y deja todo como estaba.
+     */
+    private suspend fun fail(failure: FamilyAccessFailure) {
+        state.update { it.copy(event = NotificationsEvent.RespondFailed(failure)) }
+        if (failure in STALE_LIST_FAILURES) {
+            moreJob?.cancel()
+            updateContent { it.copy(isLoadingMore = false) }
+            refreshNow()
+        }
     }
 
     private fun startLoadMore() {
@@ -84,7 +173,8 @@ class NotificationsViewModel(
     }
 
     private fun refresh() {
-        if (refreshJob?.isActive == true) return
+        // Con una invitación respondiéndose no se rehace la lista: la respuesta la actualiza por id (009 RF-21 la recarga si falla).
+        if (refreshJob?.isActive == true || state.value.isBusy) return
         // Una recarga manda sobre una página extra en curso: esa se descarta y la lista se rehace desde la primera.
         moreJob?.cancel()
         updateContent { it.copy(isLoadingMore = false) }
@@ -144,5 +234,15 @@ class NotificationsViewModel(
             val content = s.section as? NotificationsSection.Content ?: return@update s
             s.copy(section = change(content))
         }
+    }
+
+    private companion object {
+        /** La invitación ya no se puede responder: se pide la lista de nuevo (009 RF-21, CA-04). */
+        val STALE_LIST_FAILURES = setOf(
+            FamilyAccessFailure.InvitationNotFound,
+            FamilyAccessFailure.InvitationExpired,
+            FamilyAccessFailure.InvitationNotPending,
+            FamilyAccessFailure.InvitationNotForUser,
+        )
     }
 }

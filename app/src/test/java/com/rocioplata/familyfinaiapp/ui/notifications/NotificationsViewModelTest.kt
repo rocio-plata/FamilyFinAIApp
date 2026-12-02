@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.notifications
 
+import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.notifications.InvitationState
 import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsFailure
 import com.rocioplata.familyfinaiapp.ui.family.ControllableConnectivity
@@ -21,7 +22,12 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationsViewModelTest {
-    private class Rig(val vm: NotificationsViewModel, val repo: FakeNotificationsRepository, val connectivity: ControllableConnectivity)
+    private class Rig(
+        val vm: NotificationsViewModel,
+        val repo: FakeNotificationsRepository,
+        val invitations: FakeInvitationsResponder,
+        val connectivity: ControllableConnectivity,
+    )
 
     @Before
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -36,8 +42,9 @@ class NotificationsViewModelTest {
         configure: FakeNotificationsRepository.() -> Unit = {},
     ): Rig {
         val repo = FakeNotificationsRepository(initial, pageSize).apply(configure)
+        val invitations = FakeInvitationsResponder(repo)
         val connectivity = ControllableConnectivity(online)
-        return Rig(NotificationsViewModel(repo, connectivity), repo, connectivity)
+        return Rig(NotificationsViewModel(repo, invitations, connectivity), repo, invitations, connectivity)
     }
 
     private fun Rig.content() = vm.uiState.value.section as NotificationsSection.Content
@@ -365,5 +372,313 @@ class NotificationsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(NotificationsSection.Empty, rig.vm.uiState.value.section)
+    }
+
+    // --- Aceptar (RF-03) ---
+
+    private fun Rig.invitation(id: String) = content().rows.first { it.id == id } as InvitationRow
+
+    @Test
+    fun aceptar_marcaLaInvitacionComoAceptadaYLeidaYOfreceCambiarDeFamilia() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+
+        rig.vm.accept("i-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1"), rig.invitations.accepted)
+        assertEquals(InvitationState.ACCEPTED, rig.invitation("i-1").state)
+        assertTrue(rig.invitation("i-1").isRead)
+        assertFalse(rig.invitation("i-1").canRespond)
+        assertEquals(NotificationsEvent.Accepted("f-i-1", "Familia i-1"), rig.vm.uiState.value.event)
+        assertFalse(rig.vm.uiState.value.isBusy)
+    }
+
+    @Test
+    fun aceptar_noRecargaLaListaNiPierdeLoCargado() = runTest {
+        val rig = rig(initial = (1..4).map { received("n$it") }, pageSize = 2)
+        advanceUntilIdle()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        val calls = rig.repo.listOffsets.size
+
+        rig.vm.accept("n3")
+        advanceUntilIdle()
+
+        assertEquals(listOf("n1", "n2", "n3", "n4"), rig.ids())
+        assertEquals(calls, rig.repo.listOffsets.size)
+    }
+
+    @Test
+    fun aceptar_unaNotificacionInformativaODeOtroEstadoNoLlamaAlBackend() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"), received("i-9", state = InvitationState.EXPIRED), received("i-1")))
+        advanceUntilIdle()
+
+        rig.vm.accept("r-1")
+        rig.vm.accept("i-9")
+        rig.vm.accept("no-existe")
+        advanceUntilIdle()
+
+        assertTrue(rig.invitations.accepted.isEmpty())
+    }
+
+    @Test
+    fun aceptar_dobleToqueAceptaUnaSolaVez() = runTest {
+        val rig = rig { }
+        rig.invitations.gate = CompletableDeferred()
+        advanceUntilIdle()
+
+        rig.vm.accept("i-1")
+        rig.vm.accept("i-1")
+        assertEquals("i-1", rig.vm.uiState.value.busyId)
+        advanceUntilIdle()
+        rig.invitations.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1"), rig.invitations.accepted)
+    }
+
+    @Test
+    fun mientrasSeResponde_noSePuedeResponderOtraNiPedirUnRechazo() = runTest {
+        val rig = rig(initial = listOf(received("i-1"), received("i-2")))
+        rig.invitations.gate = CompletableDeferred()
+        advanceUntilIdle()
+
+        rig.vm.accept("i-1")
+        rig.vm.accept("i-2")
+        rig.vm.requestDecline("i-2")
+        advanceUntilIdle()
+
+        assertNull(rig.vm.uiState.value.pendingDecline)
+        rig.invitations.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("i-1"), rig.invitations.accepted)
+        assertTrue(rig.invitations.declined.isEmpty())
+    }
+
+    @Test
+    fun mientrasSeResponde_unaRecargaSeIgnora() = runTest {
+        val rig = rig()
+        rig.invitations.gate = CompletableDeferred()
+        advanceUntilIdle()
+        val calls = rig.repo.listOffsets.size
+
+        rig.vm.accept("i-1")
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(calls, rig.repo.listOffsets.size)
+        rig.invitations.gate!!.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun sinConexion_aceptarInformaYDejaLaLista() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.invitations.failure = FamilyAccessFailure.Offline
+
+        rig.vm.accept("i-1")
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.Offline), rig.vm.uiState.value.event)
+        assertTrue(rig.invitation("i-1").canRespond)
+        assertEquals(1, rig.repo.listOffsets.size)
+        assertFalse(rig.vm.uiState.value.isBusy)
+    }
+
+    @Test
+    fun unFalloDeRedAlAceptar_informaSinRecargarYSePuedeRepetir() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.invitations.failure = FamilyAccessFailure.Network
+        rig.vm.accept("i-1")
+        advanceUntilIdle()
+        assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.Network), rig.vm.uiState.value.event)
+        assertEquals(1, rig.repo.listOffsets.size)
+
+        rig.invitations.failure = null
+        rig.vm.accept("i-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1", "i-1"), rig.invitations.accepted)
+        assertEquals(InvitationState.ACCEPTED, rig.invitation("i-1").state)
+    }
+
+    @Test
+    fun cadaMotivoPorElQueYaNoSePuedeResponder_informaRecargaYQuitaLasAcciones() = runTest {
+        listOf(
+            FamilyAccessFailure.InvitationNotFound,
+            FamilyAccessFailure.InvitationExpired,
+            FamilyAccessFailure.InvitationNotPending,
+            FamilyAccessFailure.InvitationNotForUser,
+        ).forEach { failure ->
+            val rig = rig()
+            rig.invitations.failure = failure
+            rig.invitations.invalidatesOnFailure = InvitationState.REVOKED
+            advanceUntilIdle()
+
+            rig.vm.accept("i-1")
+            advanceUntilIdle()
+
+            assertEquals("$failure", NotificationsEvent.RespondFailed(failure), rig.vm.uiState.value.event)
+            assertEquals("$failure", 2, rig.repo.listOffsets.size)
+            assertEquals("$failure", InvitationState.REVOKED, rig.invitation("i-1").state)
+            assertFalse("$failure", rig.invitation("i-1").canRespond)
+            assertFalse("$failure", rig.vm.uiState.value.isBusy)
+        }
+    }
+
+    @Test
+    fun siLaRecargaTrasElFalloTambienFalla_seConservaElMotivo() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.invitations.failure = FamilyAccessFailure.InvitationExpired
+        rig.repo.listFailure = NotificationsFailure.Network
+
+        rig.vm.accept("i-1")
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.InvitationExpired), rig.vm.uiState.value.event)
+        assertEquals(2, rig.content().rows.size)
+    }
+
+    @Test
+    fun unFalloDesconocidoAlAceptar_informaYNoRecarga() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.invitations.failure = FamilyAccessFailure.Unknown
+
+        rig.vm.accept("i-1")
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.Unknown), rig.vm.uiState.value.event)
+        assertEquals(1, rig.repo.listOffsets.size)
+    }
+
+    // --- Rechazar (009 RF-20) ---
+
+    @Test
+    fun rechazar_pideConfirmacionAntesDeLlamarAlBackend() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+
+        rig.vm.requestDecline("i-1")
+        advanceUntilIdle()
+
+        assertEquals("i-1", rig.vm.uiState.value.pendingDecline?.id)
+        assertTrue(rig.invitations.declined.isEmpty())
+    }
+
+    @Test
+    fun rechazar_cancelarNoCambiaNada() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+
+        rig.vm.requestDecline("i-1")
+        rig.vm.dismissDecline()
+        advanceUntilIdle()
+
+        assertNull(rig.vm.uiState.value.pendingDecline)
+        assertTrue(rig.invitations.declined.isEmpty())
+        assertTrue(rig.invitation("i-1").canRespond)
+        assertNull(rig.vm.uiState.value.event)
+    }
+
+    @Test
+    fun rechazar_confirmarMarcaLaInvitacionComoRechazadaYLeida() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+
+        rig.vm.requestDecline("i-1")
+        rig.vm.confirmDecline()
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1"), rig.invitations.declined)
+        assertEquals(InvitationState.DECLINED, rig.invitation("i-1").state)
+        assertTrue(rig.invitation("i-1").isRead)
+        assertNull(rig.vm.uiState.value.pendingDecline)
+        assertEquals(NotificationsEvent.Declined, rig.vm.uiState.value.event)
+    }
+
+    @Test
+    fun rechazar_confirmarSinHaberPedidoNoHaceNada() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+
+        rig.vm.confirmDecline()
+        advanceUntilIdle()
+
+        assertTrue(rig.invitations.declined.isEmpty())
+    }
+
+    @Test
+    fun rechazar_dobleConfirmacionRechazaUnaSolaVez() = runTest {
+        val rig = rig()
+        rig.invitations.gate = CompletableDeferred()
+        advanceUntilIdle()
+
+        rig.vm.requestDecline("i-1")
+        rig.vm.confirmDecline()
+        rig.vm.confirmDecline()
+        advanceUntilIdle()
+        rig.invitations.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("i-1"), rig.invitations.declined)
+    }
+
+    @Test
+    fun rechazar_noSePideOtroConUnoPendiente() = runTest {
+        val rig = rig(initial = listOf(received("i-1"), received("i-2")))
+        advanceUntilIdle()
+
+        rig.vm.requestDecline("i-1")
+        rig.vm.requestDecline("i-2")
+
+        assertEquals("i-1", rig.vm.uiState.value.pendingDecline?.id)
+    }
+
+    @Test
+    fun rechazar_unaNotificacionQueNoSePuedeResponderNoPideConfirmacion() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"), received("i-9", state = InvitationState.ACCEPTED)))
+        advanceUntilIdle()
+
+        rig.vm.requestDecline("r-1")
+        rig.vm.requestDecline("i-9")
+
+        assertNull(rig.vm.uiState.value.pendingDecline)
+    }
+
+    @Test
+    fun rechazar_sinConexionInformaYConservaLaLista() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.invitations.failure = FamilyAccessFailure.Offline
+
+        rig.vm.requestDecline("i-1")
+        rig.vm.confirmDecline()
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.Offline), rig.vm.uiState.value.event)
+        assertTrue(rig.invitation("i-1").canRespond)
+        assertNull(rig.vm.uiState.value.pendingDecline)
+        assertFalse(rig.vm.uiState.value.isBusy)
+    }
+
+    @Test
+    fun rechazar_unaInvitacionYaRespondidaEnOtroDispositivo_informaYRecarga() = runTest {
+        val rig = rig()
+        advanceUntilIdle()
+        rig.invitations.failure = FamilyAccessFailure.InvitationNotPending
+        rig.invitations.invalidatesOnFailure = InvitationState.ACCEPTED
+
+        rig.vm.requestDecline("i-1")
+        rig.vm.confirmDecline()
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.InvitationNotPending), rig.vm.uiState.value.event)
+        assertEquals(InvitationState.ACCEPTED, rig.invitation("i-1").state)
+        assertEquals(2, rig.repo.listOffsets.size)
     }
 }

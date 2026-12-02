@@ -101,9 +101,11 @@ no conoce **no se muestra** (decisión propuesta, ver Riesgos).
 **Responder una invitación (RF-03, RF-05).** Se reutiliza
 `InvitationsRepository.accept/decline` y la lógica de `InvitationsViewModel`
 (una operación a la vez, confirmación de rechazo, aviso «Cambiar a esta
-familia»). Tras éxito la fila pasa localmente a `Accepted` o `Declined`, el
-contador baja en 1 y se recarga la lista; ante `InvitationNotFound/Expired/
-NotPending/NotForUser` se informa y se recarga (CA-04), como en RF-21 de la 009.
+familia»). Tras éxito la fila pasa localmente a `Accepted` o `Declined` y a
+leída, y el contador baja en 1 (lo hace `InvitationsRepository`); la lista **no se
+recarga** para no perder las páginas ya cargadas ni la posición. Ante
+`InvitationNotFound/Expired/NotPending/NotForUser` se informa y se recarga (CA-04),
+como en RF-21 de la 009. Mientras se responde, las recargas se ignoran.
 
 **Navegación (RF-01, CA-10).** `InvitationsRoute` pasa a `NotificationsRoute`
 (misma regla: ruta en memoria, sin familia, solo si no hay otra abierta, atrás

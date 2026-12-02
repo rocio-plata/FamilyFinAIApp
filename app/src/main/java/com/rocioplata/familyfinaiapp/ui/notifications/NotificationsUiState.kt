@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.notifications
 
+import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
+import com.rocioplata.familyfinaiapp.domain.family.ReceivedInvitation
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.notifications.AppNotification
 import com.rocioplata.familyfinaiapp.domain.notifications.InvitationReceivedNotification
@@ -31,6 +33,8 @@ data class InvitationRow(
     val state: InvitationState,
 ) : NotificationRow {
     val canRespond: Boolean get() = state == InvitationState.PENDING
+
+    internal fun toInvitation() = ReceivedInvitation(id, familyId, familyName, invitedByName, role, expiresAt)
 }
 
 /** Respuesta a una invitación enviada (RF-04), sin acciones. [responderName] nulo: texto genérico. */
@@ -68,15 +72,30 @@ sealed interface NotificationsSection {
 
 /** Aviso de una sola vez que la pantalla muestra y consume. */
 sealed interface NotificationsEvent {
+    /** Falló una carga o una operación de lectura. */
     data class Failed(val failure: NotificationsFailure) : NotificationsEvent
+
+    /** Se aceptó una invitación: ofrece «Cambiar a esta familia» (RF-03, 009 RF-19). */
+    data class Accepted(val familyId: String, val familyName: String) : NotificationsEvent
+
+    data object Declined : NotificationsEvent
+
+    /** Falló aceptar o rechazar (009 RF-21). */
+    data class RespondFailed(val failure: FamilyAccessFailure) : NotificationsEvent
 }
 
 data class NotificationsUiState(
     val section: NotificationsSection = NotificationsSection.Loading,
     /** Recargando la lista con otra ya visible. */
     val isRefreshing: Boolean = false,
+    /** Invitación que se está aceptando o rechazando; solo hay una operación a la vez. */
+    val busyId: String? = null,
+    /** Rechazo pendiente de confirmar (009 RF-20). */
+    val pendingDecline: InvitationRow? = null,
     val event: NotificationsEvent? = null,
-)
+) {
+    val isBusy: Boolean get() = busyId != null
+}
 
 internal fun AppNotification.toRow(): NotificationRow = when (this) {
     is InvitationReceivedNotification -> InvitationRow(
