@@ -93,8 +93,9 @@ no conoce **no se muestra** (decisión propuesta, ver Riesgos).
   del ViewModel que se reintenta al refrescar, volver a primer plano o recuperar
   la conexión; si el fallo persiste se informa con un aviso, sin revertir.
 - «Marcar todas como leídas» es una operación del tipo una-a-la-vez: al
-  confirmarla el backend, las informativas pasan a leídas y la lista y el
-  contador se recargan (las invitaciones pendientes siguen no leídas, BG-03).
+  confirmarla el backend, las informativas cargadas pasan a leídas (la lista no se
+  recarga, para no perder las páginas ni la posición) y se refresca la cabecera para
+  obtener el contador exacto (las invitaciones pendientes siguen no leídas, BG-03).
 - El contador autoritativo es el del backend: tras cada carga o respuesta se
   vuelve a pedir y sustituye al local.
 

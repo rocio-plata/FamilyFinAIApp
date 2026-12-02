@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.notifications
 
+import com.rocioplata.familyfinaiapp.data.family.FakeHeaderRepository
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.notifications.InvitationState
 import com.rocioplata.familyfinaiapp.domain.notifications.NotificationsFailure
@@ -26,6 +27,7 @@ class NotificationsViewModelTest {
         val vm: NotificationsViewModel,
         val repo: FakeNotificationsRepository,
         val invitations: FakeInvitationsResponder,
+        val header: FakeHeaderRepository,
         val connectivity: ControllableConnectivity,
     )
 
@@ -39,12 +41,14 @@ class NotificationsViewModelTest {
         initial: List<com.rocioplata.familyfinaiapp.domain.notifications.AppNotification> = listOf(received("i-1"), responded("r-1")),
         pageSize: Int = 20,
         online: Boolean = true,
+        unread: Int? = 3,
         configure: FakeNotificationsRepository.() -> Unit = {},
     ): Rig {
         val repo = FakeNotificationsRepository(initial, pageSize).apply(configure)
         val invitations = FakeInvitationsResponder(repo)
         val connectivity = ControllableConnectivity(online)
-        return Rig(NotificationsViewModel(repo, invitations, connectivity), repo, invitations, connectivity)
+        val header = FakeHeaderRepository(unreadNotifications = unread)
+        return Rig(NotificationsViewModel(repo, invitations, header, connectivity), repo, invitations, header, connectivity)
     }
 
     private fun Rig.content() = vm.uiState.value.section as NotificationsSection.Content
@@ -680,5 +684,256 @@ class NotificationsViewModelTest {
         assertEquals(NotificationsEvent.RespondFailed(FamilyAccessFailure.InvitationNotPending), rig.vm.uiState.value.event)
         assertEquals(InvitationState.ACCEPTED, rig.invitation("i-1").state)
         assertEquals(2, rig.repo.listOffsets.size)
+    }
+
+    // --- Marcar como leída (RF-05) ---
+
+    private fun Rig.row(id: String) = content().rows.first { it.id == id }
+
+    @Test
+    fun tocarUnaRespuestaNoLeida_laMarcaLeidaAlInstanteYBajaElContador() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"), received("i-1")))
+        advanceUntilIdle()
+        rig.repo.markGate = CompletableDeferred()
+
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+
+        // El backend todavía no respondió.
+        assertTrue(rig.row("r-1").isRead)
+        assertEquals(2, rig.header.pending)
+        assertNull(rig.vm.uiState.value.event)
+        rig.repo.markGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("r-1"), rig.repo.markedRead)
+        assertTrue(rig.row("r-1").isRead)
+    }
+
+    @Test
+    fun tocarDosVeces_marcaYBajaElContadorUnaSolaVez() = runTest {
+        val rig = rig(initial = listOf(responded("r-1")))
+        advanceUntilIdle()
+
+        rig.vm.markRead("r-1")
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("r-1"), rig.repo.markedRead)
+        assertEquals(2, rig.header.pending)
+    }
+
+    @Test
+    fun tocarUnaInvitacionORespuestaYaLeida_noHaceNada() = runTest {
+        val rig = rig(initial = listOf(received("i-1"), responded("r-1", isRead = true)))
+        advanceUntilIdle()
+
+        rig.vm.markRead("i-1")
+        rig.vm.markRead("r-1")
+        rig.vm.markRead("no-existe")
+        advanceUntilIdle()
+
+        assertTrue(rig.repo.markedRead.isEmpty())
+        assertEquals(3, rig.header.pending)
+        assertFalse(rig.row("i-1").isRead)
+    }
+
+    @Test
+    fun elContadorNoSeInventaNiBajaDeCero() = runTest {
+        val unknown = rig(initial = listOf(responded("r-1")), unread = null)
+        advanceUntilIdle()
+        unknown.vm.markRead("r-1")
+        advanceUntilIdle()
+        assertNull(unknown.header.pending)
+
+        val zero = rig(initial = listOf(responded("r-1")), unread = 0)
+        advanceUntilIdle()
+        zero.vm.markRead("r-1")
+        advanceUntilIdle()
+        assertEquals(0, zero.header.pending)
+    }
+
+    @Test
+    fun siFallaElBackend_laLecturaVisibleSeConservaSinAvisar() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.Network }
+        advanceUntilIdle()
+
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+
+        assertTrue(rig.row("r-1").isRead)
+        assertEquals(2, rig.header.pending)
+        assertNull(rig.vm.uiState.value.event)
+    }
+
+    @Test
+    fun laLecturaPendienteSeReintentaAlRecargarYLaListaNoLaDeshace() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.Network }
+        advanceUntilIdle()
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+
+        // Mientras siga fallando, una lista que aún la trae sin leer se muestra leída.
+        rig.vm.onStart()
+        advanceUntilIdle()
+        assertTrue(rig.row("r-1").isRead)
+        assertEquals(listOf("r-1", "r-1"), rig.repo.markedRead)
+
+        rig.repo.markFailure = null
+        rig.vm.onStart()
+        advanceUntilIdle()
+        assertEquals(listOf("r-1", "r-1", "r-1"), rig.repo.markedRead)
+        assertTrue(rig.row("r-1").isRead)
+        assertTrue(rig.repo.server.single().isRead)
+
+        // Confirmada: ya no se reintenta.
+        rig.vm.onStart()
+        advanceUntilIdle()
+        assertEquals(3, rig.repo.markedRead.size)
+    }
+
+    @Test
+    fun siElReintentoSigueFallando_avisaUnaVez() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.Network }
+        advanceUntilIdle()
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.Failed(NotificationsFailure.Network), rig.vm.uiState.value.event)
+        assertTrue(rig.row("r-1").isRead)
+    }
+
+    @Test
+    fun sinConexionElReintentoNoAvisaYSeConserva() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.Offline }
+        advanceUntilIdle()
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertNull(rig.vm.uiState.value.event)
+        assertTrue(rig.row("r-1").isRead)
+        rig.repo.markFailure = null
+        rig.vm.onStart()
+        advanceUntilIdle()
+        assertTrue(rig.repo.server.single().isRead)
+    }
+
+    @Test
+    fun siLaNotificacionYaNoExiste_seDescartaSinAvisarNiReintentar() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.NotFound }
+        advanceUntilIdle()
+
+        rig.vm.markRead("r-1")
+        advanceUntilIdle()
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals(listOf("r-1"), rig.repo.markedRead)
+        assertNull(rig.vm.uiState.value.event)
+    }
+
+    // --- Marcar todas (RF-05) ---
+
+    @Test
+    fun marcarTodas_dejaLeidasLasRespuestasYNoTocaLasInvitacionesPendientes() = runTest {
+        val rig = rig(initial = listOf(received("i-1"), responded("r-1"), responded("r-2", accepted = false)), unread = 3)
+        advanceUntilIdle()
+
+        rig.vm.markAllRead()
+        advanceUntilIdle()
+
+        assertEquals(1, rig.repo.markAllCalls)
+        assertFalse(rig.row("i-1").isRead)
+        assertTrue(rig.row("r-1").isRead)
+        assertTrue(rig.row("r-2").isRead)
+        // El número exacto lo da el backend con un refresco de la cabecera.
+        assertEquals(1, rig.header.refreshes)
+        assertFalse(rig.vm.uiState.value.isMarkingAll)
+    }
+
+    @Test
+    fun marcarTodas_noRecargaLaListaNiPierdeLoCargado() = runTest {
+        val rig = rig(initial = (1..4).map { responded("r$it") }, pageSize = 2)
+        advanceUntilIdle()
+        rig.vm.loadMore()
+        advanceUntilIdle()
+        val calls = rig.repo.listOffsets.size
+
+        rig.vm.markAllRead()
+        advanceUntilIdle()
+
+        assertEquals(4, rig.ids().size)
+        assertTrue(rig.content().rows.all { it.isRead })
+        assertEquals(calls, rig.repo.listOffsets.size)
+    }
+
+    @Test
+    fun marcarTodas_conFalloAvisaYNoCambiaNada() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.Network }
+        advanceUntilIdle()
+
+        rig.vm.markAllRead()
+        advanceUntilIdle()
+
+        assertFalse(rig.row("r-1").isRead)
+        assertEquals(NotificationsEvent.Failed(NotificationsFailure.Network), rig.vm.uiState.value.event)
+        assertFalse(rig.vm.uiState.value.isMarkingAll)
+        assertEquals(0, rig.header.refreshes)
+    }
+
+    @Test
+    fun marcarTodas_sinConexionAvisaOffline() = runTest {
+        val rig = rig(initial = listOf(responded("r-1"))) { markFailure = NotificationsFailure.Offline }
+        advanceUntilIdle()
+
+        rig.vm.markAllRead()
+        advanceUntilIdle()
+
+        assertEquals(NotificationsEvent.Failed(NotificationsFailure.Offline), rig.vm.uiState.value.event)
+    }
+
+    @Test
+    fun marcarTodas_dobleToqueLlamaUnaSolaVezYBloqueaLasDemasOperaciones() = runTest {
+        val rig = rig(initial = listOf(received("i-1"), responded("r-1")))
+        advanceUntilIdle()
+        rig.repo.markGate = CompletableDeferred()
+
+        rig.vm.markAllRead()
+        rig.vm.markAllRead()
+        assertTrue(rig.vm.uiState.value.isMarkingAll)
+        rig.vm.markRead("r-1")
+        rig.vm.accept("i-1")
+        rig.vm.requestDecline("i-1")
+        advanceUntilIdle()
+
+        assertEquals(1, rig.repo.markAllCalls)
+        assertTrue(rig.repo.markedRead.isEmpty())
+        assertTrue(rig.invitations.accepted.isEmpty())
+        assertNull(rig.vm.uiState.value.pendingDecline)
+        rig.repo.markGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(rig.vm.uiState.value.isMarkingAll)
+    }
+
+    @Test
+    fun marcarTodas_noArrancaMientrasSeResponde() = runTest {
+        val rig = rig(initial = listOf(received("i-1"), responded("r-1")))
+        rig.invitations.gate = CompletableDeferred()
+        advanceUntilIdle()
+
+        rig.vm.accept("i-1")
+        rig.vm.markAllRead()
+        advanceUntilIdle()
+
+        assertEquals(0, rig.repo.markAllCalls)
+        rig.invitations.gate!!.complete(Unit)
+        advanceUntilIdle()
     }
 }

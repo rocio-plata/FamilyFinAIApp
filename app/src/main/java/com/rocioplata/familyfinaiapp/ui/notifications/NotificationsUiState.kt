@@ -92,6 +92,8 @@ data class NotificationsUiState(
     val busyId: String? = null,
     /** Rechazo pendiente de confirmar (009 RF-20). */
     val pendingDecline: InvitationRow? = null,
+    /** «Marcar todas como leídas» en curso (RF-05); solo una operación de cambio a la vez. */
+    val isMarkingAll: Boolean = false,
     val event: NotificationsEvent? = null,
 ) {
     val isBusy: Boolean get() = busyId != null
