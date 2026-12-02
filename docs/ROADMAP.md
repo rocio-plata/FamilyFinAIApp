@@ -38,11 +38,12 @@ las TASKS de cada una.
 | 9 | Gestión de familias | `009-family-management` | En curso | Implementada (T-01 a T-29); faltan el paso manual de T-24 y las pruebas manuales con dos cuentas y de accesibilidad (T-30, T-31). BG-01, BG-04 y BG-07: resueltas en el backend el 2026-11-24 (rama `feat/families-management-gaps`, sin mergear a `main`); falta verificar en ejecución que un Integrante salga. BG-02: no hay operación para renombrar ni eliminar una familia |
 | 10 | Categorías reversibles | `010-categories-reversible` | Hecha | Implementada y probada contra el backend local (2026-11-26): reactivar categorías y tags archivados, «Archivada en …» y reordenar categorías (BG-01, BG-03 y BG-04 de la 005). Sin verificar a mano: CA-07, CA-09, «sin fecha» de CA-13 y TalkBack real (T-15, T-16) |
 | 11 | Perfil | `011-profile` | Hecha | Adelantada para poder cerrar sesión. El avatar abre «Perfil»: nombre y correo, editar el nombre, cambiar la contraseña y cerrar sesión con confirmación. Probada contra el backend local (2026-12-01): CA-01 a CA-15 salvo CA-14 (solo por tests) y el caso «sin familias» de CA-01 (por tests). BG-01: cambiar la contraseña no cierra las demás sesiones (confirmado; a pedir al backend). BG-03: la app no renueva la sesión ante la contraseña actual incorrecta. El medio de pago predeterminado queda fuera hasta que el backend permita leerlo (BG-01 de la 006). Sin verificar: la voz de TalkBack (el emulador no la deja leer) |
-| 12 | Presupuestos | `budgets` | Pendiente | |
-| 13 | Reportes | `reports` | Pendiente | |
-| 14 | Registro por texto con IA | `ai-text-entry` | Pendiente | |
-| 15 | Registro por recibo con IA | `ai-receipt-entry` | Pendiente | |
-| 16 | Asistente | `assistant` | Pendiente | |
+| 12 | Notificaciones | `012-notifications` | Tareas | Centro de notificaciones dentro de la app (sin push ni avisos del sistema): invitaciones recibidas y respuestas a las enviadas, con leída/no leída y contador en la campana; sustituye a «Invitaciones». Backend resuelto en la rama `feat/notifications` (BG-01 a BG-07 de la 012, sin commit ni merge a `main`, sin probar en ejecución) |
+| 13 | Presupuestos | `budgets` | Pendiente | |
+| 14 | Reportes | `reports` | Pendiente | |
+| 15 | Registro por texto con IA | `ai-text-entry` | Pendiente | |
+| 16 | Registro por recibo con IA | `ai-receipt-entry` | Pendiente | |
+| 17 | Asistente | `assistant` | Pendiente | |
 
 ## Detalle por paso
 
@@ -149,34 +150,44 @@ el sistema muestre el icono nuevo (CA-06).
 - **Depende de:** auth.
 - **Backend:** Identity.
 
-### 12. Presupuestos
+### 12. Notificaciones
+
+- **Alcance orientativo:** la campana de la cabecera abre «Notificaciones»
+  (sustituye a «Invitaciones», 009): invitaciones recibidas, con aceptar y
+  rechazar, y respuestas a las invitaciones enviadas, con leída/no leída y
+  «Marcar todas como leídas». Sin push, sin avisos del sistema y sin otros
+  eventos (acordado el 2026-12-01).
+- **Depende de:** cabecera (002) y gestión de familias (009).
+- **Backend:** Family Access (rama `feat/notifications`).
+
+### 13. Presupuestos
 
 - **Alcance orientativo:** presupuestos mensuales por categoría y su progreso.
 - **Depende de:** categorías y movimientos.
 - **Backend:** Budgeting.
 
-### 13. Reportes
+### 14. Reportes
 
 - **Alcance orientativo:** gráficos, comparativas y drill-down.
 - **Depende de:** movimientos.
 - **Decisiones que fuerza:** cómo dibujar los gráficos (donut y barras).
 - **Backend:** Reporting.
 
-### 14. Registro por texto con IA
+### 15. Registro por texto con IA
 
 - **Alcance orientativo:** texto libre → movimiento sugerido, editable, con
   badge "Sugerido por IA" y confirmación explícita.
 - **Depende de:** movimientos (reutiliza su formulario).
 - **Backend:** AI Assistance.
 
-### 15. Registro por recibo con IA
+### 16. Registro por recibo con IA
 
 - **Alcance orientativo:** foto de recibo → un gasto sugerido por recibo.
 - **Depende de:** registro por texto (mismo flujo de confirmación).
 - **Decisiones que fuerza:** cámara, permisos y compresión previa al envío.
 - **Backend:** AI Assistance.
 
-### 16. Asistente
+### 17. Asistente
 
 - **Alcance orientativo:** consultas en lenguaje natural, insights y
   recomendaciones.
