@@ -10,19 +10,17 @@ import com.rocioplata.familyfinaiapp.domain.header.HeaderRepository
 import kotlinx.coroutines.flow.first
 
 /**
- * Invitaciones recibidas (RF-18 a RF-21). Requieren conexión y no se guardan (RF-25): lo único que persiste es el
- * contador de la cabecera, que se fija con la lista recibida y baja tras cada respuesta correcta.
+ * Invitaciones recibidas (RF-18 a RF-21). Requieren conexión y no se guardan (RF-25). El contador de la cabecera ya no
+ * cuenta invitaciones sino notificaciones sin leer (012): aquí solo baja en 1 tras cada respuesta correcta y la cifra
+ * exacta la fija el backend en el siguiente refresco. `received()` solo lo usa la pantalla «Invitaciones» y se retira con
+ * ella (T-12 de la 012).
  */
 class InvitationsRepositoryImpl(
     private val remote: FamilyAccessRemoteDataSource,
     private val header: HeaderRepository,
     private val connectivity: ConnectivityObserver,
 ) : InvitationsRepository {
-    override suspend fun received(): FamilyAccessResult<List<ReceivedInvitation>> = online {
-        val result = remote.receivedInvitations()
-        if (result is FamilyAccessResult.Success) header.setUnreadNotifications(result.value.size)
-        result
-    }
+    override suspend fun received(): FamilyAccessResult<List<ReceivedInvitation>> = online { remote.receivedInvitations() }
 
     override suspend fun accept(invitation: ReceivedInvitation): FamilyAccessResult<Unit> = online {
         val result = remote.acceptInvitation(invitation.id)

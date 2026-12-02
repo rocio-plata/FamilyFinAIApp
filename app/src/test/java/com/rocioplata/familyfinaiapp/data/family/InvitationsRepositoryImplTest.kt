@@ -43,23 +43,24 @@ class InvitationsRepositoryImplTest {
     private fun <T> FamilyAccessResult<T>.failure() = (this as FamilyAccessResult.Failure).failure
 
     @Test
-    fun recibidas_fijanElContadorConLaListaRecibida() = runTest {
+    fun recibidas_devuelvenLaListaSinTocarElContador() = runTest {
+        // El contador de la campana son notificaciones sin leer, no invitaciones: lo fija el refresco de la cabecera.
         val env = env(pending = 7)
         env.backend.on(HttpMethod.Get, "/me/invitations", HttpStatusCode.OK, "[${json("i-1")},${json("i-2")}]")
 
         val result = env.repository.received().value()
 
         assertEquals(listOf("i-1", "i-2"), result.map { it.id })
-        assertEquals(2, env.header.pending)
+        assertEquals(7, env.header.pending)
     }
 
     @Test
-    fun recibidas_sinInvitaciones_dejaElContadorEnCero() = runTest {
+    fun recibidas_sinInvitaciones_devuelveListaVaciaYNoTocaElContador() = runTest {
         val env = env(pending = 3)
         env.backend.on(HttpMethod.Get, "/me/invitations", HttpStatusCode.OK, "[]")
 
         assertEquals(emptyList<ReceivedInvitation>(), env.repository.received().value())
-        assertEquals(0, env.header.pending)
+        assertEquals(3, env.header.pending)
     }
 
     @Test
