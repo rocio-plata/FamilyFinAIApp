@@ -163,12 +163,19 @@ la persona lo pide.
 
 ## Copiar el mes anterior
 
-- [ ] **T-15 · Copia en el ViewModel y la pantalla**
+- [x] **T-15 · Copia en el ViewModel y la pantalla**
   - **Cubre:** RF-04, RF-11 (CA-04) · **Depende de:** T-13, T-14
   - **Alcance:** ofrecer solo en mes editable vacío con anterior no vacío; aviso de omitidas, de moneda distinta y de mes ya ocupado o anterior vacío; sin repetir envíos.
   - **Validación:** tests de `BudgetsViewModelTest` y `BudgetsContentTest`: cuándo se ofrece y cada resultado.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `copyPreviousMonth` en `BudgetsViewModel`, botón «Copiar el mes
+    anterior» y avisos. `:app:assembleDebug` correcto; `:app:testDebugUnitTest` completo, 0 fallos
+    (10 tests nuevos de copia en `BudgetsViewModelTest`). En Pixel_9, paquete `ui.budgets`: 32 tests,
+    0 fallos en dos pasadas. El test de «atrás» (`atras_pideCerrarElDialogo`, de T-14) falló por falta
+    de foco de ventana y ahora enfoca el diálogo antes de pulsar atrás. Recorrido contra el backend
+    local: mes vacío con dos presupuestos en el anterior (uno de categoría archivada); copia uno y
+    avisa del omitido. Datos de prueba borrados después. La copia desde un mes en otra moneda solo se
+    probó con tests.
 
 ## Cierre
 

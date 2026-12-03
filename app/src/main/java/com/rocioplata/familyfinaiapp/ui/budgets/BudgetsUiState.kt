@@ -39,4 +39,6 @@ data class BudgetsUiState(
     val content: BudgetsContentState,
     val form: BudgetFormUiState? = null,
     val notice: BudgetsNotice? = null,
+    /** Hay una copia del mes anterior en curso: no se admite otra operación. */
+    val isCopying: Boolean = false,
 )

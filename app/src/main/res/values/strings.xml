@@ -756,6 +756,19 @@
     <string name="budgets_error_currency">La moneda de la familia cambió. Revisa el monto antes de guardar.</string>
     <string name="budgets_error_invalid_data">El servidor no aceptó los datos.</string>
     <string name="budgets_error_generic">No se pudo completar. Inténtalo de nuevo.</string>
+    <string name="budgets_copy_previous">Copiar el mes anterior</string>
+    <string name="budgets_copying">Copiando</string>
+    <string name="budgets_error_period_not_empty">Este mes ya tiene presupuestos.</string>
+    <string name="budgets_error_nothing_to_copy">El mes anterior no tiene presupuestos que copiar.</string>
+    <string name="budgets_notice_copy_currency">No se puede copiar: el mes anterior usa otra moneda.</string>
+    <plurals name="budgets_notice_copied_omitted">
+        <item quantity="one">Presupuestos copiados. %1$d de una categoría archivada no se copió.</item>
+        <item quantity="other">Presupuestos copiados. %1$d de categorías archivadas no se copiaron.</item>
+    </plurals>
+    <plurals name="budgets_notice_copied_none">
+        <item quantity="one">No se copió nada: %1$d presupuesto es de una categoría archivada.</item>
+        <item quantity="other">No se copió nada: los %1$d presupuestos son de categorías archivadas.</item>
+    </plurals>
     <string name="budgets_notice_month_past">Ese mes ya pasó: sus presupuestos solo se pueden consultar.</string>
     <string name="budgets_unbudgeted_title">Sin presupuesto</string>
     <string name="budgets_unbudgeted_description">%1$s, sin presupuesto, gastado %2$s</string>

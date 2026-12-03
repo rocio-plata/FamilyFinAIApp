@@ -116,8 +116,17 @@ class BudgetsViewModelTest {
             return BudgetResult.Success(result)
         }
 
-        override suspend fun copyPreviousMonth(familyId: String, month: YearMonth): BudgetResult<BudgetsCopy> =
-            error("No se usa")
+        var omittedOnCopy = 0
+
+        override suspend fun copyPreviousMonth(familyId: String, month: YearMonth): BudgetResult<BudgetsCopy> {
+            calls += "copy $month"
+            changeGate?.await()
+            changeFailure?.let { return BudgetResult.Failure(it) }
+            val copied = flowOf(month.minusMonths(1)).value.budgets.orEmpty().drop(omittedOnCopy)
+                .map { it.copy(id = "copy-${it.id}", month = month) }
+            flowOf(month).update { it.copy(budgets = copied) }
+            return BudgetResult.Success(BudgetsCopy(copied, omittedOnCopy))
+        }
         override suspend fun clear() = Unit
         override suspend fun retainFamilies(familyIds: Set<String>) = Unit
     }
@@ -761,5 +770,157 @@ class BudgetsViewModelTest {
         unknown.vm.openChange(unknown.content.overview.rows.single().budget)
         advanceUntilIdle()
         assertEquals(null, unknown.state.form)
+    }
+
+    // Copiar el mes anterior (RF-04)
+
+    /** Diciembre vacío y noviembre con los presupuestos indicados. */
+    private fun TestScope.emptyMonth(
+        previous: List<Budget> = listOf(budget(nov)),
+        configure: (FakeBudgets) -> Unit = {},
+    ) = create { budgets, _, _ ->
+        budgets.flowOf(dec).value = BudgetsData(emptyList())
+        budgets.flowOf(nov).value = BudgetsData(previous)
+        configure(budgets)
+    }
+
+    private fun TestScope.copy(rig: Rig) {
+        rig.vm.copyPreviousMonth()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun copiar_traeLosDelMesAnteriorSinAvisoYDejaDeOfrecerse() = runTest {
+        val rig = emptyMonth()
+        assertTrue(rig.content.canCopyPrevious)
+
+        copy(rig)
+
+        assertEquals(listOf("copy 2026-12"), rig.budgets.calls)
+        assertEquals(Money(200_000, "CLP"), rig.content.overview.rows.single().budget.limit)
+        assertFalse(rig.content.canCopyPrevious)
+        assertFalse(rig.state.isCopying)
+        assertEquals(null, rig.state.notice)
+    }
+
+    @Test
+    fun copiar_noSeLlamaSiNoSeOfrece() = runTest {
+        val withBudgets = create()
+        copy(withBudgets)
+        val withoutPrevious = emptyMonth(previous = emptyList())
+        assertFalse(withoutPrevious.content.canCopyPrevious)
+        copy(withoutPrevious)
+        val past = emptyMonth()
+        past.vm.previousMonth()
+        advanceUntilIdle()
+        copy(past)
+
+        assertTrue(withBudgets.budgets.calls.isEmpty())
+        assertTrue(withoutPrevious.budgets.calls.isEmpty())
+        assertTrue(past.budgets.calls.isEmpty())
+    }
+
+    @Test
+    fun copiar_avisaDeLasOmitidasTambienSiLoSonTodas() = runTest {
+        val some = emptyMonth(
+            previous = listOf(budget(nov).copy(id = "b-old", categoryId = "c-old"), budget(nov)),
+        ) { it.omittedOnCopy = 1 }
+        copy(some)
+        assertEquals(BudgetsNotice.CopiedWithOmissions(copied = 1, omitted = 1), some.state.notice)
+
+        val all = emptyMonth { it.omittedOnCopy = 1 }
+        copy(all)
+        assertEquals(BudgetsNotice.CopiedWithOmissions(copied = 0, omitted = 1), all.state.notice)
+        assertTrue(all.content.overview.rows.isEmpty())
+    }
+
+    @Test
+    fun copiar_unaSolaVezYSinOtrasOperacionesMientras() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val rig = emptyMonth { it.changeGate = gate }
+
+        rig.vm.copyPreviousMonth()
+        rig.vm.copyPreviousMonth()
+        advanceUntilIdle()
+        rig.vm.openCreate()
+        advanceUntilIdle()
+
+        assertTrue(rig.state.isCopying)
+        assertEquals(null, rig.state.form)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("copy 2026-12"), rig.budgets.calls)
+        assertFalse(rig.state.isCopying)
+    }
+
+    @Test
+    fun copiar_conElDialogoAbiertoSeIgnora() = runTest {
+        val rig = emptyMonth()
+        rig.vm.openCreate()
+
+        copy(rig)
+
+        assertTrue(rig.budgets.calls.isEmpty())
+    }
+
+    @Test
+    fun copiar_mesOcupadoOAnteriorVacio_avisaYRefresca() = runTest {
+        listOf(BudgetFailure.PeriodNotEmpty, BudgetFailure.NothingToCopy).forEach { failure ->
+            val rig = emptyMonth { it.changeFailure = failure }
+            rig.budgets.refreshed.clear()
+
+            copy(rig)
+
+            assertEquals(BudgetsNotice.Failed(failure), rig.state.notice)
+            assertEquals(setOf(dec, nov), rig.budgets.refreshed.toSet())
+            assertFalse(rig.state.isCopying)
+        }
+    }
+
+    @Test
+    fun copiar_otraMoneda_avisaSinTocarLaCabecera() = runTest {
+        val rig = emptyMonth { it.changeFailure = BudgetFailure.CurrencyMismatch }
+
+        copy(rig)
+
+        assertEquals(BudgetsNotice.CopyCurrencyMismatch, rig.state.notice)
+        assertEquals(0, rig.currencyMismatches())
+    }
+
+    @Test
+    fun copiar_sinConexionORed_avisaYPermiteReintentar() = runTest {
+        val rig = emptyMonth()
+        listOf(BudgetFailure.Offline, BudgetFailure.Network).forEach { failure ->
+            rig.budgets.changeFailure = failure
+            copy(rig)
+            assertEquals(BudgetsNotice.Failed(failure), rig.state.notice)
+        }
+        rig.budgets.changeFailure = null
+
+        copy(rig)
+
+        assertEquals(1, rig.content.overview.rows.size)
+        assertEquals(null, rig.state.notice)
+    }
+
+    @Test
+    fun copiar_rechazoPorPertenencia_reevaluaLaFamilia() = runTest {
+        val rig = emptyMonth { it.changeFailure = BudgetFailure.NotAllowed }
+
+        copy(rig)
+
+        assertEquals(1, rig.insufficientRole())
+    }
+
+    @Test
+    fun copiar_siElMesPasoASerPasado_noSeEnvia() = runTest {
+        val rig = emptyMonth()
+        clock.now = Instant.parse("2027-01-01T08:00:00Z")
+
+        copy(rig)
+
+        assertTrue(rig.budgets.calls.isEmpty())
+        assertEquals(BudgetsNotice.MonthIsPast, rig.state.notice)
+        assertFalse(rig.content.canCopyPrevious)
     }
 }

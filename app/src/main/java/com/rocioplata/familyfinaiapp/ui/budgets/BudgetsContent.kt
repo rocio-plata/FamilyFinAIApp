@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -93,10 +94,11 @@ fun BudgetsContent(
     onChange: (Budget) -> Unit = {},
     formActions: BudgetFormActions = BudgetFormActions(),
     onNoticeShown: () -> Unit = {},
+    onCopyPrevious: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     var message by remember { mutableStateOf<String?>(null) }
-    val noticeText = state.notice?.let { stringResource(it.messageRes()) }
+    val noticeText = state.notice?.message()
     LaunchedEffect(state.notice) {
         if (noticeText != null) {
             message = noticeText
@@ -112,7 +114,7 @@ fun BudgetsContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        BudgetsList(state, onPreviousMonth, onNextMonth, onCurrentMonth, onRetry, onCreate, onChange)
+        BudgetsList(state, onPreviousMonth, onNextMonth, onCurrentMonth, onRetry, onCreate, onChange, onCopyPrevious)
         SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
     state.form?.let { BudgetFormDialog(it, formActions) }
@@ -127,6 +129,7 @@ private fun BudgetsList(
     onRetry: () -> Unit,
     onCreate: () -> Unit,
     onChange: (Budget) -> Unit,
+    onCopyPrevious: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("budgets_screen"),
@@ -166,9 +169,12 @@ private fun BudgetsList(
                         BudgetCard(row, onClick = if (content.canEdit) ({ onChange(row.budget) }) else null)
                     }
                 }
+                if (content.canCopyPrevious) {
+                    item(key = "copy") { CopyPreviousButton(state.isCopying, onCopyPrevious) }
+                }
                 if (content.canEdit) {
                     if (content.availableCategories.isNotEmpty()) {
-                        item(key = "new") { NewBudgetButton(onCreate) }
+                        item(key = "new") { NewBudgetButton(enabled = !state.isCopying, onClick = onCreate) }
                     } else if (content.hasActiveExpenseCategories) {
                         item(key = "all_budgeted") { Explanation(R.string.budgets_all_budgeted, "budgets_all_budgeted") }
                     } else if (content.overview.rows.isNotEmpty()) {
@@ -251,10 +257,30 @@ private fun Explanation(text: Int, tag: String) {
 }
 
 @Composable
-private fun NewBudgetButton(onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("budgets_new")) {
+private fun NewBudgetButton(enabled: Boolean, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("budgets_new")) {
         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
         Text(text = stringResource(R.string.budgets_new), modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** Con la copia en curso se deshabilita y muestra el progreso junto al texto, que sigue visible. */
+@Composable
+private fun CopyPreviousButton(isCopying: Boolean, onClick: () -> Unit) {
+    val copyingDescription = stringResource(R.string.budgets_copying)
+    OutlinedButton(
+        onClick = onClick,
+        enabled = !isCopying,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("budgets_copy_previous"),
+    ) {
+        if (isCopying) {
+            CircularProgressIndicator(
+                modifier = Modifier.padding(end = 8.dp).size(18.dp)
+                    .semantics { contentDescription = copyingDescription },
+                strokeWidth = 2.dp,
+            )
+        }
+        Text(stringResource(R.string.budgets_copy_previous))
     }
 }
 

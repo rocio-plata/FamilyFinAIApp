@@ -58,6 +58,7 @@ fun BudgetsScreen(
         onChange = viewModel::openChange,
         formActions = viewModel.formActions(),
         onNoticeShown = viewModel::consumeNotice,
+        onCopyPrevious = viewModel::copyPreviousMonth,
         modifier = modifier,
     )
 }

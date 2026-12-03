@@ -48,10 +48,16 @@ data class BudgetFormUiState(
     val options: List<BudgetCategoryOption>,
 )
 
-/** Aviso de una sola vez, con el diálogo ya cerrado. */
+/** Aviso de una sola vez, sin diálogo abierto. */
 sealed interface BudgetsNotice {
     /** El mes del diálogo pasó a ser pasado: no se envió nada (RF-11). */
     data object MonthIsPast : BudgetsNotice
 
     data class Failed(val failure: BudgetFailure) : BudgetsNotice
+
+    /** Se copió el mes anterior dejando fuera [omitted] de categorías archivadas (RF-04). */
+    data class CopiedWithOmissions(val copied: Int, val omitted: Int) : BudgetsNotice
+
+    /** El mes anterior usa otra moneda: los montos no se convierten. */
+    data object CopyCurrencyMismatch : BudgetsNotice
 }

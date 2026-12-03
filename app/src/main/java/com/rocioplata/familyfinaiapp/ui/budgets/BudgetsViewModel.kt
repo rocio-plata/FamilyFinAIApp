@@ -9,6 +9,7 @@ import com.rocioplata.familyfinaiapp.domain.budgets.BudgetFailure
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetMonths
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetOverviewResult
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetResult
+import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsCopy
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsData
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsRepository
 import com.rocioplata.familyfinaiapp.domain.budgets.NewBudget
@@ -50,8 +51,8 @@ import java.time.YearMonth
  * las categorías de los repositorios, así que registrar, editar o eliminar un gasto se refleja solo. El mes vive aquí
  * y sobrevive a recrear la pantalla y a cambiar de pestaña; no se guarda nada al terminar el proceso.
  *
- * También el diálogo para crear, cambiar y quitar (RF-02, RF-03, RF-05), con una sola operación a la vez. Las reglas
- * de mes se vuelven a comprobar al guardar, porque el backend no las impone (RF-11).
+ * También el diálogo para crear, cambiar y quitar (RF-02, RF-03, RF-05) y la copia del mes anterior (RF-04), con una
+ * sola operación a la vez. Las reglas de mes se vuelven a comprobar al guardar, porque el backend no las impone (RF-11).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BudgetsViewModel(
@@ -77,6 +78,7 @@ class BudgetsViewModel(
     private val refreshJobs = mutableMapOf<YearMonth, Job>()
     private val form = MutableStateFlow<BudgetFormState?>(null)
     private val notice = MutableStateFlow<BudgetsNotice?>(null)
+    private val copying = MutableStateFlow(false)
 
     // El mes mostrado y los presupuestos del anterior (para ofrecer copiarlos). `flatMapLatest` no mezcla dos meses.
     private val monthData = month.flatMapLatest { shown ->
@@ -98,8 +100,18 @@ class BudgetsViewModel(
     ) { data, categoriesNow, shown, current, refresh -> buildState(data, categoriesNow, shown, current, refresh) }
 
     // Lo que se puede elegir en el diálogo depende de los presupuestos de su mes, que es el mostrado.
-    val uiState: StateFlow<BudgetsUiState> = combine(listState, form, notice, categoryData) { list, open, pending, data ->
-        list.copy(form = open?.let { formUiState(it, list.content, data.categories.orEmpty()) }, notice = pending)
+    val uiState: StateFlow<BudgetsUiState> = combine(
+        listState,
+        form,
+        notice,
+        categoryData,
+        copying,
+    ) { list, open, pending, data, isCopying ->
+        list.copy(
+            form = open?.let { formUiState(it, list.content, data.categories.orEmpty()) },
+            notice = pending,
+            isCopying = isCopying,
+        )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), initialState())
 
@@ -217,13 +229,61 @@ class BudgetsViewModel(
         }
     }
 
+    /** «Copiar el mes anterior» en un mes editable y vacío (RF-04). Ignorado con otra operación o un diálogo. */
+    fun copyPreviousMonth() {
+        val content = uiState.value.content as? BudgetsContentState.Content ?: return
+        if (!content.canCopyPrevious || form.value != null) return
+        val target = month.value
+        val current = dates.currentMonth()
+        if (!BudgetMonths.isEditable(target, current)) {
+            currentMonth.value = current
+            notice.value = BudgetsNotice.MonthIsPast
+            return
+        }
+        if (!copying.compareAndSet(expect = false, update = true)) return
+        notice.value = null
+        viewModelScope.launch {
+            try {
+                when (val result = budgets.copyPreviousMonth(familyId, target)) {
+                    is BudgetResult.Success -> onCopied(result.value)
+                    is BudgetResult.Failure -> onCopyFailed(target, result.failure)
+                }
+            } finally {
+                copying.value = false
+            }
+        }
+    }
+
     fun consumeNotice() {
         notice.value = null
     }
 
     private fun editableContent(): BudgetsContentState.Content? =
         (uiState.value.content as? BudgetsContentState.Content)
-            ?.takeIf { it.canEdit && BudgetMonths.isEditable(month.value, dates.currentMonth()) }
+            ?.takeIf { !copying.value && it.canEdit && BudgetMonths.isEditable(month.value, dates.currentMonth()) }
+
+    private fun onCopied(copy: BudgetsCopy) {
+        if (copy.omittedArchivedCount > 0) {
+            notice.value = BudgetsNotice.CopiedWithOmissions(copy.budgets.size, copy.omittedArchivedCount)
+        }
+    }
+
+    private fun onCopyFailed(target: YearMonth, failure: BudgetFailure) {
+        notice.value = if (failure == BudgetFailure.CurrencyMismatch) {
+            BudgetsNotice.CopyCurrencyMismatch
+        } else {
+            BudgetsNotice.Failed(failure)
+        }
+        when (failure) {
+            // El mes o el anterior ya no son como se veían (también al repetir tras una red incierta).
+            BudgetFailure.PeriodNotEmpty, BudgetFailure.NothingToCopy -> {
+                refreshAfterCurrent(target)
+                viewModelScope.launch { budgets.refresh(familyId, target.minusMonths(1)) }
+            }
+            BudgetFailure.NotAllowed -> onInsufficientRole()
+            else -> Unit
+        }
+    }
 
     private fun openForm(target: BudgetFormTarget, categoryId: String?, amountText: String) {
         val currency = currency ?: return

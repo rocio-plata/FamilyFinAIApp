@@ -79,8 +79,9 @@ class BudgetsContentTest {
         hasCategories: Boolean = true,
         canEdit: Boolean = true,
         available: List<BudgetCategoryOption> = listOf(freeOption),
+        canCopy: Boolean = false,
     ) = BudgetsContentState.Content(
-        overview, isStale, isRefreshing, hasCategories, canEdit, canCopyPrevious = false,
+        overview, isStale, isRefreshing, hasCategories, canEdit, canCopyPrevious = canCopy,
         availableCategories = available,
     )
 
@@ -107,11 +108,12 @@ class BudgetsContentTest {
         isCurrentMonth: Boolean = true,
         form: BudgetFormUiState? = null,
         notice: BudgetsNotice? = null,
+        isCopying: Boolean = false,
     ) {
         rule.setContent {
             FamilyFinAIAppTheme {
                 BudgetsContent(
-                    state = BudgetsUiState(month, canGoNext, isCurrentMonth, isPast, content, form, notice),
+                    state = BudgetsUiState(month, canGoNext, isCurrentMonth, isPast, content, form, notice, isCopying),
                     onPreviousMonth = { clicks += "previous" },
                     onNextMonth = { clicks += "next" },
                     onCurrentMonth = { clicks += "current" },
@@ -130,6 +132,7 @@ class BudgetsContentTest {
                         onDismissRemoval = { clicks += "remove cancelled" },
                     ),
                     onNoticeShown = { clicks += "notice shown" },
+                    onCopyPrevious = { clicks += "copy" },
                 )
             }
         }
@@ -364,6 +367,9 @@ class BudgetsContentTest {
     @Test
     fun atras_pideCerrarElDialogo() {
         show(form = changeForm())
+        // Atrás va a la ventana con foco: primero tiene que estar la del diálogo.
+        rule.onNodeWithTag("budget_form_amount").performClick()
+        closeSoftKeyboard()
 
         pressBack()
         rule.waitForIdle()
@@ -377,5 +383,57 @@ class BudgetsContentTest {
 
         rule.onNodeWithText("Ese mes ya pasó: sus presupuestos solo se pueden consultar.").assertIsDisplayed()
         assertEquals(listOf("notice shown"), clicks)
+    }
+
+    @Test
+    fun mesVacioConAnterior_ofreceCopiarYNuevoPresupuesto() {
+        show(content(empty, canCopy = true))
+
+        scrollTo("budgets_copy_previous")
+        rule.onNodeWithTag("budgets_copy_previous").assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
+        scrollTo("budgets_new")
+        rule.onNodeWithTag("budgets_new").assertIsDisplayed()
+
+        assertEquals(listOf("copy"), clicks)
+    }
+
+    @Test
+    fun sinAnteriorOConPresupuestos_noOfreceCopiar() {
+        show()
+
+        scrollTo("budgets_new")
+        rule.onNodeWithTag("budgets_copy_previous").assertDoesNotExist()
+    }
+
+    @Test
+    fun copiando_deshabilitaLasAccionesYMuestraElProgreso() {
+        show(content(empty, canCopy = true), isCopying = true)
+
+        scrollTo("budgets_copy_previous")
+        rule.onNodeWithTag("budgets_copy_previous").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Copiando", useUnmergedTree = true).assertExists()
+        scrollTo("budgets_new")
+        rule.onNodeWithTag("budgets_new").assertIsNotEnabled()
+    }
+
+    @Test
+    fun avisoDeOmitidas_diceCuantas() {
+        show(notice = BudgetsNotice.CopiedWithOmissions(copied = 2, omitted = 3))
+
+        rule.onNodeWithText("3 de categorías archivadas no se copiaron", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun avisoDeOmitidas_siNoSeCopioNada() {
+        show(notice = BudgetsNotice.CopiedWithOmissions(copied = 0, omitted = 1))
+
+        rule.onNodeWithText("No se copió nada", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun avisoDeOtraMonedaAlCopiar() {
+        show(notice = BudgetsNotice.CopyCurrencyMismatch)
+
+        rule.onNodeWithText("No se puede copiar: el mes anterior usa otra moneda.").assertIsDisplayed()
     }
 }
