@@ -944,7 +944,7 @@ paths:
   /families/{familyId}/budgets:
     get:
       tags: [Budgeting]
-      summary: Lista presupuestos de un periodo
+      summary: Lista los presupuestos de un mes
       operationId: listBudgets
       security: [{ bearerAuth: [] }]
       parameters:
@@ -952,7 +952,7 @@ paths:
         - { $ref: '#/components/parameters/Period' }
       responses:
         '200':
-          description: Presupuestos
+          description: Presupuestos del mes (por defecto el mes en curso)
           content:
             application/json:
               schema:
@@ -960,7 +960,7 @@ paths:
                 items: { $ref: '#/components/schemas/Budget' }
     post:
       tags: [Budgeting]
-      summary: Crea una configuracion de presupuesto
+      summary: Crea el presupuesto de una categoria en un mes
       operationId: createBudget
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/FamilyId' }]
@@ -970,27 +970,56 @@ paths:
           application/json:
             schema:
               type: object
-              required: [categoryId, amount]
+              required: [categoryId, period, amount]
               properties:
                 categoryId: { $ref: '#/components/schemas/Id' }
-                amount: { type: integer, minimum: 0 }
+                period: { $ref: '#/components/schemas/Period' }
+                amount: { type: integer, minimum: 1 }
                 currency: { $ref: '#/components/schemas/Currency' }
       responses:
         '201':
           description: Presupuesto creado
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/BudgetConfiguration' }
+              schema: { $ref: '#/components/schemas/Budget' }
+        '400': { description: HTTP.INVALID_REQUEST_BODY, BUDGETING.CATEGORY_NOT_EXPENSE o FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE }
+        '404': { description: FINANCIAL_TRACKING.CATEGORY_NOT_FOUND }
+        '409': { description: BUDGETING.DUPLICATE_BUDGET o SHARED.CURRENCY_MISMATCH }
 
-  /families/{familyId}/budgets/{budgetConfigurationId}:
+  /families/{familyId}/budgets/copy-previous:
+    post:
+      tags: [Budgeting]
+      summary: Copia a un mes vacio los presupuestos del mes anterior
+      operationId: copyPreviousMonthBudgets
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [period]
+              properties:
+                period: { $ref: '#/components/schemas/Period' }
+      responses:
+        '201':
+          description: Copia realizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetCopy' }
+        '400': { description: HTTP.INVALID_REQUEST_BODY o BUDGETING.NO_BUDGETS_TO_COPY }
+        '409': { description: BUDGETING.BUDGET_PERIOD_NOT_EMPTY o SHARED.CURRENCY_MISMATCH }
+
+  /families/{familyId}/budgets/{budgetId}:
     patch:
       tags: [Budgeting]
-      summary: Actualiza el importe predeterminado
-      operationId: updateBudget
+      summary: Cambia el monto de un presupuesto (solo su mes)
+      operationId: changeBudgetAmount
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/FamilyId' }
-        - { $ref: '#/components/parameters/BudgetConfigurationId' }
+        - { $ref: '#/components/parameters/BudgetId' }
       requestBody:
         required: true
         content:
@@ -999,68 +1028,29 @@ paths:
               type: object
               required: [amount]
               properties:
-                amount: { type: integer, minimum: 0 }
+                amount: { type: integer, minimum: 1 }
                 currency: { $ref: '#/components/schemas/Currency' }
       responses:
         '200':
           description: Presupuesto actualizado
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/BudgetConfiguration' }
-
-  /families/{familyId}/budgets/{budgetConfigurationId}/overrides/{period}:
-    put:
-      tags: [Budgeting]
-      summary: Define un importe excepcional para un periodo
-      operationId: setBudgetOverride
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { $ref: '#/components/parameters/FamilyId' }
-        - { $ref: '#/components/parameters/BudgetConfigurationId' }
-        - { $ref: '#/components/parameters/PeriodPath' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amount]
-              properties:
-                amount: { type: integer, minimum: 0 }
-                currency: { $ref: '#/components/schemas/Currency' }
-      responses:
-        '200':
-          description: Excepcion actualizada
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/BudgetConfiguration' }
+              schema: { $ref: '#/components/schemas/Budget' }
+        '400': { description: HTTP.INVALID_REQUEST_BODY }
+        '404': { description: BUDGETING.BUDGET_NOT_FOUND }
+        '409': { description: SHARED.CURRENCY_MISMATCH }
     delete:
       tags: [Budgeting]
-      summary: Elimina un importe excepcional
-      operationId: removeBudgetOverride
+      summary: Quita un presupuesto (solo su mes)
+      operationId: deleteBudget
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/FamilyId' }
-        - { $ref: '#/components/parameters/BudgetConfigurationId' }
-        - { $ref: '#/components/parameters/PeriodPath' }
+        - { $ref: '#/components/parameters/BudgetId' }
       responses:
-        '204': { description: Excepcion eliminada }
-
-  /families/{familyId}/budgets/{budgetConfigurationId}/deactivate:
-    post:
-      tags: [Budgeting]
-      summary: Desactiva una configuracion de presupuesto
-      operationId: deactivateBudget
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { $ref: '#/components/parameters/FamilyId' }
-        - { $ref: '#/components/parameters/BudgetConfigurationId' }
-      responses:
-        '200':
-          description: Presupuesto desactivado
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/BudgetConfiguration' }
+        '204': { description: Presupuesto eliminado }
+        '400': { description: HTTP.INVALID_REQUEST_BODY }
+        '404': { description: BUDGETING.BUDGET_NOT_FOUND }
 
   /families/{familyId}/reports/by-payment-method:
     get:
@@ -1332,11 +1322,10 @@ components:
     CategoryIdPath: { name: categoryId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     TagIdPath: { name: tagId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     PaymentMethodId: { name: paymentMethodId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
-    BudgetConfigurationId: { name: budgetConfigurationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    BudgetId: { name: budgetId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     SuggestionId: { name: suggestionId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     Period: { name: period, in: query, required: false, schema: { $ref: '#/components/schemas/Period' } }
     PeriodRequired: { name: period, in: query, required: true, schema: { $ref: '#/components/schemas/Period' } }
-    PeriodPath: { name: period, in: path, required: true, schema: { $ref: '#/components/schemas/Period' } }
     From: { name: from, in: query, required: false, schema: { type: string, format: date-time } }
     To: { name: to, in: query, required: false, schema: { type: string, format: date-time } }
   schemas:
@@ -1571,25 +1560,23 @@ components:
         deprecatedAt: { type: [string, 'null'], format: date-time }
         displayOrder: { type: integer }
         tags: { type: array, items: { $ref: '#/components/schemas/Tag' } }
-    BudgetConfiguration:
-      type: object
-      properties:
-        id: { $ref: '#/components/schemas/Id' }
-        familyId: { $ref: '#/components/schemas/Id' }
-        categoryId: { $ref: '#/components/schemas/Id' }
-        defaultAmount: { $ref: '#/components/schemas/Money' }
-        isActive: { type: boolean }
     Budget:
       type: object
+      required: [id, categoryId, period, limitAmount]
       properties:
-        budgetConfigurationId: { $ref: '#/components/schemas/Id' }
+        id: { $ref: '#/components/schemas/Id' }
         categoryId: { $ref: '#/components/schemas/Id' }
-        categoryName: { type: string }
         period: { $ref: '#/components/schemas/Period' }
         limitAmount: { $ref: '#/components/schemas/Money' }
-        spent: { $ref: '#/components/schemas/Money' }
-        remaining: { $ref: '#/components/schemas/Money' }
-        isOverspent: { type: boolean }
+    BudgetCopy:
+      type: object
+      required: [period, budgets, omittedArchivedCount]
+      properties:
+        period: { $ref: '#/components/schemas/Period' }
+        budgets:
+          type: array
+          items: { $ref: '#/components/schemas/Budget' }
+        omittedArchivedCount: { type: integer, minimum: 0 }
     Dashboard:
       type: object
       required: [period, currency, totalExpenses, totalIncome, balance, expenseByCategory, incomeByCategory]

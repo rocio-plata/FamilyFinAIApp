@@ -24,26 +24,26 @@ la persona lo pide.
 
 ## Contrato y dominio
 
-- [ ] **T-01 · Copiar el contrato del backend a la app**
+- [x] **T-01 · Copiar el contrato del backend a la app**
   - **Cubre:** base de todos los RF · **Depende de:** —
   - **Alcance:** sustituir la sección de presupuestos y sus errores en `docs/backend/api-contract.md` y `openapi.yaml` por los de la rama del backend (también la regla de bloqueo de moneda). Sin código.
   - **Validación:** `diff` con los documentos del backend sin diferencias de presupuestos; `openapi.yaml` carga como YAML; coincide con «Datos y contratos» del PLAN.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. Backend en `feat/monthly-budgets` (`2da8479`). Se copiaron a `docs/backend/api-contract.md` la sección 3.5, las filas de error `BUDGETING.*`, la regla de bloqueo de moneda, la fila resumen de Presupuestos y las notas de eliminar categoría y movimiento; a `openapi.yaml`, las tres rutas, `BudgetId`, `Budget` y `BudgetCopy` (fuera `BudgetConfiguration` y `PeriodPath`). `openapi.yaml` carga como YAML (Ruby) con `/budgets`, `/budgets/copy-previous` y `/budgets/{budgetId}`; `grep` sin restos del modelo anterior y `diff` con el backend sin líneas de presupuestos. Las demás diferencias entre ambas copias (auth, perfil, categorías) no se tocaron. Coincide con «Datos y contratos» del PLAN. `diff` y lectura, nada ejecutado contra el backend (T-08).
 
-- [ ] **T-02 · Modelo, reglas de mes y contrato del repositorio**
+- [x] **T-02 · Modelo, reglas de mes y contrato del repositorio**
   - **Cubre:** RF-08, RF-11 (CA-08) · **Depende de:** T-01
   - **Alcance:** `domain/budgets/`: `Budget`, `BudgetFailure` y resultado tipado, `BudgetsRepository` y `BudgetMonths` (editable si es el mes en curso o posterior; navegable hasta +12).
   - **Validación:** tests de `BudgetMonthsTest`: pasado, en curso, +12, +13 y cambio de año.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `domain/budgets/`: `Budget.kt` (`Budget`, `BudgetsData`, `NewBudget`, `BudgetsCopy`), `BudgetFailure.kt`, `BudgetsRepository.kt` y `BudgetMonths.kt`. `isEditable` excluye también los meses más allá de +12. `./gradlew :app:assembleDebug :app:testDebugUnitTest --tests "…domain.budgets.*"` sin errores; `BudgetMonthsTest` 4 tests, 0 fallos. El dominio solo importa dominio, `java.*` y `Flow`.
 
-- [ ] **T-03 · Calculadora de presupuestos**
+- [x] **T-03 · Calculadora de presupuestos**
   - **Cubre:** RF-01, RF-06, RF-07, RF-10, RF-12 (CA-06, CA-07, CA-12) · **Depende de:** T-02
   - **Alcance:** `domain/budgets/BudgetCalculator.kt`: filas en el orden de las categorías (gastado, restante, fracción, estado), resumen y «Sin presupuesto», con aritmética entera; categorías desconocidas y monedas distintas según el PLAN.
   - **Validación:** tests de `BudgetCalculatorTest`: 79, 80, 100 y más del 100 %; ejemplo de la SPEC; sin presupuestos; categoría archivada; ingresos ignorados; categoría desconocida; monedas mezcladas.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `domain/budgets/BudgetCalculator.kt`. Mismo comando que T-02: `BudgetCalculatorTest` 12 tests, 0 fallos (79/80/100/101 %, sin redondear hacia el umbral, montos grandes, ejemplo de la SPEC, restante negativo y barra llena, sin presupuestos, archivadas, ingresos, categoría desconocida, monedas mezcladas, mes en moneda anterior y sin moneda). Las categorías se usan en el orden del repositorio, que ya aplica `inDisplayOrder()`. La mezcla de monedas se evalúa entre gastos y presupuestos; los ingresos no cuentan.
 
 ## Datos
 
