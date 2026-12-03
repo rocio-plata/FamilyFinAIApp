@@ -1,7 +1,9 @@
 package com.rocioplata.familyfinaiapp.ui.budgets
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,18 +18,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +46,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -75,9 +89,47 @@ fun BudgetsContent(
     onCurrentMonth: () -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
+    onCreate: () -> Unit = {},
+    onChange: (Budget) -> Unit = {},
+    formActions: BudgetFormActions = BudgetFormActions(),
+    onNoticeShown: () -> Unit = {},
+) {
+    val snackbar = remember { SnackbarHostState() }
+    var message by remember { mutableStateOf<String?>(null) }
+    val noticeText = state.notice?.let { stringResource(it.messageRes()) }
+    LaunchedEffect(state.notice) {
+        if (noticeText != null) {
+            message = noticeText
+            onNoticeShown()
+        }
+    }
+    // Aparte del efecto anterior: consumir el aviso no debe cancelar el mensaje.
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            message = null
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        BudgetsList(state, onPreviousMonth, onNextMonth, onCurrentMonth, onRetry, onCreate, onChange)
+        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+    state.form?.let { BudgetFormDialog(it, formActions) }
+}
+
+@Composable
+private fun BudgetsList(
+    state: BudgetsUiState,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onCurrentMonth: () -> Unit,
+    onRetry: () -> Unit,
+    onCreate: () -> Unit,
+    onChange: (Budget) -> Unit,
 ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("budgets_screen"),
+        modifier = Modifier.fillMaxSize().testTag("budgets_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -110,7 +162,21 @@ fun BudgetsContent(
                 if (content.overview.rows.isEmpty()) {
                     item(key = "empty") { EmptyState(state.isPast, content.hasActiveExpenseCategories) }
                 } else {
-                    items(content.overview.rows, key = { "budget_${it.budget.id}" }) { BudgetCard(it) }
+                    items(content.overview.rows, key = { "budget_${it.budget.id}" }) { row ->
+                        BudgetCard(row, onClick = if (content.canEdit) ({ onChange(row.budget) }) else null)
+                    }
+                }
+                if (content.canEdit) {
+                    if (content.availableCategories.isNotEmpty()) {
+                        item(key = "new") { NewBudgetButton(onCreate) }
+                    } else if (content.hasActiveExpenseCategories) {
+                        item(key = "all_budgeted") { Explanation(R.string.budgets_all_budgeted, "budgets_all_budgeted") }
+                    } else if (content.overview.rows.isNotEmpty()) {
+                        // Sin presupuestos ya lo dice el mensaje de mes vacío.
+                        item(key = "no_categories") {
+                            Explanation(R.string.budgets_empty_no_categories, "budgets_no_categories")
+                        }
+                    }
                 }
                 val unbudgeted = content.overview.unbudgeted
                 if (unbudgeted.isNotEmpty()) {
@@ -171,12 +237,25 @@ private fun EmptyState(isPast: Boolean, hasCategories: Boolean) {
         !hasCategories -> R.string.budgets_empty_no_categories
         else -> R.string.budgets_empty
     }
+    Explanation(text, "budgets_empty")
+}
+
+@Composable
+private fun Explanation(text: Int, tag: String) {
     Text(
         text = stringResource(text),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("budgets_empty"),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(tag),
     )
+}
+
+@Composable
+private fun NewBudgetButton(onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("budgets_new")) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(text = stringResource(R.string.budgets_new), modifier = Modifier.padding(start = 8.dp))
+    }
 }
 
 @Composable
@@ -218,10 +297,13 @@ private fun AmountLine(label: Int, amount: Money, tag: String) {
     }
 }
 
-/** Un presupuesto (RF-01, RF-06). Se anuncia entero, como una sola unidad. */
+/**
+ * Un presupuesto (RF-01, RF-06). Se anuncia entero, como una sola unidad. [onClick] es nulo en los meses de solo
+ * consulta (RF-11).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BudgetCard(row: BudgetRow) {
+private fun BudgetCard(row: BudgetRow, onClick: (() -> Unit)?) {
     val status = stringResource(row.status.labelRes())
     val description = stringResource(
         if (row.isArchived) R.string.budgets_row_archived_description else R.string.budgets_row_description,
@@ -232,7 +314,23 @@ private fun BudgetCard(row: BudgetRow) {
         status,
     )
     val statusColor = row.status.color()
-    CardSurface(Modifier.testTag("budget_${row.category.id}").clearAndSetSemantics { contentDescription = description }) {
+    val actionLabel = stringResource(R.string.budgets_change_action)
+    val clickable = if (onClick == null) Modifier else Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+    CardSurface(
+        Modifier.testTag("budget_${row.category.id}")
+            // La semántica se sustituye entera: la acción se declara también aquí.
+            .clearAndSetSemantics {
+                contentDescription = description
+                if (onClick != null) {
+                    role = Role.Button
+                    onClick(label = actionLabel) {
+                        onClick()
+                        true
+                    }
+                }
+            }
+            .then(clickable),
+    ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CategoryHeading(row.category, row.colorPosition, row.isArchived)
             FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

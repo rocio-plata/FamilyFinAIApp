@@ -24,6 +24,8 @@ sealed interface BudgetsContentState {
         val canEdit: Boolean,
         /** Mes editable, sin presupuestos y con el anterior con alguno (RF-04). */
         val canCopyPrevious: Boolean,
+        /** Categorías de gasto activas sin presupuesto en el mes: las que se pueden presupuestar (RF-02). */
+        val availableCategories: List<BudgetCategoryOption> = emptyList(),
     ) : BudgetsContentState
 }
 
@@ -35,4 +37,6 @@ data class BudgetsUiState(
     /** Anterior al mes en curso: solo se consulta (RF-11). */
     val isPast: Boolean,
     val content: BudgetsContentState,
+    val form: BudgetFormUiState? = null,
+    val notice: BudgetsNotice? = null,
 )

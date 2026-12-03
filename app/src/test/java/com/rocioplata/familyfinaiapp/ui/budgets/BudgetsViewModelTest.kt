@@ -13,6 +13,7 @@ import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
@@ -28,6 +29,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -74,10 +76,46 @@ class BudgetsViewModelTest {
             gate?.await()
             return failure?.let { BudgetResult.Failure(it) } ?: BudgetResult.Success(Unit)
         }
-        override suspend fun createBudget(familyId: String, budget: NewBudget): BudgetResult<Budget> = error("No se usa")
-        override suspend fun changeLimit(familyId: String, budget: Budget, limit: Money): BudgetResult<Budget> =
-            error("No se usa")
-        override suspend fun deleteBudget(familyId: String, budget: Budget): BudgetResult<Unit> = error("No se usa")
+        /** Llamadas de cambio recibidas, en orden. */
+        val calls = mutableListOf<String>()
+        var changeGate: CompletableDeferred<Unit>? = null
+        var changeFailure: BudgetFailure? = null
+
+        override suspend fun createBudget(familyId: String, budget: NewBudget): BudgetResult<Budget> {
+            val created = Budget("b-new", budget.categoryId, budget.month, budget.limit)
+            return change("create ${budget.categoryId} ${budget.month} ${budget.limit.amountMinor}", created) {
+                it + created
+            }
+        }
+
+        override suspend fun changeLimit(familyId: String, budget: Budget, limit: Money): BudgetResult<Budget> {
+            val changed = budget.copy(limit = limit)
+            return change("change ${budget.id} ${limit.amountMinor}", changed) { list ->
+                list.map { if (it.id == budget.id) changed else it }
+            }
+        }
+
+        override suspend fun deleteBudget(familyId: String, budget: Budget): BudgetResult<Unit> {
+            val month = budget.month
+            calls += "delete ${budget.id}"
+            changeGate?.await()
+            changeFailure?.let { return BudgetResult.Failure(it) }
+            flowOf(month).update { data -> data.copy(budgets = data.budgets?.filterNot { it.id == budget.id }) }
+            return BudgetResult.Success(Unit)
+        }
+
+        private suspend fun change(
+            call: String,
+            result: Budget,
+            apply: (List<Budget>) -> List<Budget>,
+        ): BudgetResult<Budget> {
+            calls += call
+            changeGate?.await()
+            changeFailure?.let { return BudgetResult.Failure(it) }
+            flowOf(result.month).update { data -> data.copy(budgets = data.budgets?.let(apply)) }
+            return BudgetResult.Success(result)
+        }
+
         override suspend fun copyPreviousMonth(familyId: String, month: YearMonth): BudgetResult<BudgetsCopy> =
             error("No se usa")
         override suspend fun clear() = Unit
@@ -112,6 +150,7 @@ class BudgetsViewModelTest {
         val connectivity: FakeConnectivity,
         val vm: BudgetsViewModel,
         val insufficientRole: () -> Int,
+        val currencyMismatches: () -> Int,
     ) {
         val state get() = vm.uiState.value
         val content get() = state.content as BudgetsContentState.Content
@@ -132,12 +171,15 @@ class BudgetsViewModelTest {
         configure(budgets, movements, categories)
         val connectivity = FakeConnectivity()
         var rejections = 0
+        var mismatches = 0
         val vm = BudgetsViewModel(
             budgets, movements, categories, "f-1", currency, MovementDates(clock), connectivity,
-        ) { rejections++ }
+            onInsufficientRole = { rejections++ },
+            onCurrencyMismatch = { mismatches++ },
+        )
         vm.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
-        return Rig(budgets, movements, categories, connectivity, vm) { rejections }
+        return Rig(budgets, movements, categories, connectivity, vm, { rejections }, { mismatches })
     }
 
     @Test
@@ -354,5 +396,370 @@ class BudgetsViewModelTest {
         }
 
         assertFalse(rig.content.hasActiveExpenseCategories)
+    }
+
+    // Formulario y operaciones (RF-02, RF-03, RF-05)
+
+    private val Rig.form get() = checkNotNull(state.form).form
+
+    private fun TestScope.openCreateFilled(rig: Rig, categoryId: String = "c-fun", amount: String = "50000") {
+        rig.vm.openCreate()
+        rig.vm.onCategorySelected(categoryId)
+        rig.vm.onAmountChange(amount)
+        advanceUntilIdle()
+    }
+
+    private fun TestScope.openChange(rig: Rig, amount: String? = null) {
+        rig.vm.openChange(rig.content.overview.rows.single().budget)
+        amount?.let(rig.vm::onAmountChange)
+        advanceUntilIdle()
+    }
+
+    private fun TestScope.save(rig: Rig) {
+        rig.vm.save()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun crear_soloOfreceCategoriasDeGastoActivasSinPresupuestoEnElMes() = runTest {
+        val rig = create { _, _, categories ->
+            categories.data.value = CategoriesData(
+                listOf(food, fun_, category("c-old", status = CategoryStatus.DEPRECATED), salary),
+            )
+        }
+
+        rig.vm.openCreate()
+        advanceUntilIdle()
+
+        assertEquals(listOf("c-fun"), rig.state.form!!.options.map { it.category.id })
+        assertEquals(1, rig.state.form!!.options.single().colorPosition)
+        assertEquals("", rig.form.amountText)
+        assertEquals(null, rig.state.form!!.selected)
+    }
+
+    @Test
+    fun crear_guardaEnElMesElegidoCierraYAparece() = runTest {
+        val rig = create { budgets, movements, _ ->
+            budgets.flowOf(jan).value = BudgetsData(emptyList())
+            movements.flowOf(jan).value = MovementsData(emptyList())
+        }
+        rig.vm.nextMonth()
+        advanceUntilIdle()
+
+        openCreateFilled(rig)
+        save(rig)
+
+        assertEquals(listOf("create c-fun 2027-01 50000"), rig.budgets.calls)
+        assertEquals(null, rig.state.form)
+        assertEquals("c-fun", rig.content.overview.rows.single().category.id)
+        assertEquals(listOf("c-food"), rig.content.availableCategories.map { it.category.id })
+    }
+
+    @Test
+    fun sinCategoriasDisponibles_noSeAbreElAlta() = runTest {
+        val rig = create { _, _, categories -> categories.data.value = CategoriesData(listOf(food, salary)) }
+
+        rig.vm.openCreate()
+        advanceUntilIdle()
+
+        assertTrue(rig.content.availableCategories.isEmpty())
+        assertEquals(null, rig.state.form)
+    }
+
+    @Test
+    fun validaciones_noEnvianYMarcanElCampo() = runTest {
+        val rig = create()
+        rig.vm.openCreate()
+        save(rig)
+
+        assertTrue(rig.form.categoryMissing)
+        assertEquals(AmountError.REQUIRED, rig.form.amountError)
+
+        rig.vm.onCategorySelected("c-fun")
+        rig.vm.onAmountChange("0")
+        save(rig)
+
+        assertFalse(rig.form.categoryMissing)
+        assertEquals(AmountError.MUST_BE_POSITIVE, rig.form.amountError)
+        assertTrue(rig.budgets.calls.isEmpty())
+    }
+
+    @Test
+    fun elMontoEsUnSoloNumeroConLosDecimalesDeLaMoneda() = runTest {
+        val rig = create()
+        rig.vm.openCreate()
+
+        rig.vm.onAmountChange("1500+200-1,5")
+        advanceUntilIdle()
+        assertEquals("150020015", rig.form.amountText)
+
+        rig.vm.onAmountChange("9999999999999")
+        advanceUntilIdle()
+        assertEquals("999999999999", rig.form.amountText)
+
+        val usd = create(currency = "USD") { budgets, movements, _ ->
+            budgets.flowOf(dec).value = BudgetsData(emptyList())
+            movements.flowOf(dec).value = MovementsData(emptyList())
+        }
+        openCreateFilled(usd, amount = "12,5")
+        save(usd)
+
+        assertEquals(listOf("create c-fun 2026-12 1250"), usd.budgets.calls)
+    }
+
+    @Test
+    fun cambiar_empiezaConElMontoYActualizaLimiteYEstadoSoloDeEseMes() = runTest {
+        val rig = create()
+        openChange(rig)
+        assertEquals("200000", rig.form.amountText)
+        assertEquals("c-food", rig.state.form!!.selected!!.category.id)
+
+        rig.vm.onAmountChange("150000")
+        save(rig)
+
+        assertEquals(listOf("change b-2026-12 150000"), rig.budgets.calls)
+        assertEquals(null, rig.state.form)
+        assertEquals(BudgetStatus.EXCEEDED, rig.content.overview.rows.single().status)
+        assertEquals(Money(200_000, "CLP"), rig.budgets.flowOf(nov).value.budgets!!.single().limit)
+    }
+
+    @Test
+    fun cambiarSinCambios_cierraSinLlamar() = runTest {
+        val rig = create()
+        openChange(rig)
+
+        save(rig)
+
+        assertEquals(null, rig.state.form)
+        assertTrue(rig.budgets.calls.isEmpty())
+    }
+
+    @Test
+    fun descartar_soloSeConfirmaSiHayCambios() = runTest {
+        val rig = create()
+        openChange(rig)
+        rig.vm.requestCloseForm()
+        advanceUntilIdle()
+        assertEquals(null, rig.state.form)
+
+        openChange(rig, amount = "1")
+        rig.vm.requestCloseForm()
+        advanceUntilIdle()
+        assertTrue(rig.form.confirmingDiscard)
+
+        rig.vm.dismissDiscard()
+        advanceUntilIdle()
+        assertEquals("1", rig.form.amountText)
+        assertFalse(rig.form.confirmingDiscard)
+
+        rig.vm.requestCloseForm()
+        rig.vm.confirmDiscard()
+        advanceUntilIdle()
+        assertEquals(null, rig.state.form)
+        assertTrue(rig.budgets.calls.isEmpty())
+    }
+
+    @Test
+    fun quitar_pideConfirmacionYQuitaSoloEseMes() = runTest {
+        val rig = create()
+        openChange(rig)
+
+        rig.vm.confirmRemoval()
+        advanceUntilIdle()
+        assertTrue(rig.budgets.calls.isEmpty())
+
+        rig.vm.requestRemoval()
+        advanceUntilIdle()
+        assertTrue(rig.form.confirmingRemoval)
+        rig.vm.dismissRemoval()
+        advanceUntilIdle()
+        assertFalse(rig.form.confirmingRemoval)
+
+        rig.vm.requestRemoval()
+        rig.vm.confirmRemoval()
+        advanceUntilIdle()
+
+        assertEquals(listOf("delete b-2026-12"), rig.budgets.calls)
+        assertEquals(null, rig.state.form)
+        assertTrue(rig.content.overview.rows.isEmpty())
+        assertEquals(1, rig.budgets.flowOf(nov).value.budgets!!.size)
+        // Se puede volver a crear.
+        assertTrue("c-food" in rig.content.availableCategories.map { it.category.id })
+    }
+
+    @Test
+    fun dobleToque_enviaUnaSolaVezYElDialogoNoCambiaMientras() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val rig = create { budgets, _, _ -> budgets.changeGate = gate }
+        openCreateFilled(rig)
+
+        rig.vm.save()
+        rig.vm.save()
+        rig.vm.onAmountChange("1")
+        rig.vm.requestCloseForm()
+        advanceUntilIdle()
+
+        assertTrue(rig.form.isSaving)
+        assertEquals("50000", rig.form.amountText)
+        assertFalse(rig.form.confirmingDiscard)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, rig.budgets.calls.size)
+        assertEquals(null, rig.state.form)
+    }
+
+    @Test
+    fun dobleConfirmacionDeQuitar_enviaUnaSolaVez() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val rig = create { budgets, _, _ -> budgets.changeGate = gate }
+        openChange(rig)
+        rig.vm.requestRemoval()
+
+        rig.vm.confirmRemoval()
+        rig.vm.confirmRemoval()
+        rig.vm.save()
+        advanceUntilIdle()
+
+        assertTrue(rig.form.isRemoving)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("delete b-2026-12"), rig.budgets.calls)
+    }
+
+    @Test
+    fun sinConexionYOtrosFallos_conservanLoEscritoYPermitenReintentar() = runTest {
+        val rig = create()
+        openCreateFilled(rig)
+        listOf(BudgetFailure.Offline, BudgetFailure.Network, BudgetFailure.InvalidData, BudgetFailure.Unknown)
+            .forEach { failure ->
+                rig.budgets.changeFailure = failure
+                save(rig)
+
+                assertEquals(failure, rig.form.failure)
+                assertEquals("50000", rig.form.amountText)
+                assertEquals("c-fun", rig.form.categoryId)
+                assertFalse(rig.form.isSaving)
+            }
+
+        rig.budgets.changeFailure = null
+        save(rig)
+        assertEquals(null, rig.state.form)
+    }
+
+    @Test
+    fun quitarSinConexion_dejaElDialogoConElAviso() = runTest {
+        val rig = create { budgets, _, _ -> budgets.changeFailure = BudgetFailure.Offline }
+        openChange(rig)
+        rig.vm.requestRemoval()
+        rig.vm.confirmRemoval()
+        advanceUntilIdle()
+
+        assertEquals(BudgetFailure.Offline, rig.form.failure)
+        assertFalse(rig.form.isRemoving)
+        assertFalse(rig.form.confirmingRemoval)
+        assertEquals(1, rig.content.overview.rows.size)
+    }
+
+    @Test
+    fun duplicadoYNoEncontrado_avisanCierranYRefrescan() = runTest {
+        listOf(BudgetFailure.Duplicate, BudgetFailure.NotFound).forEach { failure ->
+            val rig = create { budgets, _, _ -> budgets.changeFailure = failure }
+            openChange(rig, amount = "5")
+            rig.budgets.refreshed.clear()
+
+            save(rig)
+
+            assertEquals(null, rig.state.form)
+            assertEquals(BudgetsNotice.Failed(failure), rig.state.notice)
+            assertEquals(listOf(dec), rig.budgets.refreshed)
+            rig.vm.consumeNotice()
+            advanceUntilIdle()
+            assertEquals(null, rig.state.notice)
+        }
+    }
+
+    @Test
+    fun categoriaArchivadaOBorrada_pideOtraYRefrescaCategorias() = runTest {
+        listOf(BudgetFailure.CategoryNotActive, BudgetFailure.CategoryNotFound).forEach { failure ->
+            val rig = create { budgets, _, _ -> budgets.changeFailure = failure }
+            openCreateFilled(rig)
+            val refreshes = rig.categories.refreshes
+
+            save(rig)
+
+            assertEquals(failure, rig.form.failure)
+            assertEquals(null, rig.form.categoryId)
+            assertEquals("50000", rig.form.amountText)
+            assertEquals(refreshes + 1, rig.categories.refreshes)
+        }
+    }
+
+    @Test
+    fun monedaDistinta_avisaYVuelveAConsultarLaCabecera() = runTest {
+        val rig = create { budgets, _, _ -> budgets.changeFailure = BudgetFailure.CurrencyMismatch }
+        openCreateFilled(rig)
+
+        save(rig)
+
+        assertEquals(BudgetFailure.CurrencyMismatch, rig.form.failure)
+        assertEquals(1, rig.currencyMismatches())
+        assertEquals(0, rig.insufficientRole())
+    }
+
+    @Test
+    fun rechazoPorPertenencia_cierraYReevaluaLaFamilia() = runTest {
+        val rig = create { budgets, _, _ -> budgets.changeFailure = BudgetFailure.NotAllowed }
+        openCreateFilled(rig)
+
+        save(rig)
+
+        assertEquals(null, rig.state.form)
+        assertEquals(1, rig.insufficientRole())
+    }
+
+    @Test
+    fun siElMesPasoASerPasado_noSeEnviaYSeAvisa() = runTest {
+        val rig = create()
+        openCreateFilled(rig)
+        clock.now = Instant.parse("2027-01-01T08:00:00Z")
+
+        save(rig)
+
+        assertTrue(rig.budgets.calls.isEmpty())
+        assertEquals(null, rig.state.form)
+        assertEquals(BudgetsNotice.MonthIsPast, rig.state.notice)
+        assertTrue(rig.state.isPast)
+        assertFalse(rig.content.canEdit)
+    }
+
+    @Test
+    fun siElMesPasoASerPasado_tampocoSeQuita() = runTest {
+        val rig = create()
+        openChange(rig)
+        rig.vm.requestRemoval()
+        clock.now = Instant.parse("2027-01-01T08:00:00Z")
+
+        rig.vm.confirmRemoval()
+        advanceUntilIdle()
+
+        assertTrue(rig.budgets.calls.isEmpty())
+        assertEquals(BudgetsNotice.MonthIsPast, rig.state.notice)
+    }
+
+    @Test
+    fun mesPasadoOSinMoneda_noAbrenElDialogo() = runTest {
+        val past = create()
+        past.vm.previousMonth()
+        advanceUntilIdle()
+        past.vm.openCreate()
+        past.vm.openChange(past.content.overview.rows.single().budget)
+        advanceUntilIdle()
+        assertEquals(null, past.state.form)
+
+        val unknown = create(currency = null)
+        unknown.vm.openCreate()
+        unknown.vm.openChange(unknown.content.overview.rows.single().budget)
+        advanceUntilIdle()
+        assertEquals(null, unknown.state.form)
     }
 }

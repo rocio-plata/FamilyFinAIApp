@@ -1,17 +1,27 @@
 package com.rocioplata.familyfinaiapp.ui.budgets
 
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.test.espresso.Espresso.pressBack
 import com.rocioplata.familyfinaiapp.domain.budgets.Budget
+import com.rocioplata.familyfinaiapp.domain.budgets.BudgetFailure
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetOverview
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetRow
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetStatus
@@ -21,8 +31,10 @@ import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.movements.AmountError
 import com.rocioplata.familyfinaiapp.ui.movements.formatted
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -65,7 +77,26 @@ class BudgetsContentTest {
         isStale: Boolean = false,
         isRefreshing: Boolean = false,
         hasCategories: Boolean = true,
-    ) = BudgetsContentState.Content(overview, isStale, isRefreshing, hasCategories, canEdit = true, canCopyPrevious = false)
+        canEdit: Boolean = true,
+        available: List<BudgetCategoryOption> = listOf(freeOption),
+    ) = BudgetsContentState.Content(
+        overview, isStale, isRefreshing, hasCategories, canEdit, canCopyPrevious = false,
+        availableCategories = available,
+    )
+
+    private val freeOption get() = BudgetCategoryOption(category("c-9", "Regalos"), 3)
+
+    private fun createForm(change: BudgetFormState.() -> BudgetFormState = { this }) = BudgetFormUiState(
+        BudgetFormState(BudgetFormTarget.Create, month, "CLP", null, "", "").change(),
+        selected = null,
+        options = listOf(freeOption),
+    )
+
+    private fun changeForm(change: BudgetFormState.() -> BudgetFormState = { this }) = BudgetFormUiState(
+        BudgetFormState(BudgetFormTarget.Change(rows[0].budget), month, "CLP", "c-1", "100000", "100000").change(),
+        selected = BudgetCategoryOption(rows[0].category, 0),
+        options = emptyList(),
+    )
 
     private val empty = BudgetOverview(emptyList(), emptyList(), BudgetSummary(money(0), money(0), money(0)))
 
@@ -74,15 +105,31 @@ class BudgetsContentTest {
         isPast: Boolean = false,
         canGoNext: Boolean = true,
         isCurrentMonth: Boolean = true,
+        form: BudgetFormUiState? = null,
+        notice: BudgetsNotice? = null,
     ) {
         rule.setContent {
             FamilyFinAIAppTheme {
                 BudgetsContent(
-                    state = BudgetsUiState(month, canGoNext, isCurrentMonth, isPast, content),
+                    state = BudgetsUiState(month, canGoNext, isCurrentMonth, isPast, content, form, notice),
                     onPreviousMonth = { clicks += "previous" },
                     onNextMonth = { clicks += "next" },
                     onCurrentMonth = { clicks += "current" },
                     onRetry = { clicks += "retry" },
+                    onCreate = { clicks += "create" },
+                    onChange = { clicks += "change ${it.id}" },
+                    formActions = BudgetFormActions(
+                        onCategorySelected = { clicks += "category $it" },
+                        onAmountChange = { clicks += "amount $it" },
+                        onSave = { clicks += "save" },
+                        onCloseRequest = { clicks += "close" },
+                        onConfirmDiscard = { clicks += "discard" },
+                        onDismissDiscard = { clicks += "keep" },
+                        onRequestRemoval = { clicks += "remove" },
+                        onConfirmRemoval = { clicks += "remove confirmed" },
+                        onDismissRemoval = { clicks += "remove cancelled" },
+                    ),
+                    onNoticeShown = { clicks += "notice shown" },
                 )
             }
         }
@@ -196,5 +243,139 @@ class BudgetsContentTest {
         rule.onNodeWithTag("budgets_current_month").performClick()
 
         assertEquals(listOf("previous", "current"), clicks)
+    }
+
+    @After
+    fun hideKeyboard() = closeSoftKeyboard()
+
+    @Test
+    fun mesEditable_ofreceNuevoPresupuestoYCambiarAlTocarUnaFila() {
+        show()
+
+        scrollTo("budget_c-1")
+        rule.onNodeWithTag("budget_c-1").assertHasClickAction().assertHeightIsAtLeast(48.dp).performClick()
+        scrollTo("budgets_new")
+        rule.onNodeWithTag("budgets_new").assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals(listOf("change b-c-1", "create"), clicks)
+    }
+
+    @Test
+    fun mesDeSoloConsulta_noOfreceCambios() {
+        show(content(canEdit = false), isPast = true)
+
+        scrollTo("budget_c-1")
+        rule.onNodeWithTag("budget_c-1").assertHasNoClickAction()
+        scrollTo("budgets_unbudgeted_c-9")
+        rule.onNodeWithTag("budgets_new").assertDoesNotExist()
+        rule.onNodeWithTag("budgets_all_budgeted").assertDoesNotExist()
+    }
+
+    @Test
+    fun sinCategoriasDisponibles_seDiceElMotivo() {
+        show(content(available = emptyList()))
+
+        scrollTo("budgets_all_budgeted")
+        rule.onNodeWithTag("budgets_all_budgeted").assertIsDisplayed()
+        rule.onNodeWithTag("budgets_new").assertDoesNotExist()
+    }
+
+    @Test
+    fun sinCategoriasActivas_seDiceElMotivo() {
+        show(content(hasCategories = false, available = emptyList()))
+
+        scrollTo("budgets_no_categories")
+        rule.onNodeWithText("No hay categorías de gasto activas a las que poner un presupuesto.").assertIsDisplayed()
+        rule.onNodeWithTag("budgets_new").assertDoesNotExist()
+    }
+
+    @Test
+    fun alta_eligeCategoriaYEscribeElMonto() {
+        show(form = createForm())
+
+        rule.onNodeWithTag("budget_form_category").performClick()
+        rule.onNodeWithTag("budget_form_option_c-9").performClick()
+        rule.onNodeWithTag("budget_form_amount").performTextInput("5")
+        rule.onNodeWithTag("budget_form_save").performClick()
+        rule.onNodeWithTag("budget_form_cancel").performClick()
+
+        assertEquals(listOf("category c-9", "amount 5", "save", "close"), clicks)
+        rule.onNodeWithTag("budget_form_remove").assertDoesNotExist()
+    }
+
+    @Test
+    fun alta_muestraLosErroresDeLosCamposYDelEnvio() {
+        show(
+            form = createForm {
+                copy(categoryMissing = true, amountError = AmountError.REQUIRED, failure = BudgetFailure.Offline)
+            },
+        )
+
+        rule.onNodeWithText("Elige una categoría.").assertIsDisplayed()
+        rule.onNodeWithText("Escribe el monto.").assertIsDisplayed()
+        rule.onNodeWithTag("budget_form_failure").assertTextContains("No hay conexión", substring = true)
+    }
+
+    @Test
+    fun cambio_muestraCategoriaYMontoYPermiteQuitar() {
+        show(form = changeForm())
+
+        rule.onNodeWithTag("budget_form_category_name").assertTextEquals("Alimentación")
+        rule.onNodeWithTag("budget_form_amount").assertTextContains("100000")
+        rule.onNodeWithTag("budget_form_category").assertDoesNotExist()
+        rule.onNodeWithTag("budget_form_remove").assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals(listOf("remove"), clicks)
+    }
+
+    @Test
+    fun guardando_deshabilitaElDialogoYMuestraElProgreso() {
+        show(form = changeForm { copy(isSaving = true) })
+
+        rule.onNodeWithTag("budget_form_save").assertIsNotEnabled()
+        rule.onNodeWithTag("budget_form_cancel").assertIsNotEnabled()
+        rule.onNodeWithTag("budget_form_remove").assertIsNotEnabled()
+        rule.onNodeWithTag("budget_form_amount").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Guardando", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun quitar_pideConfirmacion() {
+        show(form = changeForm { copy(confirmingRemoval = true) })
+
+        rule.onNodeWithText("¿Quitar este presupuesto?").assertIsDisplayed()
+        rule.onNodeWithTag("budget_remove_keep").performClick()
+        rule.onNodeWithTag("budget_remove_confirm").performClick()
+
+        assertEquals(listOf("remove cancelled", "remove confirmed"), clicks)
+    }
+
+    @Test
+    fun descartar_pideConfirmacion() {
+        show(form = changeForm { copy(confirmingDiscard = true) })
+
+        rule.onNodeWithText("¿Descartar los cambios?").assertIsDisplayed()
+        rule.onNodeWithTag("budget_discard_keep").performClick()
+        rule.onNodeWithTag("budget_discard_confirm").performClick()
+
+        assertEquals(listOf("keep", "discard"), clicks)
+    }
+
+    @Test
+    fun atras_pideCerrarElDialogo() {
+        show(form = changeForm())
+
+        pressBack()
+        rule.waitForIdle()
+
+        assertEquals(listOf("close"), clicks)
+    }
+
+    @Test
+    fun elAvisoSeMuestraYSeConsume() {
+        show(notice = BudgetsNotice.MonthIsPast)
+
+        rule.onNodeWithText("Ese mes ya pasó: sus presupuestos solo se pueden consultar.").assertIsDisplayed()
+        assertEquals(listOf("notice shown"), clicks)
     }
 }

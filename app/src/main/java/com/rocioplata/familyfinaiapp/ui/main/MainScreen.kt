@@ -126,6 +126,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     // Como en el dashboard: cambiar de familia (también volver a una) o de moneda empieza de nuevo.
                     viewModelKey = "${viewModelKey ?: "main"}-budgets-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
                     onInsufficientRole = viewModel::onInsufficientRole,
+                    onCurrencyMismatch = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
             }

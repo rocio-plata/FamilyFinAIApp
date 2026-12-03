@@ -135,19 +135,31 @@ la persona lo pide.
 
 ## Crear, cambiar y quitar
 
-- [ ] **T-13 · Formulario y operaciones en el ViewModel**
+- [x] **T-13 · Formulario y operaciones en el ViewModel**
   - **Cubre:** RF-02, RF-03, RF-05, RF-09, RF-11 (CA-02, CA-03, CA-05, CA-09) · **Depende de:** T-10
   - **Alcance:** diálogo (categorías disponibles, monto de un solo número, validación), confirmación de quitar y descartar, una operación a la vez, errores del PLAN y comprobación del mes al guardar.
   - **Validación:** tests de `BudgetsViewModelTest`: éxito, validaciones, cada error, offline, doble toque y mes que pasó a pasado.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `BudgetFormState.kt` y operaciones en `BudgetsViewModel`.
+    `:app:testDebugUnitTest` completo: 1836 tests, 0 fallos (36 de `BudgetsViewModelTest`, 20 nuevos:
+    alta, cambio, quitar, descarte, validaciones, un solo número con los decimales de la moneda, cada
+    error del PLAN, sin conexión, doble toque y mes que pasó a pasado). Un cambio sin diferencias
+    cierra sin llamar. CA-09: la app no limita por rol; la prueba con una cuenta Integrante queda para
+    T-18.
 
-- [ ] **T-14 · Diálogos**
+- [x] **T-14 · Diálogos**
   - **Cubre:** RF-02, RF-03, RF-05 (CA-02, CA-05, CA-14) · **Depende de:** T-11, T-13
   - **Alcance:** `BudgetFormDialog` con `imePadding`, confirmaciones y avisos; tocar una fila abre el cambio solo en meses editables.
   - **Validación:** tests de UI de `BudgetsContentTest` (con `closeSoftKeyboard()` en `@After`) y recreación con el diálogo abierto.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `BudgetFormDialog.kt`, «Nuevo presupuesto», filas pulsables solo
+    en meses editables y avisos; `:app:assembleDebug` correcto. En Pixel_9, paquete `ui.budgets`:
+    26 tests, 0 fallos (`BudgetsContentTest` y `BudgetsFormsTest`, este con el ViewModel real:
+    alta, descarte y confirmación de quitar tras recrear la interfaz). Recorrido contra el backend
+    local: alta con el teclado abierto, cambio con fuente al máximo, confirmación de quitar
+    conservada al cambiar a modo oscuro, quitar (vuelve a «Sin presupuesto») y alta en modo avión
+    (aviso en el diálogo y lo escrito se conserva). Datos de prueba borrados después. No se repitió
+    con TalkBack.
 
 ## Copiar el mes anterior
 

@@ -23,6 +23,7 @@ fun BudgetsScreen(
     currency: String?,
     viewModelKey: String,
     onInsufficientRole: () -> Unit,
+    onCurrencyMismatch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
@@ -39,6 +40,7 @@ fun BudgetsScreen(
                     dates = container.movementDates,
                     connectivity = container.connectivityObserver,
                     onInsufficientRole = onInsufficientRole,
+                    onCurrencyMismatch = onCurrencyMismatch,
                 )
             }
         },
@@ -52,6 +54,22 @@ fun BudgetsScreen(
         onNextMonth = viewModel::nextMonth,
         onCurrentMonth = viewModel::goToCurrentMonth,
         onRetry = viewModel::retry,
+        onCreate = viewModel::openCreate,
+        onChange = viewModel::openChange,
+        formActions = viewModel.formActions(),
+        onNoticeShown = viewModel::consumeNotice,
         modifier = modifier,
     )
 }
+
+internal fun BudgetsViewModel.formActions() = BudgetFormActions(
+    onCategorySelected = ::onCategorySelected,
+    onAmountChange = ::onAmountChange,
+    onSave = ::save,
+    onCloseRequest = ::requestCloseForm,
+    onConfirmDiscard = ::confirmDiscard,
+    onDismissDiscard = ::dismissDiscard,
+    onRequestRemoval = ::requestRemoval,
+    onConfirmRemoval = ::confirmRemoval,
+    onDismissRemoval = ::dismissRemoval,
+)
