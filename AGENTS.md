@@ -304,7 +304,9 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `StateFlow<MainUiState>`; `FamiliesState` es un sealed interface
   (Loading/NoData/Content/Error). Se refresca al iniciar, en `ON_START` y al recuperar
   conectividad. La pestaña inferior seleccionada también vive en `MainViewModel` (`MainUiState.selectedTab`,
-  solo en memoria: sobrevive a recrear la pantalla y tras terminar el proceso se vuelve a Inicio). `MainScreen` tiene una sobrecarga con estado (ViewModel) y otra stateless.
+  solo en memoria: sobrevive a recrear la pantalla y tras terminar el proceso se vuelve a Inicio). Las etiquetas de la barra inferior
+  (`MainBottomBar`) crecen con la fuente del sistema solo hasta donde caben las cinco completas, todas del mismo tamaño
+  (decisión del 2026-12-03). `MainScreen` tiene una sobrecarga con estado (ViewModel) y otra stateless.
   `AuthViewModel` (`ui/auth`) gestiona login y registro con las reglas de `AuthValidation` y los
   mensajes de `AuthTexts`; `AuthContent` es la parte stateless.
 - **Navegación**: aún no hay librería. `AppRoot`/`RootViewModel` eligen la pantalla según
