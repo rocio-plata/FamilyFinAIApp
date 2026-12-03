@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -326,6 +328,25 @@ class MainScreenTest {
             composeTestRule.onAllNodesWithContentDescription("Agregar")
                 .assertCountEquals(if (destination == MainDestination.Movements) 1 else 0)
         }
+    }
+
+    @Test
+    fun budgetsTabShowsItsContentWithoutFab() {
+        composeTestRule.setContent {
+            FamilyFinAIAppTheme {
+                TestMainHost(
+                    initial = severalFamilies,
+                    budgetsContent = { modifier -> Text("Contenido", modifier = modifier.testTag("test_budgets")) },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Presupuestos").performClick()
+
+        composeTestRule.onNodeWithTag("test_budgets").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tab_placeholder_Budgets").assertDoesNotExist()
+        composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription(OWNER_SELECTOR).assertIsDisplayed()
     }
 
     @Test

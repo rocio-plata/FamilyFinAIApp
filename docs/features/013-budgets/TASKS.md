@@ -105,33 +105,33 @@ la persona lo pide.
 
 ## Consulta
 
-- [ ] **T-09 · Selector de mes compartido**
+- [x] **T-09 · Selector de mes compartido**
   - **Cubre:** RF-08, regresión del dashboard · **Depende de:** —
   - **Alcance:** extraer `MonthSelector` a `ui/common/`, con textos y `testTag` del dashboard sin cambios y estado «siguiente» configurable.
   - **Validación:** tests de UI del dashboard y `./gradlew :app:assembleDebug`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `ui/common/MonthSelector.kt` (`tagPrefix` para los `testTag`; los textos siguen siendo los recursos del dashboard) y `DashboardContent` lo usa. `DashboardContentTest` en emulador Pixel 9: 69 tests, 0 fallos. `:app:assembleDebug` sin errores.
 
-- [ ] **T-10 · ViewModel de consulta**
+- [x] **T-10 · ViewModel de consulta**
   - **Cubre:** RF-01, RF-07, RF-08, RF-10 a RF-12 (CA-01, CA-08, CA-10, CA-11, CA-13) · **Depende de:** T-03, T-07
   - **Alcance:** `ui/budgets/BudgetsUiState.kt` y `BudgetsViewModel.kt`: mes mostrado y anterior, combinación de repositorios, estados de carga, contenido, vacío y error, refresco (inicio, `ON_START`, reconexión), solo lectura en pasados, rechazo por rol.
   - **Validación:** tests de `BudgetsViewModelTest` con repositorios falsos y reloj fijo: estados, límites de navegación, cambio de gasto, mes pasado, moneda nula, cambio de mes en curso.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `ui/budgets/BudgetsUiState.kt` y `BudgetsViewModel.kt`. El rechazo por rol llega a `onInsufficientRole` desde presupuestos o movimientos. `BudgetsViewModelTest` 16 tests, 0 fallos (estados, carga, error y reintento, copia desactualizada, límites de navegación, cambio de gasto, mes pasado, moneda nula y mezclada, cambio de mes en curso, reconexión, rol).
 
-- [ ] **T-11 · Pantalla de consulta**
+- [x] **T-11 · Pantalla de consulta**
   - **Cubre:** RF-01, RF-06, RF-07, RF-11, RF-12 (CA-01, CA-06, CA-12, CA-14) · **Depende de:** T-09, T-10
   - **Alcance:** `BudgetsContent`, `BudgetsScreen`, `BudgetsTexts` y textos: selector, resumen, filas con barra y estado con texto, «Sin presupuesto», vacíos, error y semántica por fila.
   - **Validación:** tests de UI de `BudgetsContentTest` y vistas previas.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `BudgetsContent.kt`, `BudgetsScreen.kt`, `BudgetsTexts.kt` y textos `budgets_*`. `BudgetsContentTest` en emulador Pixel 9: 11 tests, 0 fallos. Hay vistas previas, que no se abrieron en Android Studio; se revisó la pantalla real en el emulador, también con fuente 2,0: el contenido no se corta (las etiquetas de la barra inferior, común a toda la app, sí; corregido después, el mismo día, en `MainBottomBar`). «Nuevo presupuesto» y copiar llegan en T-14 y T-15. TalkBack con voz no se probó.
 
-- [ ] **T-12 · Conectar la pestaña**
+- [x] **T-12 · Conectar la pestaña**
   - **Cubre:** RF-01 (CA-01, CA-08) · **Depende de:** T-11
   - **Alcance:** hueco `budgetsContent` en `MainScreen` con la clave del ViewModel del PLAN; sin familia, como hasta ahora.
   - **Validación:** tests de UI de `MainScreenTest`; recorrido en el emulador.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. Hueco `budgetsContent` en `MainScreen`. Tests de `ui/main` en emulador: 79, 0 fallos (nuevo: la pestaña muestra su contenido sin «+»). Recorrido en el emulador con el backend local y datos temporales, borrados al terminar: tres estados (40/200, 85/100 y 60/50 mil), resumen 350.000 / 185.000 / 165.000, sin presupuesto 19.000, total 204.000 igual que Inicio; mes siguiente vacío, mes pasado «no tuvo presupuestos», tope en diciembre de 2027; el mes se conserva al cambiar de pestaña, girar y volver de segundo plano, y no cambia el de Inicio ni el de Movimientos. `./gradlew :app:assembleDebug :app:testDebugUnitTest`: 1816 tests, 0 fallos. Un mes pasado **con** presupuestos queda para T-18.
 
 ## Crear, cambiar y quitar
 

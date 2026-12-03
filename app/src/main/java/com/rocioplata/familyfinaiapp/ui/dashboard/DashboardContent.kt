@@ -23,22 +23,18 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.CreditCardOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,8 +82,8 @@ import com.rocioplata.familyfinaiapp.ui.categories.CategoryColors
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
 import com.rocioplata.familyfinaiapp.ui.categories.displayColor
 import com.rocioplata.familyfinaiapp.ui.categories.softBackground
+import com.rocioplata.familyfinaiapp.ui.common.MonthSelector
 import com.rocioplata.familyfinaiapp.ui.main.StaleDataBanner
-import com.rocioplata.familyfinaiapp.ui.movements.formatMonth
 import com.rocioplata.familyfinaiapp.ui.movements.formatted
 import com.rocioplata.familyfinaiapp.ui.theme.Expense
 import com.rocioplata.familyfinaiapp.ui.theme.ExpenseStrong
@@ -124,7 +120,15 @@ fun DashboardContent(
         modifier = modifier.fillMaxWidth().testTag("dashboard_content"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        MonthSelector(state, onPreviousMonth, onNextMonth, onCurrentMonth)
+        MonthSelector(
+            month = state.month,
+            canGoNext = state.canGoNext,
+            isCurrentMonth = state.isCurrentMonth,
+            onPreviousMonth = onPreviousMonth,
+            onNextMonth = onNextMonth,
+            onCurrentMonth = onCurrentMonth,
+            tagPrefix = "dashboard",
+        )
         when (val content = state.content) {
             DashboardContentState.Loading -> LoadingState()
             DashboardContentState.Error -> ErrorState(onRetry)
@@ -479,60 +483,6 @@ private fun AmountCard(
                     modifier = Modifier.fillMaxWidth().wrapContentHeight(unbounded = true).testTag(amountTag),
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MonthSelector(
-    state: DashboardUiState,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit,
-    onCurrentMonth: () -> Unit,
-) {
-    // Con texto grande o poco ancho, «Mes actual» pasa a la línea de abajo en lugar de cortarse.
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPreviousMonth, modifier = Modifier.testTag("dashboard_previous_month")) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.dashboard_month_previous))
-                }
-                Icon(
-                    imageVector = Icons.Filled.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = formatMonth(state.month),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp).testTag("dashboard_month_label"),
-                )
-                IconButton(
-                    onClick = onNextMonth,
-                    enabled = state.canGoNext,
-                    modifier = Modifier.testTag("dashboard_next_month"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.dashboard_month_next))
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = onCurrentMonth,
-            enabled = !state.isCurrentMonth,
-            modifier = Modifier.heightIn(min = 48.dp).testTag("dashboard_current_month"),
-        ) {
-            Text(stringResource(R.string.dashboard_current_month))
         }
     }
 }

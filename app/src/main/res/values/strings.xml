@@ -704,4 +704,28 @@
     <string name="profile_discard_message">Tienes cambios sin guardar.</string>
     <string name="profile_discard_confirm">Descartar</string>
     <string name="profile_discard_keep_editing">Seguir editando</string>
+
+    <!-- Presupuestos (013) -->
+    <string name="budgets_loading">Cargando los presupuestos…</string>
+    <string name="budgets_error">No se pudieron cargar los presupuestos</string>
+    <string name="budgets_retry">Reintentar</string>
+    <string name="budgets_empty">Este mes no tiene presupuestos. Con ellos fijas cuánto gastar en cada categoría y sigues cuánto te queda.</string>
+    <string name="budgets_empty_past">Este mes no tuvo presupuestos.</string>
+    <string name="budgets_empty_no_categories">No hay categorías de gasto activas a las que poner un presupuesto.</string>
+    <string name="budgets_summary_budgeted">Presupuestado</string>
+    <string name="budgets_summary_spent">Gastado con presupuesto</string>
+    <string name="budgets_summary_remaining">Restante</string>
+    <string name="budgets_summary_unbudgeted">Gasto sin presupuesto</string>
+    <string name="budgets_summary_total">Gasto total del mes</string>
+    <string name="budgets_row_spent_of">%1$s de %2$s</string>
+    <string name="budgets_row_remaining">Restante: %1$s</string>
+    <string name="budgets_status_within">Dentro del límite</string>
+    <string name="budgets_status_near">Cerca del límite</string>
+    <string name="budgets_status_exceeded">Excedido</string>
+    <string name="budgets_archived">Archivada</string>
+    <string name="budgets_row_description">%1$s, límite %2$s, gastado %3$s, restante %4$s, %5$s</string>
+    <string name="budgets_row_archived_description">%1$s, archivada, límite %2$s, gastado %3$s, restante %4$s, %5$s</string>
+    <string name="budgets_unbudgeted_title">Sin presupuesto</string>
+    <string name="budgets_unbudgeted_description">%1$s, sin presupuesto, gastado %2$s</string>
+    <string name="budgets_unbudgeted_archived_description">%1$s, archivada, sin presupuesto, gastado %2$s</string>
 </resources>

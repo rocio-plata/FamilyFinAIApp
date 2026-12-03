@@ -32,6 +32,7 @@ import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.ui.budgets.BudgetsScreen
 import com.rocioplata.familyfinaiapp.ui.categories.CategoriesScreen
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryEditScreen
 import com.rocioplata.familyfinaiapp.ui.dashboard.DashboardScreen
@@ -109,6 +110,21 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     currentUserId = (session as? SessionState.SignedIn)?.userId,
                     viewModelKey = "${viewModelKey ?: "main"}-movements-${family.id}-${family.currency}",
                     onMovementClick = viewModel::openMovementDetail,
+                    onInsufficientRole = viewModel::onInsufficientRole,
+                    modifier = contentModifier,
+                )
+            }
+        },
+        budgetsContent = { contentModifier ->
+            val family = (uiState.families as? FamiliesState.Content)?.activeFamily
+            if (family == null) {
+                TabPlaceholder(MainDestination.Budgets, modifier = contentModifier)
+            } else {
+                BudgetsScreen(
+                    familyId = family.id,
+                    currency = family.currency,
+                    // Como en el dashboard: cambiar de familia (también volver a una) o de moneda empieza de nuevo.
+                    viewModelKey = "${viewModelKey ?: "main"}-budgets-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
@@ -239,6 +255,7 @@ fun MainScreen(
     managementContent: (@Composable (ManagementRoute) -> Unit)? = null,
     movementsContent: (@Composable (Modifier) -> Unit)? = null,
     homeDashboardContent: (@Composable (Modifier) -> Unit)? = null,
+    budgetsContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val selected = uiState.selectedTab
     BackHandler(enabled = selected != MainDestination.Home && uiState.managementRoute == null) {
@@ -275,6 +292,7 @@ fun MainScreen(
         onAddMovement = onAddMovement,
         movementsContent = movementsContent,
         homeDashboardContent = homeDashboardContent,
+        budgetsContent = budgetsContent,
         modifier = modifier,
     )
 }
@@ -311,6 +329,7 @@ fun MainScreenContent(
     onAddMovement: () -> Unit = {},
     movementsContent: (@Composable (Modifier) -> Unit)? = null,
     homeDashboardContent: (@Composable (Modifier) -> Unit)? = null,
+    budgetsContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val content = uiState.families as? FamiliesState.Content
     val hasNoFamilies = uiState.families == FamiliesState.NoData
@@ -382,6 +401,8 @@ fun MainScreenContent(
                 )
             } else if (selected == MainDestination.Movements && movementsContent != null) {
                 movementsContent(contentModifier)
+            } else if (selected == MainDestination.Budgets && budgetsContent != null) {
+                budgetsContent(contentModifier)
             } else {
                 TabPlaceholder(destination = selected, modifier = contentModifier, familyName = familyName)
             }
