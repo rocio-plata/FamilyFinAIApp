@@ -138,6 +138,8 @@ y comportamiento, sin diseñar tablas, DTO, DAO ni almacenamiento. -->
 - La copia solo se ofrece en un mes editable y sin presupuestos cuando el anterior
   tiene alguno. Nunca sobrescribe y se aplica completa o no se aplica.
   No copia las categorías archivadas y avisa de cuántas omitió.
+- Los montos no se convierten: si el mes anterior está en otra moneda, la copia no
+  se hace y se avisa «No se puede copiar: el mes anterior usa otra moneda».
 - Una categoría archivada conserva sus presupuestos, marcados como «Archivada»; en
   un mes editable se pueden quitar, pero no se crean nuevos para ella.
 - Un mes futuro muestra sus presupuestos con lo gastado en 0, porque no se admiten
