@@ -2,6 +2,9 @@ package com.rocioplata.familyfinaiapp.session
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.rocioplata.familyfinaiapp.data.auth.AuthRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.budgets.BudgetsLocalDataSource
+import com.rocioplata.familyfinaiapp.data.budgets.BudgetsRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.budgets.BudgetsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.categories.CategoriesLocalDataSource
 import com.rocioplata.familyfinaiapp.data.categories.CategoriesRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.categories.CategoriesRepositoryImpl
@@ -54,7 +57,7 @@ import java.time.YearMonth
 import java.time.ZoneOffset
 
 /**
- * Cableado real de la cabecera con los cuatro repositorios que guardan datos por familia (RF-23 de la 009, CA-27): cuando
+ * Cableado real de la cabecera con los cinco repositorios que guardan datos por familia (RF-23 de la 009, CA-27): cuando
  * el backend deja de listar una familia, desaparece del dispositivo todo lo guardado de ella y lo de las demás se
  * conserva, y terminar la sesión después sigue vaciando todo sin bloquearse.
  */
@@ -84,6 +87,7 @@ class FamilyDataRetentionWiringTest {
         val movements: MovementsLocalDataSource,
         val members: FamilyMembersLocalDataSource,
         val headerLocal: HeaderLocalDataSource,
+        val budgets: BudgetsLocalDataSource,
     )
 
     private fun TestScope.wiring(familiesBody: String): Wiring {
@@ -117,6 +121,7 @@ class FamilyDataRetentionWiringTest {
         val movementsLocal = MovementsLocalDataSource(store("movements"))
         val membersLocal = FamilyMembersLocalDataSource(store("members"))
         val headerLocal = HeaderLocalDataSource(store("header"))
+        val budgetsLocal = BudgetsLocalDataSource(store("budgets"))
         // Los repositorios resuelven la sesión al usarse, igual que `AppContainer`.
         val categories by lazy {
             CategoriesRepositoryImpl(CategoriesRemoteDataSource(apiClient, "http://x"), categoriesLocal, manager, online)
@@ -130,6 +135,9 @@ class FamilyDataRetentionWiringTest {
         val members by lazy {
             FamilyMembersRepositoryImpl(FamilyMembersRemoteDataSource(apiClient, "http://x"), membersLocal, manager)
         }
+        val budgets by lazy {
+            BudgetsRepositoryImpl(BudgetsRemoteDataSource(apiClient, "http://x"), budgetsLocal, manager, online)
+        }
         val header by lazy {
             HeaderRepositoryImpl(
                 HeaderRemoteDataSource(apiClient, "http://x"), headerLocal, manager,
@@ -138,6 +146,7 @@ class FamilyDataRetentionWiringTest {
                     paymentMethods.retainFamilies(ids)
                     movements.retainFamilies(ids)
                     members.retainFamilies(ids)
+                    budgets.retainFamilies(ids)
                 },
             )
         }
@@ -150,8 +159,9 @@ class FamilyDataRetentionWiringTest {
             paymentMethods.clear()
             movements.clear()
             members.clear()
+            budgets.clear()
         }
-        return Wiring(manager, header, categoriesLocal, paymentMethodsLocal, movementsLocal, membersLocal, headerLocal)
+        return Wiring(manager, header, categoriesLocal, paymentMethodsLocal, movementsLocal, membersLocal, headerLocal, budgetsLocal)
     }
 
     private suspend fun Wiring.seed(familyId: String) {
@@ -161,10 +171,11 @@ class FamilyDataRetentionWiringTest {
         movements.save(familyId, november, "u-1", now, emptyList())
         movements.saveLastUsedPaymentMethodId("u-1", familyId, "m-1")
         members.save(familyId, "u-1", now, emptyList())
+        budgets.save(familyId, november, "u-1", now, emptyList())
     }
 
     @Test
-    fun laListaSinUnaFamilia_borraLoSuyoDeLosCuatroRepositorios_yConservaLasDemas() = runTest {
+    fun laListaSinUnaFamilia_borraLoSuyoDeLosCincoRepositorios_yConservaLasDemas() = runTest {
         val wiring = wiring("""[{"familyId":"f-2","name":"Plata","role":"OWNER"}]""")
         wiring.manager.load()
         wiring.seed("f-1")
@@ -178,11 +189,13 @@ class FamilyDataRetentionWiringTest {
         assertNull(wiring.movements.read("f-1", november))
         assertNull(wiring.movements.lastUsedPaymentMethodId("u-1", "f-1"))
         assertNull(wiring.members.read("f-1"))
+        assertNull(wiring.budgets.read("f-1", november))
         assertNotNull(wiring.categories.read("f-2"))
         assertNotNull(wiring.paymentMethods.read("f-2"))
         assertNotNull(wiring.movements.read("f-2", november))
         assertEquals("m-1", wiring.movements.lastUsedPaymentMethodId("u-1", "f-2"))
         assertNotNull(wiring.members.read("f-2"))
+        assertNotNull(wiring.budgets.read("f-2", november))
     }
 
     @Test
@@ -197,6 +210,7 @@ class FamilyDataRetentionWiringTest {
         assertNotNull(wiring.categories.read("f-1"))
         assertNotNull(wiring.movements.read("f-2", november))
         assertNotNull(wiring.members.read("f-1"))
+        assertNotNull(wiring.budgets.read("f-1", november))
     }
 
     @Test
@@ -217,6 +231,7 @@ class FamilyDataRetentionWiringTest {
         assertNull(wiring.paymentMethods.read("f-2"))
         assertNull(wiring.movements.read("f-2", november))
         assertNull(wiring.members.read("f-2"))
+        assertNull(wiring.budgets.read("f-2", november))
         assertNull(wiring.headerLocal.readFamilies())
     }
 }

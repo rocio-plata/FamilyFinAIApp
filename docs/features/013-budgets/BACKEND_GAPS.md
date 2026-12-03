@@ -41,6 +41,8 @@ de 0. Las rutas y nombres los fija el backend.
   `docs/api-contract.md` §3.5 de ese repositorio (comprobado leyéndolo junto al código).
 - Sus tests, build y lint pasan según el informe de esa sesión; no se han repetido
   desde la app y **nada se ha probado de extremo a extremo con la app**.
+- T-08 (2026-12-03): las rutas, sus errores y BG-02 se probaron con peticiones al
+  backend local y coinciden con el contrato (ver `TASKS.md`).
 - Antes de levantar el backend local hay que aplicar la migración `0016`
   (`npm run db:migrate`).
 - El backend no impide cambiar meses pasados ni más de 12 adelante: lo aplica la app.

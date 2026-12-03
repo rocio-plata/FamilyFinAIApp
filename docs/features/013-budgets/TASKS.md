@@ -47,40 +47,61 @@ la persona lo pide.
 
 ## Datos
 
-- [ ] **T-04 · Fuente remota**
+- [x] **T-04 · Fuente remota**
   - **Cubre:** RF-02 a RF-05 (CA-02, CA-04) · **Depende de:** T-02
   - **Alcance:** `data/budgets/BudgetsRemoteDataSource.kt`: las cinco rutas, `omittedArchivedCount`, errores de dominio (`BUDGETING.*`, `FINANCIAL_TRACKING.*`/`FINANCIAL.*`, `SHARED.CURRENCY_MISMATCH`), `DELETE` sin `Content-Type`, relanza `CancellationException`.
   - **Validación:** tests de `BudgetsRemoteDataSourceTest` con `ktor-client-mock`: petición y respuesta de cada ruta, cada código, red y datos mal formados.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `data/budgets/BudgetsRemoteDataSource.kt`. Un 403 es siempre `NotAllowed`; una respuesta con un presupuesto inválido o de otro mes se descarta entera (`InvalidData`). `BudgetsRemoteDataSourceTest` 10 tests, 0 fallos (cinco rutas, códigos de error, red y tiempo agotado, datos mal formados, borrado sin `Content-Type`, cancelación).
 
-- [ ] **T-05 · Caché local**
+- [x] **T-05 · Caché local**
   - **Cubre:** CA-13, privacidad · **Depende de:** T-02
   - **Alcance:** `data/budgets/BudgetsLocalDataSource.kt` (`budgets_cache`, clave por familia y mes, `schemaVersion = 1`) y exclusión en `backup_rules.xml` y `data_extraction_rules.xml`.
   - **Validación:** tests de `BudgetsLocalDataSourceTest`: guardar y leer, versión desconocida o JSON ilegible, `retainFamilies`, `clear`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `BudgetsLocalDataSource.kt` (`budgets_<familia>_<yyyy-MM>`) y exclusión de `budgets_cache` en `backup_rules.xml` y en las dos secciones de `data_extraction_rules.xml`. `BudgetsLocalDataSourceTest` 6 tests, 0 fallos. Las exclusiones se revisaron leyéndolas; no se ejecutó una copia de seguridad.
 
-- [ ] **T-06 · Repositorio**
+- [x] **T-06 · Repositorio**
   - **Cubre:** RF-02 a RF-05, CA-03, CA-13 · **Depende de:** T-04, T-05
   - **Alcance:** `BudgetsRepositoryImpl`: flujo por familia y mes, un refresco a la vez, `CachePolicy`, mutaciones sin cola (`Offline` sin llamar), cambios aplicados a memoria y caché, época al borrar.
   - **Validación:** tests de `BudgetsRepositoryImplTest`: caché vigente, desactualizada, vencida y de otro usuario; offline; cada cambio; solo cambia el mes afectado.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `BudgetsRepositoryImpl.kt`. Además de lo del alcance, una descarga pedida antes de un cambio de ese mes se descarta para que no lo pise. `BudgetsRepositoryImplTest` 19 tests, 0 fallos.
 
-- [ ] **T-07 · Alta en `AppContainer`**
+- [x] **T-07 · Alta en `AppContainer`**
   - **Cubre:** cambio de familia y fin de sesión · **Depende de:** T-06
   - **Alcance:** registrar el repositorio y su `DataStore`; `clear()` al terminar la sesión y `retainFamilies` al perder familias.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest`; tests de fin de sesión y de retención de familias ampliados.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. Repositorio y `budgetsCacheStore` en `AppContainer`, con `clear()` en `onSessionEnded` y `retainFamilies` en `onFamiliesKnown`. `FamilyDataRetentionWiringTest` ampliado (3 tests) y nuevo `SessionEndDuringBudgetsRefreshTest` (1). `./gradlew :app:assembleDebug :app:testDebugUnitTest`: sin errores, 1800 tests, 0 fallos. Lint no ejecutado (T-16).
 
-- [ ] **T-08 · Comprobar el contrato contra el backend local**
+- [x] **T-08 · Comprobar el contrato contra el backend local**
   - **Cubre:** riesgo del PLAN · **Depende de:** T-07
   - **Alcance:** listar, crear, cambiar, copiar y quitar con peticiones al backend local, incluidos duplicado, mes no vacío, mes anterior vacío y eliminar un gasto de una categoría presupuestada (BG-02). Sin código.
   - **Validación:** registrar estado y cuerpo de cada petición (sin credenciales) y compararlos con el contrato.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. Peticiones con un script contra `http://localhost:3000` (backend en `feat/monthly-budgets`, `2da8479`), con las cuentas de prueba y datos creados para la ocasión, borrados al terminar (los meses usados quedaron en 0 presupuestos). No se usó la app. Todo coincide con el contrato:
+
+    | Petición | Respuesta |
+    |---|---|
+    | Listar mes vacío | 200 `[]` |
+    | Crear (mes en curso y futuro) | 201 `{id, categoryId, period, limitAmount{amount, currency}}` |
+    | Crear duplicado | 409 `BUDGETING.DUPLICATE_BUDGET` |
+    | Crear en categoría de ingreso | 400 `BUDGETING.CATEGORY_NOT_EXPENSE` |
+    | Crear en categoría inexistente | 404 `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` |
+    | Crear en categoría archivada | 400 `FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE` |
+    | Crear o cambiar con otra moneda | 409 `SHARED.CURRENCY_MISMATCH` |
+    | Crear con monto 0 | 400 `HTTP.INVALID_REQUEST_BODY` |
+    | Cambiar monto / inexistente | 200 `Budget` / 404 `BUDGETING.BUDGET_NOT_FOUND` |
+    | Listar con una categoría archivada | 200, la incluye |
+    | Copiar mes anterior (3, uno archivado) | 201, 2 presupuestos y `omittedArchivedCount: 1`; el origen no cambia |
+    | Copiar sobre mes no vacío / anterior vacío | 409 `BUDGETING.BUDGET_PERIOD_NOT_EMPTY` / 400 `BUDGETING.NO_BUDGETS_TO_COPY` |
+    | Borrar / otra vez / id no UUID | 204 / 404 `BUDGETING.BUDGET_NOT_FOUND` / 400 `HTTP.INVALID_REQUEST_BODY` |
+    | Volver a crear tras borrar | 201 |
+    | No miembro (listar y crear) / sin token | 403 `FAMILY.NOT_A_MEMBER` / 401 `AUTH.MISSING_TOKEN` |
+    | BG-02: rebajar (200), reclasificar (200) y eliminar (204) gastos anteriores al presupuesto | sin error |
+
+    No probado: gestionar con un miembro que no sea Propietario (la segunda cuenta no está en la familia de la primera) ni copiar un mes en otra moneda (exige cambiar la moneda de la familia).
 
 ## Consulta
 
