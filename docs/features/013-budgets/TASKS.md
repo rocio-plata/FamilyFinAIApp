@@ -209,9 +209,33 @@ la persona lo pide.
     `docs/ROADMAP.md` y `BACKEND_GAPS.md` (backend en `main`; desplegado según la persona), revisados
     contra el código.
 
-- [ ] **T-18 · Prueba de extremo a extremo**
+- [x] **T-18 · Prueba de extremo a extremo**
   - **Cubre:** CA-01 a CA-14 · **Depende de:** T-16
   - **Alcance:** recorrido en el emulador con el backend local y dos cuentas (Propietario e Integrante), preparando por peticiones un mes pasado con presupuestos; modo avión, recreación, proceso terminado y fuente máxima. TalkBack con voz queda para la persona.
   - **Validación:** tabla por criterio con resultado y lo que quede sin verificar.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. Pixel_9 contra el backend local (`2da8479` incluido), con la
+    segunda cuenta de prueba invitada como Integrante y retirada al terminar; octubre y noviembre
+    (meses pasados) preparados por peticiones. Datos de prueba borrados.
+
+    | Criterio | Resultado |
+    |---|---|
+    | CA-01 | Correcto: límite, gastado, restante, barra y estado por fila |
+    | CA-02 | Correcto: no se ofrecen las ya presupuestadas ni las de ingreso; el nuevo aparece con el gasto previo; uno creado en enero no aparece en diciembre |
+    | CA-03 | Correcto: cambia límite, restante y estado; noviembre sin cambios |
+    | CA-04 | Correcto: copia categorías y montos; no se ofrece con datos ni con el anterior vacío. Omitidas, probado en T-15 |
+    | CA-05 | Correcto: confirmación (conservada al recrear), quita solo ese mes y se puede volver a crear |
+    | CA-06 | Correcto: 79 % dentro, 80 % y 100 % cerca, 120 % excedido, con texto |
+    | CA-07 | Correcto: 300.000 / 210.000 / 90.000, sin presupuesto 90.000, total 300.000 igual que «Movimientos», sin estado en el resumen |
+    | CA-08 | Correcto: tope en diciembre de 2027; no cambia el mes de Inicio ni de Movimientos |
+    | CA-09 | Correcto: el Integrante ve, crea, cambia, quita y copia |
+    | CA-10 | Correcto desde la app: alta, edición de monto y categoría, cambio de fecha a noviembre y eliminación. Ver BG-10 |
+    | CA-11 | Correcto: meses pasados sin «Nuevo presupuesto», copiar ni filas pulsables |
+    | CA-12 | Correcto: pasa de «Sin presupuesto» a la lista y vuelve al quitar |
+    | CA-13 | Correcto: en modo avión se ve la copia, quitar avisa y un mes no descargado muestra error; al volver la red se recargó solo al repetirlo (menos de 25 s). La primera vez el error siguió tras más de 18 s y hubo que usar «Reintentar»; causa sin determinar |
+    | CA-14 | Parcial: filas con descripción completa y fuente 2,0 sin texto cortado. **TalkBack con voz sin probar** |
+
+    Además: recrear conserva lo escrito en el alta; tras terminar el proceso se vuelve a Inicio y al
+    mes en curso, sin diálogo. «Sin llamar al backend» sin conexión lo cubren los tests, no este
+    recorrido. Copiar desde un mes en otra moneda no se probó contra el backend. Hallazgo del backend
+    al limpiar: BG-10 en `BACKEND_GAPS.md`.

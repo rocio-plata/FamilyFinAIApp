@@ -14,6 +14,7 @@ Revisado el 2026-12-03 **leyendo el código** de `familyFinAI-backend` (`main`,
 | BG-07 | El modelo es un monto recurrente con excepciones; la app necesita presupuestos independientes por mes. | Resuelta en el backend (`2da8479`, en `main` con el PR 167) | `budget-configuration.ts`; `get-budgets.query.ts` |
 | BG-08 | No existe copiar los presupuestos de un mes a otro. | Resuelta en el backend (`2da8479`, en `main` con el PR 167) | `budgeting.routes.ts` |
 | BG-09 | El cambio de moneda se bloquea con cualquier configuración activa; falta definirlo para presupuestos por mes. | Resuelta en el backend (`2da8479`, en `main` con el PR 167) | `family-financial-activity.adapter.ts` |
+| BG-10 | Cambiar la fecha de un movimiento no actualiza los acumulados de **Reportes**; un borrado posterior en ese mes puede responder 400 `REPORTING.INVALID_ITEM_COUNT` **después** de haber borrado. Afecta a Movimientos (007), no a los presupuestos. | **Abierta** (vista el 2026-12-03) | `FinancialItem.updateOccurredOn` no emite evento; `item-count.ts`, `category-period-aggregate.ts` |
 
 ## Qué se pide al backend antes del PLAN
 
@@ -52,3 +53,11 @@ de 0. Las rutas y nombres los fija el backend.
 - T-13 a T-15 (2026-12-03): alta, cambio, quitar y copia (con una categoría archivada
   omitida) probados con la app contra el backend local. Copiar desde un mes en otra
   moneda no se ha probado contra el backend.
+
+## BG-10 · Cómo se reprodujo (T-18, 2026-12-03)
+
+Con peticiones al backend local: mover un gasto de diciembre a noviembre, borrarlo y después
+borrar los demás gastos de noviembre. El último borrado respondió 400
+`REPORTING.INVALID_ITEM_COUNT` y el movimiento quedó borrado. Para la app sería un error por un
+cambio ya hecho (deducido; no se vio en la app). No se comprobó en producción, ni si los
+acumulados ya descuadrados necesitan corrección.
