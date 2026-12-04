@@ -54,8 +54,8 @@ import java.math.BigDecimal
 import java.time.YearMonth
 
 /**
- * Pestaña «Reportes» (RF-01 a RF-06): mes, tipo, agrupación, filtros y mes comparado, total y montos de cada grupo con su
- * porcentaje y su comparación. Sin
+ * Pestaña «Reportes» (RF-01 a RF-07): mes, tipo, agrupación, filtros y mes comparado, total y montos de cada grupo con su
+ * porcentaje y su comparación, y el gráfico mes a mes. Sin
  * estado: recibe [state] y callbacks. La selección sigue visible al cargar o fallar.
  */
 @Composable
@@ -70,6 +70,7 @@ fun ReportsContent(
     modifier: Modifier = Modifier,
     onPreviousComparedMonth: () -> Unit = {},
     onNextComparedMonth: () -> Unit = {},
+    onTrendRangeSelected: (TrendRange) -> Unit = {},
     filterActions: ReportFilterActions = ReportFilterActions(),
     onOpenAmount: (ReportGroup?) -> Unit = {},
     onCloseAmount: () -> Unit = {},
@@ -161,6 +162,7 @@ fun ReportsContent(
                     GroupRow(group, state.grouping, state.comparedMonth, onClick = { onOpenAmount(group) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
+                item(key = "trend") { TrendSection(content.trend, state.trendRange, onTrendRangeSelected, onRetry) }
             }
         }
     }
@@ -184,7 +186,7 @@ private fun FilterEmpty(onClear: () -> Unit) {
 // Opciones excluyentes como fichas: con texto grande pasan a otra línea en vez de cortarse.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoiceRow(
+internal fun <T> ChoiceRow(
     title: String,
     options: List<T>,
     selected: T,

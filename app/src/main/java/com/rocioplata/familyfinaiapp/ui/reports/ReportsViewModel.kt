@@ -50,7 +50,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.time.YearMonth
 
 /**
- * Estado de «Reportes» de una familia (RF-01 a RF-06): mes, mes comparado, tipo, agrupación, filtros y el monto abierto, y el desglose calculado con los
+ * Estado de «Reportes» de una familia (RF-01 a RF-07): mes, mes comparado, rango del gráfico, tipo, agrupación, filtros y el monto abierto, y el desglose calculado con los
  * movimientos y catálogos de los repositorios, sin llamadas ni caché propias. La selección vive aquí: sobrevive a
  * girar la pantalla y a cambiar de pestaña. Se crea con una clave que incluye la sesión, la familia, las veces que
  * cambió la familia activa y la moneda.
@@ -84,12 +84,10 @@ class ReportsViewModel(
     // Como mucho tres meses descargándose a la vez: los demás esperan turno.
     private val downloads = Semaphore(MAX_PARALLEL_DOWNLOADS)
 
-    private val monthData = selection.map { it.month to it.comparedMonth }.distinctUntilChanged()
-        .flatMapLatest { (shown, compared) ->
-            combine(movements.movements(familyId, shown), movements.movements(familyId, compared)) { data, comparedData ->
-                MonthData(shown, data, compared, comparedData)
-            }
-        }
+    // Los movimientos de todos los meses a la vista: el elegido, el comparado y los del gráfico.
+    private val monthData = selection.map { it.shownMonths }.distinctUntilChanged().flatMapLatest { months ->
+        combine(months.map { month -> movements.movements(familyId, month).map { month to it } }) { it.toMap() }
+    }
 
     private val catalogs = combine(
         categories.categories(familyId),
@@ -163,6 +161,12 @@ class ReportsViewModel(
 
     fun selectGrouping(grouping: ReportGrouping) = selection.update { it.copy(grouping = grouping) }
 
+    fun selectTrendRange(range: TrendRange) {
+        if (selection.value.trendRange == range) return
+        selection.update { it.copy(trendRange = range) }
+        refreshShownMonths()
+    }
+
     /** Tocar el total ([group] nulo) o un grupo: se listan sus movimientos desde el principio (RF-05). */
     fun openAmount(group: ReportGroup?) {
         amountListState = LazyListState()
@@ -211,17 +215,18 @@ class ReportsViewModel(
             val choice = it.comparedChoice?.takeUnless { chosen -> chosen == month || chosen == month.minusMonths(1) }
             it.copy(month = month, comparedChoice = choice)
         }
-        refreshMonth(month)
-        refreshMonth(selection.value.comparedMonth)
+        refreshShownMonths()
     }
 
     private fun canGoNext(month: YearMonth) = month.isBefore(dates.currentMonth())
 
     private fun refreshAll() {
-        refreshMonth(selection.value.month)
-        refreshMonth(selection.value.comparedMonth)
+        refreshShownMonths()
         refreshCatalogs()
     }
+
+    // En orden: el elegido y el comparado se descargan antes que el resto del gráfico.
+    private fun refreshShownMonths() = selection.value.shownMonths.forEach(::refreshMonth)
 
     private fun refreshMonth(month: YearMonth) {
         if (monthJobs[month]?.isActive == true) return
@@ -231,7 +236,9 @@ class ReportsViewModel(
             try {
                 val result = downloads.withPermit { movements.refresh(familyId, month) }
                 refreshState.update { it.copy(results = it.results + (month to result)) }
-                if ((result as? MovementResult.Failure)?.failure == MovementFailure.NotAllowed) onInsufficientRole()
+                // Todos los meses se rechazan a la vez: basta con avisar por el elegido.
+                val rejected = (result as? MovementResult.Failure)?.failure == MovementFailure.NotAllowed
+                if (rejected && month == selection.value.month) onInsufficientRole()
             } finally {
                 refreshState.update { it.copy(inFlight = it.inFlight - month) }
             }
@@ -276,32 +283,31 @@ class ReportsViewModel(
         content = content,
         filterOptions = filterOptions,
         isFilterSheetOpen = selected.isFilterSheetOpen,
+        trendRange = selected.trendRange,
         amountList = amountList,
     )
 
     private fun buildState(
-        data: MonthData,
+        byMonth: Map<YearMonth, MovementsData>,
         catalogs: Catalogs,
         selected: Selection,
         refresh: RefreshState,
     ): ReportsUiState {
-        // Al cambiar de mes el flujo del anterior puede emitir una vez más: no se mezclan.
-        val rows = data.data.movements.orEmpty().takeIf { data.month == selected.month }.orEmpty()
+        // Al cambiar de meses puede llegar una vez más lo anterior: solo se usa lo de cada mes pedido.
+        val data = byMonth[selected.month]
+        val rows = data?.movements.orEmpty()
         val categoryList = catalogs.categories.categories
         val methodList = catalogs.paymentMethods.paymentMethods
         val catalog = if (categoryList != null && methodList != null) ReportCatalog(categoryList, methodList) else null
         // Lo eliminado de los catálogos deja de filtrar.
         val filters = catalog?.let { selected.filters.existingIn(it) } ?: selected.filters
-        // Igual con el comparado: sus datos solo valen si son del mes que se está comparando.
-        val comparedData = data.comparedData.takeIf { data.comparedMonth == selected.comparedMonth } ?: MovementsData()
-        val content = if (data.month != selected.month) {
+        val content = if (data == null) {
             ReportsContentState.Loading
         } else {
-            buildContent(data.data, comparedData, catalog, selected, filters, refresh)
+            buildContent(byMonth, data, catalog, selected, filters, refresh)
         }
-        val options = catalog?.let {
-            reportFilterOptions(selected.type, filters, it, rows + comparedData.movements.orEmpty())
-        } ?: ReportFilterOptions()
+        val visibleRows = selected.shownMonths.flatMap { byMonth[it]?.movements.orEmpty() }
+        val options = catalog?.let { reportFilterOptions(selected.type, filters, it, visibleRows) } ?: ReportFilterOptions()
         val open = selected.openAmount
         val amountList = if (open != null && catalog != null && content is ReportsContentState.Content) {
             amountListOf(open, content, rows, catalog, ReportQuery(selected.type, selected.grouping, filters), catalogs.members)
@@ -337,8 +343,8 @@ class ReportsViewModel(
     }
 
     private fun buildContent(
+        byMonth: Map<YearMonth, MovementsData>,
         data: MovementsData,
-        comparedData: MovementsData,
         catalog: ReportCatalog?,
         selected: Selection,
         filters: ReportFilters,
@@ -358,12 +364,14 @@ class ReportsViewModel(
                 ReportsContentState.Loading
             }
         }
+        val comparedData = byMonth[selected.comparedMonth] ?: MovementsData()
+        val query = ReportQuery(selected.type, selected.grouping, filters)
         val result = ReportCalculator.report(
             month = month,
             movements = rows,
             comparedMonth = selected.comparedMonth,
             comparedMovements = comparedData.movements,
-            query = ReportQuery(selected.type, selected.grouping, filters),
+            query = query,
             catalog = catalog,
             today = dates.today(),
             familyCurrency = currency,
@@ -371,12 +379,28 @@ class ReportsViewModel(
         return when (result) {
             is ReportResult.Valid -> ReportsContentState.Content(
                 report = result.report,
-                isStale = data.isStale || comparedData.isStale,
+                isStale = selected.shownMonths.any { byMonth[it]?.isStale == true },
                 isRefreshing = month in refresh.inFlight,
                 isComparisonLoading = comparedData.movements == null && isPending(selected.comparedMonth, refresh),
+                trend = trendOf(byMonth, selected, query, result.report.total.currency, refresh),
             )
             ReportResult.MixedCurrencies, ReportResult.UnknownCurrency -> ReportsContentState.Error
         }
+    }
+
+    private fun trendOf(
+        byMonth: Map<YearMonth, MovementsData>,
+        selected: Selection,
+        query: ReportQuery,
+        currency: String,
+        refresh: RefreshState,
+    ): ReportTrend {
+        val months = selected.trendMonths
+        val movementsByMonth = months.associateWith { byMonth[it]?.movements }
+        return ReportTrend(
+            points = ReportCalculator.trend(months, movementsByMonth, query, currency, dates.today()),
+            loadingMonths = months.filterTo(mutableSetOf()) { movementsByMonth[it] == null && isPending(it, refresh) },
+        )
     }
 
     // Sin datos todavía: sigue pendiente salvo que su descarga haya terminado con un fallo.
@@ -392,18 +416,18 @@ class ReportsViewModel(
         val openAmount: OpenAmount? = null,
         /** Nulo mientras la comparación sigue al mes anterior del elegido. */
         val comparedChoice: YearMonth? = null,
+        val trendRange: TrendRange = TrendRange.SIX,
     ) {
         val comparedMonth: YearMonth get() = comparedChoice ?: month.minusMonths(1)
+
+        /** Los del gráfico, del más antiguo al elegido. */
+        val trendMonths: List<YearMonth> get() = (trendRange.months - 1 downTo 0).map { month.minusMonths(it.toLong()) }
+
+        /** Todos los que hacen falta, en orden de descarga: elegido, comparado y el resto del más reciente al más antiguo. */
+        val shownMonths: List<YearMonth> get() = (listOf(month, comparedMonth) + trendMonths.asReversed()).distinct()
     }
 
     private data class OpenAmount(val group: ReportGroup?)
-
-    private data class MonthData(
-        val month: YearMonth,
-        val data: MovementsData,
-        val comparedMonth: YearMonth,
-        val comparedData: MovementsData,
-    )
 
     private data class Catalogs(
         val categories: CategoriesData,

@@ -19,6 +19,7 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
 import com.rocioplata.familyfinaiapp.domain.reports.ComparisonStatus
 import com.rocioplata.familyfinaiapp.domain.reports.GroupKey
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
+import com.rocioplata.familyfinaiapp.domain.reports.TrendValue
 import com.rocioplata.familyfinaiapp.ui.movements.FakeCategories
 import com.rocioplata.familyfinaiapp.ui.movements.FakeConnectivity
 import com.rocioplata.familyfinaiapp.ui.movements.FakeMembers
@@ -85,6 +86,9 @@ class ReportsViewModelTest {
         createdAt = Instant.EPOCH,
     )
 
+    /** El orden de descarga: del elegido hacia atrás (el comparado es el anterior). */
+    private fun sixMonthsTo(month: YearMonth) = (0L..5L).map { month.minusMonths(it) }
+
     private fun publishCatalogs() {
         categories.data.value = CategoriesData(categoryList)
         paymentMethods.data.value = PaymentMethodsData(methodList)
@@ -122,7 +126,7 @@ class ReportsViewModelTest {
         assertEquals(ReportGrouping.CATEGORY, state.grouping)
         assertEquals(100L, viewModel.total)
         assertEquals(listOf(GroupKey.OfCategory("c-food")), viewModel.content.report.groups.map { it.key })
-        assertEquals(listOf(dec, nov), movements.refreshed)
+        assertEquals(sixMonthsTo(dec), movements.refreshed)
         assertEquals(1, categories.refreshes)
         assertEquals(1, paymentMethods.refreshes)
     }
@@ -139,7 +143,7 @@ class ReportsViewModelTest {
 
         assertEquals(900L, viewModel.total)
         assertEquals(listOf(GroupKey.OfPaymentMethod("m-cash")), viewModel.content.report.groups.map { it.key })
-        assertEquals(listOf(dec, nov), movements.refreshed)
+        assertEquals(sixMonthsTo(dec), movements.refreshed)
     }
 
     @Test
@@ -161,7 +165,7 @@ class ReportsViewModelTest {
         advanceUntilIdle()
         assertEquals(dec, viewModel.uiState.value.month)
         assertEquals(100L, viewModel.total)
-        assertEquals(listOf(dec, nov, nov, nov.minusMonths(1), dec, nov), movements.refreshed)
+        assertEquals(sixMonthsTo(dec) + sixMonthsTo(nov) + sixMonthsTo(dec), movements.refreshed)
     }
 
     @Test
@@ -231,8 +235,8 @@ class ReportsViewModelTest {
         assertEquals(ReportsContentState.Loading, viewModel.uiState.value.content)
         gate.complete(Unit)
         advanceUntilIdle()
-        // Cinco meses mostrados y el comparado del último.
-        assertEquals(6, movements.refreshed.distinct().size)
+        // De julio a diciembre del gráfico inicial y los seis del último mes mostrado.
+        assertEquals(10, movements.refreshed.distinct().size)
     }
 
     @Test
@@ -240,13 +244,13 @@ class ReportsViewModelTest {
         publishCatalogs()
         connectivity.flow.emit(true)
         viewModel()
-        assertEquals(2, movements.refreshed.size)
+        assertEquals(6, movements.refreshed.size)
 
         connectivity.flow.emit(false)
         connectivity.flow.emit(true)
         advanceUntilIdle()
 
-        assertEquals(4, movements.refreshed.size)
+        assertEquals(12, movements.refreshed.size)
     }
 
     @Test
@@ -256,8 +260,8 @@ class ReportsViewModelTest {
 
         viewModel()
 
-        // Una vez por descarga rechazada: el mes y el comparado.
-        assertEquals(2, insufficientRole)
+        // Se rechazan todos los meses, pero se avisa una sola vez.
+        assertEquals(1, insufficientRole)
     }
 
     // --- Filtros (RF-04, CA-04, CA-11) ---
@@ -595,5 +599,86 @@ class ReportsViewModelTest {
 
         assertEquals(ComparisonStatus.OtherCurrency, viewModel.content.report.comparison)
         assertTrue(viewModel.content.isStale)
+    }
+
+    // --- Gráfico (RF-07, CA-08, CA-09, CA-10) ---
+
+    private val jul = YearMonth.of(2026, 7)
+    private val ReportsViewModel.trend get() = content.trend
+    private fun ReportsViewModel.valueOf(month: YearMonth) =
+        (trend.points.single { it.month == month }.value as? TrendValue.Amount)?.amount?.amountMinor
+
+    @Test
+    fun elGraficoMuestraSeisODoceMesesHastaElElegido() = runTest {
+        publishCatalogs()
+        publish(dec, mov(100))
+        publish(nov, mov(70, nov))
+        publish(jul)
+        val viewModel = viewModel()
+
+        assertEquals(sixMonthsTo(dec).reversed(), viewModel.trend.points.map { it.month })
+        assertEquals(100L, viewModel.valueOf(dec))
+        assertEquals(70L, viewModel.valueOf(nov))
+        assertEquals(0L, viewModel.valueOf(jul))
+        assertTrue(viewModel.trend.points.last().isPartial)
+        assertFalse(viewModel.trend.points.first().isPartial)
+
+        viewModel.selectTrendRange(TrendRange.TWELVE)
+        advanceUntilIdle()
+
+        assertEquals(TrendRange.TWELVE, viewModel.uiState.value.trendRange)
+        assertEquals(12, viewModel.trend.points.size)
+        assertEquals(dec.minusMonths(11), viewModel.trend.points.first().month)
+        assertTrue(dec.minusMonths(11) in movements.refreshed)
+    }
+
+    @Test
+    fun elGraficoSigueLosFiltrosYLasEdiciones_noLaAgrupacion() = runTest {
+        publishFilterData()
+        publish(nov, mov(30, nov).copy(id = "n1", categoryId = "c-bus"), mov(5, nov).copy(id = "n2", categoryId = "c-gone"))
+        val viewModel = viewModel()
+        assertEquals(35L, viewModel.valueOf(nov))
+
+        viewModel.toggleCategory("c-bus")
+        viewModel.selectGrouping(ReportGrouping.PAYMENT_METHOD)
+        advanceUntilIdle()
+        assertEquals(40L, viewModel.valueOf(dec))
+        assertEquals(30L, viewModel.valueOf(nov))
+
+        publish(nov)
+        advanceUntilIdle()
+        assertEquals(0L, viewModel.valueOf(nov))
+    }
+
+    @Test
+    fun loArchivadoConMontosEnUnMesDelGraficoSePuedeFiltrar() = runTest {
+        publishFilterData()
+        publish(jul, mov(5, jul).copy(categoryId = "c-gone"))
+
+        val viewModel = viewModel()
+
+        assertTrue(viewModel.options.categories.any { it.id == "c-gone" })
+    }
+
+    @Test
+    fun elDesgloseNoEsperaAlGrafico_yLoQueFaltaSeSenala() = runTest {
+        publishCatalogs()
+        publish(dec, mov(100))
+        val gate = CompletableDeferred<Unit>()
+        movements.gate = gate
+        movements.onRefresh = { MovementResult.Failure(MovementFailure.Network) }
+        val viewModel = viewModel()
+
+        assertEquals(100L, viewModel.total)
+        assertTrue(jul in viewModel.trend.loadingMonths)
+        assertFalse(viewModel.trend.hasMissingMonths)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.trend.loadingMonths.isEmpty())
+        assertTrue(viewModel.trend.hasMissingMonths)
+        assertNull(viewModel.valueOf(jul))
+        assertEquals(100L, viewModel.valueOf(dec))
     }
 }

@@ -797,6 +797,14 @@
     <string name="reports_amount_open">Ver movimientos</string>
     <string name="reports_amount_back">Volver al reporte</string>
     <string name="reports_amount_empty">No hay movimientos en este monto.</string>
+    <string name="reports_trend_title">Mes a mes</string>
+    <string name="reports_trend_range">Periodo del gráfico</string>
+    <string name="reports_trend_months">%1$d meses</string>
+    <string name="reports_trend_partial">Parcial</string>
+    <string name="reports_trend_no_data">Sin datos</string>
+    <string name="reports_trend_loading">Cargando…</string>
+    <string name="reports_trend_other_currency">Otra moneda</string>
+    <string name="reports_trend_missing">Faltan datos de algunos meses del gráfico.</string>
     <string name="reports_compare_title">Comparar con</string>
     <string name="reports_compare_previous">Mes comparado anterior</string>
     <string name="reports_compare_next">Mes comparado siguiente</string>
@@ -810,7 +818,7 @@
     <string name="reports_compare_unchanged">Sin cambios</string>
     <string name="reports_compare_almost_unchanged">%1$s (%2$s)</string>
     <string name="reports_compare_new">Subió %1$s · sin porcentaje: no hubo en %2$s</string>
-    <string name="reports_compare_both_empty">Sin montos en los días comparados</string>
+    <string name="reports_compare_both_empty">Sin montos en ninguno de los dos</string>
     <string name="reports_filters">Filtros</string>
     <string name="reports_filters_count">Filtros (%1$d)</string>
     <string name="reports_filters_clear">Quitar filtros</string>

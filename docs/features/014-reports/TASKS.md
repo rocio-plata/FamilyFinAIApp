@@ -100,12 +100,12 @@ la persona lo pide.
 
 ## Gráfico
 
-- [ ] **T-11 · Gráfico de 6 o 12 meses**
+- [x] **T-11 · Gráfico de 6 o 12 meses**
   - **Cubre:** RF-07 (CA-08, CA-10) · **Depende de:** T-04, T-06
   - **Alcance:** `TrendChart.kt` con `Canvas`, alternar 6/12, mes en curso parcial, meses sin datos y equivalente en texto; carga sin bloquear el desglose.
   - **Validación:** tests de `ReportsViewModelTest`; revisión en el emulador con 6 y 12 meses.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) `ui/reports/TrendChart.kt`, rango y serie en `ReportsViewModel`; el rechazo por pertenencia ahora avisa solo por el mes elegido. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto; 1896 tests unitarios, 0 fallos (4 nuevos en `ReportsViewModelTest`; en los anteriores se ajustaron los recuentos de descargas). En el emulador (Pixel_9, backend local) con gastos de prueba: 6 y 12 meses con valores y mes en curso «Parcial», desplazamiento hasta los meses antiguos, y en modo avión los meses no descargados como «Sin datos» con aviso y «Reintentar», que se completan al volver la red. Se corrigieron dos defectos vistos ahí: la columna «Parcial» quedaba desalineada y el texto de montos en cero hablaba de días también al comparar meses completos. Los datos de prueba quedaron eliminados. Tras la corrección de la alineación no se volvió a mirar con letra al 200 %.
 
 ## Cierre
 

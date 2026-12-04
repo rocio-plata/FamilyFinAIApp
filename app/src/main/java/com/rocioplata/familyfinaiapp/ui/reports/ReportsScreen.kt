@@ -57,6 +57,7 @@ fun ReportsScreen(
         onCurrentMonth = viewModel::goToCurrentMonth,
         onPreviousComparedMonth = viewModel::previousComparedMonth,
         onNextComparedMonth = viewModel::nextComparedMonth,
+        onTrendRangeSelected = viewModel::selectTrendRange,
         onTypeSelected = viewModel::selectType,
         onGroupingSelected = viewModel::selectGrouping,
         onRetry = viewModel::retry,
