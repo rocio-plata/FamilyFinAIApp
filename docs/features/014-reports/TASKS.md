@@ -34,19 +34,19 @@ la persona lo pide.
 
 ## Dominio
 
-- [ ] **T-03 · Filtros, grupos y totales**
+- [x] **T-03 · Filtros, grupos y totales**
   - **Cubre:** RF-01, RF-03, RF-04 (CA-03, CA-04) · **Depende de:** —
   - **Alcance:** `domain/reports/ReportModels.kt` y `ReportCalculator.kt`: tipo, filtros (O dentro, Y entre), agrupación, porcentajes, orden, «Sin etiqueta», «Sin medio de pago», «No disponible», archivados y monedas mezcladas.
   - **Validación:** tests de `ReportCalculatorTest`: suma de grupos igual al total en las tres agrupaciones, combinaciones de filtros, orden y empates, montos grandes, vacío y monedas mezcladas.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `domain/reports/ReportModels.kt` y `ReportCalculator.kt` (`report`, `movementsOf`). Un monto igual se ordena por nombre según el idioma del dispositivo y los grupos sin nombre van al final. `ReportCalculatorTest`: suma de grupos igual al total en las tres agrupaciones, filtros combinados, mes vacío frente a filtros sin coincidencias, orden, montos grandes y monedas mezcladas. El dominio solo importa dominio y `java.*`.
 
-- [ ] **T-04 · Comparación y serie mensual**
+- [x] **T-04 · Comparación y serie mensual**
   - **Cubre:** RF-06, RF-07 (CA-06 a CA-08) · **Depende de:** T-01, T-03
   - **Alcance:** En `ReportCalculator`: comparación por total y grupo, grupos exclusivos, recorte al día de hoy si interviene el mes en curso, y un valor por mes (o sin datos, o en otra moneda).
   - **Validación:** tests de `ReportCalculatorTest`: base 0, sin cambio, gasto e ingreso, mes comparado anterior y posterior, día 31 contra mes corto, mes sin movimientos frente a sin datos.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. Comparación en `report` y serie en `trend`: grupos exclusivos, base 0 sin porcentaje, recorte al día de hoy si interviene el mes en curso, mes sin datos y en otra moneda. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`: correcto, 1866 tests, 0 fallos (`ReportCalculatorTest` 20), sin avisos de lint en `domain/reports`.
 
 ## Desglose
 
