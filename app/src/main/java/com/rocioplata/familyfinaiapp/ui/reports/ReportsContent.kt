@@ -226,7 +226,8 @@ private fun TotalCard(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.semantics(mergeDescendants = true) {}.padding(16.dp)) {
+        // La tarjeta pulsable ya agrupa sus textos: se leen juntos con ella.
+        Column(Modifier.padding(16.dp)) {
             Text(
                 text = stringResource(type.reportTotalRes()),
                 style = MaterialTheme.typography.labelLarge,

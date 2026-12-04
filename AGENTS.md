@@ -235,6 +235,21 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   haya datos. Las tarjetas (`AmountCard`, común con la de categoría, y `CardGrid`) no se pueden tocar y usan un único
   icono para los medios y otro para «Sin medio de pago». `HomeContent` solo dibuja su fila «Medios de pago» con
   «Gestionar» cuando no hay `dashboardContent`; con él, esa sección es del dashboard (`onManagePaymentMethods`).
+- **Reportes** (`domain/reports`, `ui/reports`; 014): como el dashboard, **se calcula en la app** con
+  `MovementsRepository` (no usa los endpoints de Reporting), sin datos ni caché propios. `ReportCalculator` (puro, sin
+  `Double`) filtra (O dentro de un filtro, Y entre ellos; `null` es «Sin etiqueta» o «Sin medio de pago»), agrupa por
+  categoría, etiqueta o medio de pago (un id que no está en su catálogo cae en «No disponible», para que los grupos
+  sumen el total), compara con otro mes (si interviene el mes en curso, los dos se cortan en el día de hoy; el monto
+  principal sigue siendo el del mes completo) y da la serie mes a mes (un mes sin datos no es cero). La variación y su
+  signo favorable o desfavorable viven en `domain/money/Variation.kt`, compartidos con el dashboard.
+  `ReportsViewModel` (clave
+  `main-<generación>-reports-<familia>-<activeFamilyInstance>-<moneda>`) guarda en memoria mes, tipo,
+  agrupación, filtros, mes comparado (sigue al anterior hasta elegir otro), rango del gráfico (6 o 12 meses), monto
+  abierto y la posición de las listas; descarga el mes elegido, el comparado y los del gráfico con un máximo de 3 a la
+  vez, y solo avisa `onInsufficientRole` por el elegido. La lista de movimientos de un monto es un estado de la pestaña
+  (no una ruta), usa las filas de `ui/movements/MovementRows.kt` y abre el detalle con la ruta existente.
+  `ReportsContent` es stateless y ocupa el hueco `reportsContent` de `MainScreen`; `TrendChart.kt` dibuja las barras
+  con `Canvas`, con cada mes escrito y leído como texto.
 - **Color de categoría** (`ui/categories/CategoryColors.kt`, `ui/theme/Color.kt`): el backend guarda una clave de
   paleta en `color` (1 a 40 caracteres, `null` para quitarla; BG-01 de la 008). La paleta tiene 16 claves con valores
   claro/oscuro. Una clave nula o desconocida usa un color de respaldo estable por posición entre las categorías del
@@ -335,7 +350,8 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   generación de la sesión reinicia el estado de los ViewModels al cambiar de usuario. Las pestañas
   inferiores son el enum `MainDestination` (su orden es el de la barra); la pestaña Movimientos muestra
   `MovementsScreen` mediante el hueco `movementsContent` de `MainScreen` (nulo en los tests de UI, que usan
-  `TabPlaceholder`) y la pestaña Presupuestos, `BudgetsScreen` mediante `budgetsContent`. La gestión de categorías
+  `TabPlaceholder`) y la pestaña Presupuestos, `BudgetsScreen` mediante `budgetsContent`
+  y la pestaña Reportes, `ReportsScreen` mediante `reportsContent`. La gestión de categorías
   (`CategoriesRoute`: listado, alta o edición) y la de medios de pago (`PaymentMethodsRoute`) son
   rutas **en memoria** de `MainViewModel` (`managementRoute`, ligada a la familia con la que se
   abrió), no pestañas ni una librería de navegación: se abren desde «Gestionar» en Inicio, ocultan

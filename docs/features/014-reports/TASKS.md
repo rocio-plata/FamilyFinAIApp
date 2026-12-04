@@ -109,30 +109,41 @@ la persona lo pide.
 
 ## Cierre
 
-- [ ] **T-12 · Tests de UI**
+- [x] **T-12 · Tests de UI**
   - **Cubre:** CA-01, CA-04, CA-05, CA-08, CA-12 · **Depende de:** T-09 a T-11
   - **Alcance:** `ReportsContentTest`: estados, filtros, lista, comparación, gráfico y semántica.
   - **Validación:** `./gradlew :app:connectedDebugAndroidTest` filtrado por la clase.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) `ReportsContentTest`: 14 tests, 0 fallos en el emulador Pixel_9. Destaparon un defecto, ya corregido: la tarjeta del total no agrupaba sus textos para el lector de pantalla.
 
-- [ ] **T-13 · Comprobaciones completas**
+- [x] **T-13 · Comprobaciones completas**
   - **Cubre:** Regresión · **Depende de:** T-12
   - **Alcance:** Compilación, tests y lint.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest`: compilación y lint correctos; 1896 tests unitarios, 0 fallos; 663 instrumentados, 662 correctos o saltados (1 saltado) y 1 fallo en `AuthScreenTest.atrasHabiendoEscritoEnElRegistro_vuelveYDespuesSale`, de acceso y ajeno a esta funcionalidad. `AuthScreenTest` aislado: 22 tests, 0 fallos (inestabilidad de «atrás del sistema»). La suite completa no se repitió.
 
-- [ ] **T-14 · Prueba de extremo a extremo**
+- [x] **T-14 · Prueba de extremo a extremo**
   - **Cubre:** CA-01 a CA-12 · **Depende de:** T-13
   - **Alcance:** Emulador con backend local y datos en varios meses: cifras contra «Movimientos», modo avión, rotación, cambio de familia, fuente máxima y TalkBack (la voz la prueba la persona).
   - **Validación:** resultado por criterio registrado, indicando lo no verificado.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) Emulador Pixel_9, backend local, gastos e ingresos de prueba en diciembre y noviembre con una etiqueta temporal (todo eliminado al terminar).
+    - CA-01: gastos 7.100 e ingresos 10.000 coinciden con «Movimientos» e Inicio.
+    - CA-02: meses pasados sin pasar del actual; la selección se conserva al cambiar de pestaña.
+    - CA-03: categoría, etiqueta (con «Sin etiqueta») y medio de pago suman el total.
+    - CA-04: dos categorías y un medio dan 1.600; al quitar filtros se recupera todo.
+    - CA-05: lista exacta con filtros, detalle y regreso a lista y reporte.
+    - CA-06 y CA-07: suben, bajan, base 0 y corte del día 1 al 4.
+    - CA-08: 6 y 12 meses con valores iguales a los datos; meses vacíos en 0.
+    - CA-09: editar categoría saca el movimiento de la lista filtrada; eliminar actualiza lista, total, grupos y gráfico (monto y fecha, en T-09).
+    - CA-10: en modo avión se ven las copias; los meses no descargados dicen «Sin datos» con «Reintentar».
+    - CA-11: al recrear la pantalla (cambio de tema) se conservan selección y lista abierta; tras cerrar el proceso se vuelve a Inicio y a los valores por defecto; con otra cuenta empieza de nuevo. La app es solo vertical: no hay rotación. **No verificado: cambio de familia** (las cuentas de prueba tienen una sola; lo cubre la clave del ViewModel, sin test).
+    - CA-12: con letra al 200 % montos, variaciones, filtros y gráfico completos; en la lista de un monto la etiqueta y quien registró se abrevian con «…», como en «Movimientos». **No verificado: TalkBack con voz** (lo prueba la persona).
 
-- [ ] **T-15 · Documentación**
+- [x] **T-15 · Documentación**
   - **Cubre:** — · **Depende de:** T-14
   - **Alcance:** `AGENTS.md`, `docs/ROADMAP.md`, `README.md`.
   - **Validación:** lectura contra el código; referencias válidas.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) `AGENTS.md` (sección «Reportes» y hueco `reportsContent`), `README.md` (estado, tabla de features y paquetes) y `docs/ROADMAP.md`, contrastados con el código.
