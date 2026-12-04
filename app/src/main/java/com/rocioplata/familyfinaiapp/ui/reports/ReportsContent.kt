@@ -49,7 +49,7 @@ import java.math.BigDecimal
 import java.time.YearMonth
 
 /**
- * Pestaña «Reportes» (RF-01 a RF-03): mes, tipo y agrupación, total y montos de cada grupo con su porcentaje. Sin
+ * Pestaña «Reportes» (RF-01 a RF-04): mes, tipo, agrupación y filtros, total y montos de cada grupo con su porcentaje. Sin
  * estado: recibe [state] y callbacks. La selección sigue visible al cargar o fallar.
  */
 @Composable
@@ -62,6 +62,7 @@ fun ReportsContent(
     onGroupingSelected: (ReportGrouping) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    filterActions: ReportFilterActions = ReportFilterActions(),
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("reports_screen"),
@@ -98,6 +99,11 @@ fun ReportsContent(
                 onSelected = onGroupingSelected,
             )
         }
+        item(key = "filters") {
+            // Sin catálogos no hay nada que elegir.
+            val hasOptions = state.filterOptions.tags.isNotEmpty()
+            ActiveFilters(state.filterOptions, enabled = hasOptions, actions = filterActions)
+        }
         when (val content = state.content) {
             ReportsContentState.Loading -> item(key = "loading") { LoadingState() }
             ReportsContentState.Error -> item(key = "error") { ErrorState(onRetry) }
@@ -119,11 +125,29 @@ fun ReportsContent(
                         )
                     }
                 }
+                if (content.report.isFilterEmpty) {
+                    item(key = "filter-empty") { FilterEmpty(filterActions.onClear) }
+                }
                 items(content.report.groups, key = { it.key.tag() }) { group ->
                     GroupRow(group, state.grouping)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
+        }
+    }
+    if (state.isFilterSheetOpen) ReportsFilterSheet(state.filterOptions, filterActions)
+}
+
+@Composable
+private fun FilterEmpty(onClear: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp).testTag("reports_filter_empty")) {
+        Text(
+            text = stringResource(R.string.reports_empty_filters),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onClear, modifier = Modifier.testTag("reports_filter_empty_clear")) {
+            Text(stringResource(R.string.reports_filters_clear))
         }
     }
 }

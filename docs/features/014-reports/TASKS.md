@@ -66,19 +66,19 @@ la persona lo pide.
 
 ## Filtros
 
-- [ ] **T-07 · Estado de los filtros**
+- [x] **T-07 · Estado de los filtros**
   - **Cubre:** RF-04 (CA-04, CA-11) · **Depende de:** T-05
   - **Alcance:** En el ViewModel: valores ofrecidos, selección múltiple, quitar, poda al cambiar categorías o tipo y al desaparecer un valor.
   - **Validación:** tests de `ReportsViewModelTest`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `domain/reports/ReportFilterOptions.kt` (valores ofrecidos y poda de lo eliminado) y estado en `ReportsViewModel`. «Archivado con montos» se mira en el mes elegido; T-10 y T-11 deben añadir el comparado y los del gráfico. `ReportsViewModelTest` 16 tests, 0 fallos.
 
-- [ ] **T-08 · Hoja de filtros y fichas activas**
+- [x] **T-08 · Hoja de filtros y fichas activas**
   - **Cubre:** RF-04 (CA-04) · **Depende de:** T-06, T-07
   - **Alcance:** `ReportsFilterSheet`, fichas de filtros activos, «Quitar filtros» y estado sin coincidencias; atrás cierra la hoja.
   - **Validación:** `assembleDebug`; revisión en el emulador.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `ui/reports/ReportsFilterSheet.kt` (hoja con casillas, botón «Filtros», fichas y «Quitar filtros») y estado sin coincidencias. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`: correcto, 1882 tests, 0 fallos, sin avisos de lint en lo de reportes. En el emulador con el backend local: abrir la hoja, filtrar por una categoría sin gastos (aviso sin coincidencias y total 0), quitar la ficha y cerrar la hoja con atrás. Los datos de prueba no tienen etiquetas: el filtro por etiqueta no se vio en la app (solo en tests).
 
 ## Movimientos de un monto
 

@@ -4,6 +4,8 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
+import com.rocioplata.familyfinaiapp.domain.categories.Tag
+import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -250,5 +252,138 @@ class ReportsViewModelTest {
         viewModel()
 
         assertEquals(1, insufficientRole)
+    }
+
+    // --- Filtros (RF-04, CA-04, CA-11) ---
+
+    private val filterCategories = listOf(
+        Category(
+            "c-food", CategoryType.EXPENSE, "Comida", null, CategoryStatus.ACTIVE,
+            listOf(Tag("t-super", "Súper", TagStatus.ACTIVE, 0), Tag("t-old", "Vieja", TagStatus.DEPRECATED, 1)),
+        ),
+        Category(
+            "c-bus", CategoryType.EXPENSE, "Transporte", null, CategoryStatus.ACTIVE,
+            listOf(Tag("t-metro", "Metro", TagStatus.ACTIVE, 0)),
+        ),
+        Category("c-gone", CategoryType.EXPENSE, "Antigua", null, CategoryStatus.DEPRECATED, emptyList()),
+        Category("c-salary", CategoryType.INCOME, "Sueldo", null, CategoryStatus.ACTIVE, emptyList()),
+    )
+
+    private fun publishFilterData() {
+        categories.data.value = CategoriesData(filterCategories)
+        paymentMethods.data.value = PaymentMethodsData(methodList)
+        publish(
+            dec,
+            mov(100).copy(id = "a", categoryId = "c-food", tagId = "t-super"),
+            mov(40).copy(id = "b", categoryId = "c-bus", tagId = "t-metro", paymentMethodId = null),
+        )
+    }
+
+    private val ReportsViewModel.options get() = uiState.value.filterOptions
+
+    @Test
+    fun ofreceLoActivoYLoArchivadoSoloSiTieneMontos() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+
+        assertEquals(listOf("c-food", "c-bus"), viewModel.options.categories.map { it.id })
+        assertEquals(listOf("t-super", "t-metro", null), viewModel.options.tags.map { it.id })
+        assertEquals(listOf("m-cash", null), viewModel.options.paymentMethods.map { it.id })
+
+        publish(dec, mov(9).copy(categoryId = "c-gone"), mov(1).copy(categoryId = "c-food", tagId = "t-old"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("c-food", "c-bus", "c-gone"), viewModel.options.categories.map { it.id })
+        assertEquals(listOf("t-super", "t-metro", "t-old", null), viewModel.options.tags.map { it.id })
+    }
+
+    @Test
+    fun seleccionMultipleYQuitarTodo() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+
+        viewModel.toggleCategory("c-food")
+        viewModel.toggleCategory("c-bus")
+        viewModel.togglePaymentMethod(null)
+        advanceUntilIdle()
+
+        assertEquals(40L, viewModel.total)
+        assertEquals(3, viewModel.options.selectedCount)
+
+        viewModel.togglePaymentMethod(null)
+        advanceUntilIdle()
+        assertEquals(140L, viewModel.total)
+
+        viewModel.clearFilters()
+        advanceUntilIdle()
+        assertEquals(0, viewModel.options.selectedCount)
+    }
+
+    @Test
+    fun elegirCategoriasPodaLasEtiquetasDeOtras() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+        viewModel.toggleTag("t-super")
+        viewModel.toggleTag("t-metro")
+        viewModel.toggleTag(null)
+        advanceUntilIdle()
+
+        viewModel.toggleCategory("c-bus")
+        advanceUntilIdle()
+
+        assertEquals(listOf("t-metro", null), viewModel.options.tags.map { it.id })
+        assertTrue(viewModel.options.tags.all { it.isSelected })
+        // Al quitar la categoría, lo podado no vuelve.
+        viewModel.toggleCategory("c-bus")
+        advanceUntilIdle()
+        assertFalse(viewModel.options.tags.first { it.id == "t-super" }.isSelected)
+    }
+
+    @Test
+    fun cambiarDeTipoQuitaCategoriasYEtiquetas_yConservaElMedio() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+        viewModel.toggleCategory("c-food")
+        viewModel.toggleTag(null)
+        viewModel.togglePaymentMethod("m-cash")
+
+        viewModel.selectType(MovementType.INCOME)
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.options.selectedCount)
+        assertTrue(viewModel.options.paymentMethods.first { it.id == "m-cash" }.isSelected)
+        assertEquals(listOf("c-salary"), viewModel.options.categories.map { it.id })
+    }
+
+    @Test
+    fun unValorEliminadoSaleDelFiltro_yElMesSeCambiaConservandolo() = runTest {
+        publishFilterData()
+        publish(nov, mov(7, nov))
+        val viewModel = viewModel()
+        viewModel.toggleCategory("c-bus")
+        viewModel.previousMonth()
+        advanceUntilIdle()
+        assertEquals(0L, viewModel.total)
+        assertTrue(viewModel.content.report.isFilterEmpty)
+
+        categories.data.value = CategoriesData(filterCategories.filterNot { it.id == "c-bus" })
+        advanceUntilIdle()
+
+        assertEquals(0, viewModel.options.selectedCount)
+        assertEquals(7L, viewModel.total)
+    }
+
+    @Test
+    fun laHojaDeFiltrosSeAbreYCierra() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+
+        viewModel.openFilters()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isFilterSheetOpen)
+
+        viewModel.closeFilters()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isFilterSheetOpen)
     }
 }

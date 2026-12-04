@@ -17,9 +17,13 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
 import com.rocioplata.familyfinaiapp.domain.reports.ReportCalculator
 import com.rocioplata.familyfinaiapp.domain.reports.ReportCatalog
+import com.rocioplata.familyfinaiapp.domain.reports.ReportFilterOptions
+import com.rocioplata.familyfinaiapp.domain.reports.ReportFilters
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
 import com.rocioplata.familyfinaiapp.domain.reports.ReportQuery
 import com.rocioplata.familyfinaiapp.domain.reports.ReportResult
+import com.rocioplata.familyfinaiapp.domain.reports.existingIn
+import com.rocioplata.familyfinaiapp.domain.reports.reportFilterOptions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +42,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.time.YearMonth
 
 /**
- * Estado de «Reportes» de una familia (RF-01 a RF-03): mes, tipo y agrupación, y el desglose calculado con los
+ * Estado de «Reportes» de una familia (RF-01 a RF-04): mes, tipo, agrupación y filtros, y el desglose calculado con los
  * movimientos y catálogos de los repositorios, sin llamadas ni caché propias. La selección vive aquí: sobrevive a
  * girar la pantalla y a cambiar de pestaña. Se crea con una clave que incluye la sesión, la familia, las veces que
  * cambió la familia activa y la moneda.
@@ -72,6 +76,7 @@ class ReportsViewModel(
         categories.categories(familyId),
         paymentMethods.paymentMethods(familyId),
     ) { categoryData, methodData -> Catalogs(categoryData, methodData) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Catalogs(CategoriesData(), PaymentMethodsData()))
 
     val uiState: StateFlow<ReportsUiState> = combine(
         monthData,
@@ -103,9 +108,49 @@ class ReportsViewModel(
 
     fun goToCurrentMonth() = showMonth(dates.currentMonth())
 
-    fun selectType(type: MovementType) = selection.update { it.copy(type = type) }
+    /** Categorías y etiquetas dependen del tipo: al cambiarlo se quitan; el medio de pago se conserva. */
+    fun selectType(type: MovementType) = selection.update {
+        if (it.type == type) {
+            it
+        } else {
+            it.copy(type = type, filters = ReportFilters(paymentMethodIds = it.filters.paymentMethodIds))
+        }
+    }
 
     fun selectGrouping(grouping: ReportGrouping) = selection.update { it.copy(grouping = grouping) }
+
+    fun openFilters() = selection.update { it.copy(isFilterSheetOpen = true) }
+
+    fun closeFilters() = selection.update { it.copy(isFilterSheetOpen = false) }
+
+    fun clearFilters() = selection.update { it.copy(filters = ReportFilters()) }
+
+    /** Al elegir categorías, las etiquetas elegidas de otras dejan de estarlo. */
+    fun toggleCategory(categoryId: String) {
+        val categoryList = catalogs.value.categories.categories.orEmpty()
+        updateFilters { filters ->
+            val chosen = filters.categoryIds.toggle(categoryId)
+            val allowed = categoryList.filter { it.id in chosen }.flatMap { it.tags }.mapTo(mutableSetOf()) { it.id }
+            val tags = if (chosen.isEmpty()) {
+                filters.tagIds
+            } else {
+                filters.tagIds.filterTo(mutableSetOf()) { it == null || it in allowed }
+            }
+            filters.copy(categoryIds = chosen, tagIds = tags)
+        }
+    }
+
+    /** `null` es «Sin etiqueta». */
+    fun toggleTag(tagId: String?) = updateFilters { it.copy(tagIds = it.tagIds.toggle(tagId)) }
+
+    /** `null` es «Sin medio de pago». */
+    fun togglePaymentMethod(paymentMethodId: String?) =
+        updateFilters { it.copy(paymentMethodIds = it.paymentMethodIds.toggle(paymentMethodId)) }
+
+    private fun updateFilters(change: (ReportFilters) -> ReportFilters) =
+        selection.update { it.copy(filters = change(it.filters)) }
+
+    private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
 
     private fun showMonth(month: YearMonth) {
         if (selection.value.month == month) return
@@ -155,13 +200,19 @@ class ReportsViewModel(
 
     private fun initialState() = stateOf(selection.value, ReportsContentState.Loading)
 
-    private fun stateOf(selected: Selection, content: ReportsContentState) = ReportsUiState(
+    private fun stateOf(
+        selected: Selection,
+        content: ReportsContentState,
+        filterOptions: ReportFilterOptions = ReportFilterOptions(),
+    ) = ReportsUiState(
         month = selected.month,
         canGoNext = canGoNext(selected.month),
         isCurrentMonth = selected.month == dates.currentMonth(),
         type = selected.type,
         grouping = selected.grouping,
         content = content,
+        filterOptions = filterOptions,
+        isFilterSheetOpen = selected.isFilterSheetOpen,
     )
 
     private fun buildState(
@@ -171,18 +222,26 @@ class ReportsViewModel(
         refresh: RefreshState,
     ): ReportsUiState {
         // Al cambiar de mes el flujo del anterior puede emitir una vez más: no se mezclan.
+        val rows = data.data.movements.orEmpty().takeIf { data.month == selected.month }.orEmpty()
+        val categoryList = catalogs.categories.categories
+        val methodList = catalogs.paymentMethods.paymentMethods
+        val catalog = if (categoryList != null && methodList != null) ReportCatalog(categoryList, methodList) else null
+        // Lo eliminado de los catálogos deja de filtrar.
+        val filters = catalog?.let { selected.filters.existingIn(it) } ?: selected.filters
         val content = if (data.month != selected.month) {
             ReportsContentState.Loading
         } else {
-            buildContent(data.data, catalogs, selected, refresh)
+            buildContent(data.data, catalog, selected, filters, refresh)
         }
-        return stateOf(selected, content)
+        val options = catalog?.let { reportFilterOptions(selected.type, filters, it, rows) } ?: ReportFilterOptions()
+        return stateOf(selected, content, options)
     }
 
     private fun buildContent(
         data: MovementsData,
-        catalogs: Catalogs,
+        catalog: ReportCatalog?,
         selected: Selection,
+        filters: ReportFilters,
         refresh: RefreshState,
     ): ReportsContentState {
         val month = selected.month
@@ -192,9 +251,7 @@ class ReportsViewModel(
             else -> ReportsContentState.Loading
         }
         // Sin categorías ni medios de pago no se puede agrupar ni nombrar.
-        val categoryList = catalogs.categories.categories
-        val methodList = catalogs.paymentMethods.paymentMethods
-        if (categoryList == null || methodList == null) {
+        if (catalog == null) {
             return if (refresh.catalogsFailed && !refresh.isLoadingCatalogs) {
                 ReportsContentState.Error
             } else {
@@ -206,8 +263,8 @@ class ReportsViewModel(
             movements = rows,
             comparedMonth = month.minusMonths(1),
             comparedMovements = null,
-            query = ReportQuery(selected.type, selected.grouping),
-            catalog = ReportCatalog(categoryList, methodList),
+            query = ReportQuery(selected.type, selected.grouping, filters),
+            catalog = catalog,
             today = dates.today(),
             familyCurrency = currency,
         )
@@ -222,6 +279,8 @@ class ReportsViewModel(
         val month: YearMonth,
         val type: MovementType = MovementType.EXPENSE,
         val grouping: ReportGrouping = ReportGrouping.CATEGORY,
+        val filters: ReportFilters = ReportFilters(),
+        val isFilterSheetOpen: Boolean = false,
     )
 
     private data class MonthData(val month: YearMonth, val data: MovementsData)

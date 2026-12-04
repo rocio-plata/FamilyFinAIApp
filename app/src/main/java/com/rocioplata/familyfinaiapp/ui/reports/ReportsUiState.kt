@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.reports
 
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.reports.Report
+import com.rocioplata.familyfinaiapp.domain.reports.ReportFilterOptions
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
 import java.time.YearMonth
 
@@ -28,4 +29,7 @@ data class ReportsUiState(
     val type: MovementType,
     val grouping: ReportGrouping,
     val content: ReportsContentState,
+    /** Vacías mientras no haya catálogos. */
+    val filterOptions: ReportFilterOptions = ReportFilterOptions(),
+    val isFilterSheetOpen: Boolean = false,
 )

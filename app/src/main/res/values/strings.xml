@@ -794,4 +794,11 @@
     <string name="reports_loading">Cargando el reporte…</string>
     <string name="reports_error">No se pudo cargar el reporte</string>
     <string name="reports_retry">Reintentar</string>
+    <string name="reports_filters">Filtros</string>
+    <string name="reports_filters_count">Filtros (%1$d)</string>
+    <string name="reports_filters_clear">Quitar filtros</string>
+    <string name="reports_filters_done">Listo</string>
+    <string name="reports_filter_remove">Quitar filtro</string>
+    <string name="reports_filter_tag_of_category">%1$s (%2$s)</string>
+    <string name="reports_empty_filters">Ningún movimiento coincide con los filtros.</string>
 </resources>

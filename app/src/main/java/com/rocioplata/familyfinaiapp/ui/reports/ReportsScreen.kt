@@ -54,6 +54,14 @@ fun ReportsScreen(
         onTypeSelected = viewModel::selectType,
         onGroupingSelected = viewModel::selectGrouping,
         onRetry = viewModel::retry,
+        filterActions = ReportFilterActions(
+            onOpen = viewModel::openFilters,
+            onClose = viewModel::closeFilters,
+            onClear = viewModel::clearFilters,
+            onToggleCategory = viewModel::toggleCategory,
+            onToggleTag = viewModel::toggleTag,
+            onTogglePaymentMethod = viewModel::togglePaymentMethod,
+        ),
         modifier = modifier,
     )
 }
