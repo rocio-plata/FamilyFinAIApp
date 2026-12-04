@@ -323,7 +323,7 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Proyecto Android, arquitectura base, sesión y caché offline | ✅ |
 | Features 1 a 8, 10, 11 y 12 (andamiaje, cabecera, autenticación, identidad visual, categorías, medios de pago, movimientos, dashboard, categorías reversibles, perfil y notificaciones) | ✅ con SPEC, PLAN, TASKS y evidencia |
 | Feature 9 (gestión de familias) | 🚧 implementada; faltan pruebas manuales con dos cuentas y de accesibilidad |
-| Feature 13 (presupuestos) | ✅ probada de extremo a extremo contra el backend local; sin verificar la voz de TalkBack. El backend con presupuestos por mes ya está desplegado |
+| Feature 13 (presupuestos) | ✅ probada de extremo a extremo contra el backend local, TalkBack incluido. El backend con presupuestos por mes ya está desplegado |
 | Features 14 a 17 (reportes, registro por texto y por recibo con IA, asistente) | ⏳ pendientes |
 | Pruebas | Unas 1.800 pruebas JVM y unas 650 instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |

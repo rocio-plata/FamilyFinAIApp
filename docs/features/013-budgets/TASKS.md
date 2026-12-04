@@ -233,7 +233,7 @@ la persona lo pide.
     | CA-11 | Correcto: meses pasados sin «Nuevo presupuesto», copiar ni filas pulsables |
     | CA-12 | Correcto: pasa de «Sin presupuesto» a la lista y vuelve al quitar |
     | CA-13 | Correcto: en modo avión se ve la copia, quitar avisa y un mes no descargado muestra error; al volver la red se recargó solo al repetirlo (menos de 25 s). La primera vez el error siguió tras más de 18 s y hubo que usar «Reintentar»; causa sin determinar |
-    | CA-14 | Parcial: filas con descripción completa y fuente 2,0 sin texto cortado. **TalkBack con voz sin probar** |
+    | CA-14 | Correcto: filas con descripción completa y fuente 2,0 sin texto cortado; TalkBack con voz probado por la persona (confirmado el 2026-12-03) |
 
     Además: recrear conserva lo escrito en el alta; tras terminar el proceso se vuelve a Inicio y al
     mes en curso, sin diálogo. «Sin llamar al backend» sin conexión lo cubren los tests, no este
