@@ -25,7 +25,7 @@ Swagger UI local se habilita de forma opt-in con `ENABLE_LOCAL_SWAGGER=true npm 
 | Identificadores (`id`) | UUID v4 en formato string |
 | Monedas soportadas | `"CLP"`, `"USD"`, `"EUR"`. Por defecto familiar: `"CLP"`. |
 | Dinero (Fase 0, decisiones D1 y D9) | **Entero en la unidad menor de la moneda** en peticiones y respuestas. Las respuestas lo devuelven como objeto `Money`: `{ "amount": 1599, "currency": "USD" }` = US$ 15,99. Exponentes: `CLP` 0, `USD` 2, `EUR` 2. El cliente convierte con `Currency.getDefaultFractionDigits()` y **nunca usa `Double`** |
-| Moneda de la familia (Fase 1 parcial, decisión D2) | Items y presupuestos deben usar la moneda familiar (`SHARED.CURRENCY_MISMATCH`, 409). Cambiarla está bloqueado si existen items o presupuestos activos (`FAMILY.CURRENCY_LOCKED`, 409). `GET /families/:familyId/settings` expone el estado de bloqueo. La confirmación de sugerencias aún queda pendiente |
+| Moneda de la familia (Fase 1 parcial, decisión D2) | Items y presupuestos deben usar la moneda familiar (`SHARED.CURRENCY_MISMATCH`, 409). Cambiarla está bloqueado si existen items o presupuestos del mes en curso o futuros (`FAMILY.CURRENCY_LOCKED`, 409). `GET /families/:familyId/settings` expone el estado de bloqueo. La confirmación de sugerencias aún queda pendiente |
 | Filosofía IA | **"La IA propone, el usuario confirma"**: la IA nunca escribe directo en el core financiero; genera sugerencias que el usuario debe confirmar o descartar. |
 
 ### 1.1 Formato Estándar de Errores
@@ -755,7 +755,7 @@ quedan después en su orden previo y las del otro tipo no cambian. El backend de
 ---
 
 #### `DELETE /families/:familyId/categories/:categoryId`
-Elimina físicamente una categoría.
+Elimina físicamente una categoría y, con ella, sus presupuestos de todos los meses.
 - **Autenticación**: Bearer Token + Rol `OWNER`.
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
@@ -942,7 +942,7 @@ Reclasifica el movimiento hacia otra categoría y/o tag.
 ---
 
 #### `DELETE /families/:familyId/items/:itemId`
-Elimina físicamente un movimiento financiero y emite el evento de dominio correspondiente para ajustar reportes y presupuestos.
+Elimina físicamente un movimiento financiero y emite el evento de dominio correspondiente para ajustar los reportes.
 - **Autenticación**: Bearer Token + Miembro.
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
@@ -952,110 +952,80 @@ Elimina físicamente un movimiento financiero y emite el evento de dominio corre
 
 ### 3.5 Presupuestos (`Budgeting`)
 
-Gestión de presupuestos mensuales por categoría de gasto (`EXPENSE`). Permite un monto mensual predeterminado y sobreescrituras específicas por periodo (`YYYY-MM`).
+Cada mes tiene sus propios presupuestos: familia + categoría de gasto (`EXPENSE`) + mes (`YYYY-MM`)
++ monto, como máximo uno por categoría y mes. No hay monto recurrente ni excepciones. El backend no
+devuelve lo gastado (la app lo calcula con los movimientos) ni restringe qué meses se editan.
+Todas las rutas requieren Bearer Token y ser miembro (cualquier rol).
+
+Objeto `Budget`:
+
+```json
+{
+  "id": "b0b1b2b3-0000-4111-8222-123456789abc",
+  "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
+  "period": "2026-12",
+  "limitAmount": { "amount": 200000, "currency": "CLP" }
+}
+```
+
+#### `GET /families/:familyId/budgets`
+Lista solo los presupuestos del mes, incluidos los de categorías archivadas, sin orden garantizado.
+- **Query Params**: `period` (`YYYY-MM`, opcional, por defecto el mes en curso).
+- **Respuesta `200 OK`**: `Budget[]`.
 
 #### `POST /families/:familyId/budgets`
-Crea una configuración de presupuesto para una categoría de gasto.
-- **Autenticación**: Bearer Token + Miembro.
+Crea el presupuesto de una categoría en un mes.
 - **Request Body**:
   | Campo | Tipo | Requerido | Descripción |
   |---|---|---|---|
-  | `categoryId` | string (UUID) | Sí | Categoría de tipo EXPENSE |
-  | `amount` | number | Sí | Monto límite mensual por defecto ($\ge 0$) |
-  | `currency` | string | No | Moneda (default: moneda de la familia) |
+  | `categoryId` | string (UUID) | Sí | Categoría de gasto activa |
+  | `period` | string `YYYY-MM` | Sí | Mes del presupuesto |
+  | `amount` | integer | Sí | Unidad menor, $\ge 1$ |
+  | `currency` | string | No | Por defecto la de la familia; debe coincidir |
+- **Respuesta `201 Created`**: `Budget`.
+- **Errores posibles**:
+  - `400`: `HTTP.INVALID_REQUEST_BODY`, `BUDGETING.CATEGORY_NOT_EXPENSE`,
+    `FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE`.
+  - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
+  - `409`: `BUDGETING.DUPLICATE_BUDGET`, `SHARED.CURRENCY_MISMATCH`.
+
+#### `PATCH /families/:familyId/budgets/:budgetId`
+Cambia el monto de ese presupuesto (solo ese mes).
+- **Request Body**: `{ "amount": 250000, "currency": "CLP" }` (`currency` opcional).
+- **Respuesta `200 OK`**: `Budget`.
+- **Errores posibles**: `400` `HTTP.INVALID_REQUEST_BODY`; `404` `BUDGETING.BUDGET_NOT_FOUND`;
+  `409` `SHARED.CURRENCY_MISMATCH`.
+
+#### `DELETE /families/:familyId/budgets/:budgetId`
+Quita ese presupuesto (solo ese mes). Se puede volver a crear.
+- **Respuesta `204 No Content`**
+- **Errores posibles**: `400` `HTTP.INVALID_REQUEST_BODY` (id que no es UUID); `404`
+  `BUDGETING.BUDGET_NOT_FOUND`.
+
+#### `POST /families/:familyId/budgets/copy-previous`
+Copia a `period`, si está vacío, los presupuestos del mes inmediatamente anterior. Todo o nada.
+- **Request Body**: `{ "period": "2027-01" }`
 - **Respuesta `201 Created`**:
   ```json
   {
-    "id": "b0b1b2b3-0000-4111-8222-123456789abc",
-    "familyId": "b1b2b3b4-1111-4222-8333-a1b2c3d4e5f6",
-    "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
-    "defaultAmount": {
-      "amount": 200000,
-      "currency": "CLP"
-    },
-    "isActive": true
+    "period": "2027-01",
+    "budgets": [
+      {
+        "id": "b0b1b2b3-0000-4111-8222-123456789abc",
+        "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
+        "period": "2027-01",
+        "limitAmount": { "amount": 200000, "currency": "CLP" }
+      }
+    ],
+    "omittedArchivedCount": 1
   }
   ```
+  Las categorías archivadas se omiten. Si todas lo están, responde `201` con `budgets: []`.
 - **Errores posibles**:
-  - `400`: `BUDGETING.CATEGORY_NOT_EXPENSE` (no se puede presupuestar una categoría de ingreso).
-  - `409`: `BUDGETING.DUPLICATE_BUDGET_CONFIGURATION` (ya existe presupuesto para esta categoría).
-
----
-
-#### `GET /families/:familyId/budgets`
-Consulta el estado de ejecución presupuestaria de todas las categorías configuradas para un periodo dado.
-- **Autenticación**: Bearer Token + Miembro.
-- **Query Params**:
-  - `period` (string `YYYY-MM`, opcional, default: mes en curso).
-- **Respuesta `200 OK`**:
-  ```json
-  [
-    {
-      "budgetConfigurationId": "b0b1b2b3-0000-4111-8222-123456789abc",
-      "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
-      "categoryName": "Alimentación",
-      "period": "2026-10",
-      "limitAmount": {
-        "amount": 200000,
-        "currency": "CLP"
-      },
-      "spent": {
-        "amount": 145000,
-        "currency": "CLP"
-      },
-      "remaining": {
-        "amount": 55000,
-        "currency": "CLP"
-      },
-      "isOverspent": false
-    }
-  ]
-  ```
-
----
-
-#### `PATCH /families/:familyId/budgets/:budgetConfigurationId`
-Actualiza el monto predeterminado recurrente del presupuesto.
-- **Autenticación**: Bearer Token + Miembro.
-- **Request Body**:
-  ```json
-  {
-    "amount": 250000,
-    "currency": "CLP"
-  }
-  ```
-- **Respuesta `200 OK`**: Retorna el objeto `BudgetConfiguration` actualizado.
-
----
-
-#### `PUT /families/:familyId/budgets/:budgetConfigurationId/overrides/:period`
-Establece una sobreescritura de presupuesto para un periodo mensual puntual (ej. meses de vacaciones o eventos especiales).
-- **Autenticación**: Bearer Token + Miembro.
-- **Parámetros de ruta**: `period` con formato `YYYY-MM`.
-- **Request Body**:
-  ```json
-  {
-    "amount": 350000,
-    "currency": "CLP"
-  }
-  ```
-- **Respuesta `200 OK`**: Retorna el `BudgetConfiguration` con la sobreescritura aplicada.
-
----
-
-#### `DELETE /families/:familyId/budgets/:budgetConfigurationId/overrides/:period`
-Elimina la sobreescritura de un periodo, retornando al monto predeterminado para ese mes.
-- **Autenticación**: Bearer Token + Miembro.
-- **Respuesta `204 No Content`**
-- **Errores posibles**:
-  - `400`: `BUDGETING.NO_OVERRIDE_FOR_PERIOD`.
-
----
-
-#### `POST /families/:familyId/budgets/:budgetConfigurationId/deactivate`
-Desactiva la configuración del presupuesto sin borrar su historial.
-- **Autenticación**: Bearer Token + Miembro.
-- **Respuesta `200 OK`**: Retorna `BudgetConfiguration` con `isActive: false`.
+  - `400`: `HTTP.INVALID_REQUEST_BODY`, `BUDGETING.NO_BUDGETS_TO_COPY` (el mes anterior no tiene
+    ninguno).
+  - `409`: `BUDGETING.BUDGET_PERIOD_NOT_EMPTY` (el destino ya tiene presupuestos, también al
+    repetir la copia), `SHARED.CURRENCY_MISMATCH` (los del mes anterior están en otra moneda).
 
 ---
 
@@ -1426,7 +1396,9 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 | `FINANCIAL_TRACKING.CANNOT_RECLASSIFY_ACROSS_TYPES` | 400 | Cambio incompatible entre EXPENSE e INCOME. | Limitar las categorías seleccionables al mismo tipo. |
 | `FINANCIAL_TRACKING.TAG_DOES_NOT_BELONG_TO_CATEGORY` | 400 | El tag seleccionado no pertenece a la categoría elegida. | Filtrar los tags dependientes de la categoría. |
 | `BUDGETING.CATEGORY_NOT_EXPENSE` | 400 | Se intentó presupuestar una categoría de INCOME. | Permitir presupuestos únicamente en categorías de gastos. |
-| `BUDGETING.DUPLICATE_BUDGET_CONFIGURATION` | 409 | La categoría ya tiene un presupuesto configurado. | Abrir la pantalla de edición del presupuesto existente. |
+| `BUDGETING.DUPLICATE_BUDGET` | 409 | La categoría ya tiene presupuesto en ese mes. | Avisar y actualizar la lista. |
+| `BUDGETING.BUDGET_PERIOD_NOT_EMPTY` | 409 | Copia a un mes que ya tiene presupuestos. | Actualizar la lista y no ofrecer copiar. |
+| `BUDGETING.NO_BUDGETS_TO_COPY` | 400 | El mes anterior no tiene presupuestos. | Actualizar y no ofrecer copiar. |
 | `AI_ASSISTANCE.SUGGESTION_NOT_FOUND` | 404 | La sugerencia de IA no existe. | Descartar de la cola visual de sugerencias. |
 | `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` | 400 | La sugerencia ya fue resuelta (confirmada o descartada). | Descartar de la cola visual de sugerencias. |
 | `AI_ASSISTANCE.UNREADABLE_RECEIPT` | 400 | No se pudo extraer información del recibo. | Sugerir tomar una fotografía con mejor iluminación y encuadre. |
@@ -1551,7 +1523,7 @@ se mantienen en la tabla de brechas de la sección 6 y en el plan de implementac
 | Registro con recibo | `POST .../suggestions/receipt` (+ las de arriba) | S3–S4 |
 | Listado y detalle | `GET /families/:id/items`, `PATCH`, `DELETE`, `PATCH .../category` | I2–I3 |
 | Reportes | `breakdown`, `comparison`, `trend`, `drilldown`, `by-payment-method` | B4–B8 |
-| Presupuestos | `GET/POST/PATCH /families/:id/budgets...`, overrides, deactivate | — |
+| Presupuestos | `GET/POST /families/:id/budgets`, `PATCH/DELETE .../budgets/:budgetId`, `POST .../budgets/copy-previous` | — |
 | Asistente / Insights | — (no existe todavía) | S10 |
 | Perfil y ajustes | `GET /me/profile`, `PATCH /me/display-name`, `PATCH /me/password`, `PUT .../me/default-payment-method`, `GET /families/:id/settings`, `PATCH .../settings/currency` | — |
 
@@ -1574,10 +1546,9 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 | `FINANCIAL_TRACKING.TAG_HAS_ASSOCIATED_ITEMS` | 409 | Borrar tag con movimientos | "Tiene movimientos asociados. Puedes archivarlo." |
 | `SHARED.INVALID_EMAIL` | 400 | Email con formato inválido | "Revisa el correo electrónico." |
 | `SHARED.UNSUPPORTED_CURRENCY` | 400 | Moneda no soportada | "Moneda no disponible." |
-| `BUDGETING.NO_OVERRIDE_FOR_PERIOD` | 400 | Quitar un override inexistente | "Ese mes no tiene un presupuesto especial." |
 | `INTERNAL.UNEXPECTED_ERROR` | 500 | Error no controlado | "Algo salió mal. Inténtalo de nuevo." |
 | `SHARED.CURRENCY_MISMATCH` | 409 | Item, presupuesto o sugerencia en una moneda distinta a la de la familia | "La moneda no coincide con la de la familia." |
-| `FAMILY.CURRENCY_LOCKED` | 409 | Cambiar la moneda con items o presupuestos activos (`details.reasons`) | "No puedes cambiar la moneda mientras haya movimientos o presupuestos activos." |
+| `FAMILY.CURRENCY_LOCKED` | 409 | Cambiar la moneda con items o presupuestos del mes en curso o futuros (`details.reasons`) | "No puedes cambiar la moneda mientras haya movimientos o presupuestos vigentes." |
 | `SHARED.INVALID_AMOUNT` | 400 | Monto no entero o fuera de rango seguro | "Revisa el monto." |
 | `SHARED.INVALID_PERIOD` | 400 | Período mal formado | "Período no válido." |
 | `REPORTING.INVALID_PERIOD_RANGE` | 400 | Rango de meses inválido o mayor a 24 | "Elige un rango de hasta 24 meses." |
@@ -1597,8 +1568,8 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 | `FINANCIAL_TRACKING.TAG_NOT_ACTIVE` | 400 | Tag deprecado usado en un registro nuevo | "Este tag está archivado." |
 | `FINANCIAL_TRACKING.UNSUPPORTED_CURRENCY` | 400 | Moneda no soportada en Financial Tracking | "Moneda no disponible." |
 | `FINANCIAL_TRACKING.INVALID_TITLE` / `INVALID_NOTE` / `INVALID_CATEGORY_NAME` / `INVALID_CATEGORY_ICON` / `INVALID_CATEGORY_COLOR` / `INVALID_TAG_NAME` / `INVALID_TAG_ORDER` / `INVALID_CATEGORY_ORDER` / `INVALID_PAYMENT_METHOD_NAME` | 400 | Valor de entrada inválido según reglas de dominio | Mostrar el mensaje devuelto en `message` |
-| `BUDGETING.BUDGET_CONFIGURATION_NOT_FOUND` | 404 | La configuración de presupuesto no existe | "Ese presupuesto ya no existe." |
-| `BUDGETING.INVALID_BUDGET_BALANCE` | 400 | Saldo de presupuesto inválido | Mostrar el mensaje devuelto en `message` |
+| `BUDGETING.BUDGET_NOT_FOUND` | 404 | El presupuesto no existe o es de otra familia | "Ese presupuesto ya no existe." |
+| `BUDGETING.INVALID_BUDGET_AMOUNT` | 400 | Monto no positivo (la validación HTTP lo ataja antes) | "Revisa el monto." |
 | `REPORTING.INVALID_ITEM_COUNT` | 400 | Conteo de movimientos inválido en el read model | Reintentar; reportar si persiste |
 | `REPORTING.TAG_WITHOUT_CATEGORY` | 400 | Drill-down por tag sin categoría | Enviar `categoryId` junto con `tagId` |
 | `IDENTITY.USER_NOT_FOUND` | 404 | El usuario no existe | Cerrar sesión y volver al login |

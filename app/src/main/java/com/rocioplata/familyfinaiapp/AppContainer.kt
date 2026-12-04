@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.rocioplata.familyfinaiapp.data.auth.AuthRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.auth.AuthRepositoryImpl
+import com.rocioplata.familyfinaiapp.data.budgets.BudgetsLocalDataSource
+import com.rocioplata.familyfinaiapp.data.budgets.BudgetsRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.budgets.BudgetsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.categories.CategoriesLocalDataSource
 import com.rocioplata.familyfinaiapp.data.categories.CategoriesRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.categories.CategoriesRepositoryImpl
@@ -34,6 +37,7 @@ import com.rocioplata.familyfinaiapp.data.profile.ProfileRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
 import com.rocioplata.familyfinaiapp.domain.auth.AuthRepository
+import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsRepository
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
 import com.rocioplata.familyfinaiapp.domain.family.FamilyManagementRepository
 import com.rocioplata.familyfinaiapp.domain.family.InvitationsRepository
@@ -63,6 +67,8 @@ private val Context.movementsCacheStore: DataStore<Preferences> by preferencesDa
 
 private val Context.membersCacheStore: DataStore<Preferences> by preferencesDataStore(name = MEMBERS_CACHE_NAME)
 
+private val Context.budgetsCacheStore: DataStore<Preferences> by preferencesDataStore(name = BUDGETS_CACHE_NAME)
+
 private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = SESSION_STORE_NAME)
 
 const val HEADER_CACHE_NAME = "header_cache"
@@ -70,6 +76,7 @@ const val CATEGORIES_CACHE_NAME = "categories_cache"
 const val PAYMENT_METHODS_CACHE_NAME = "payment_methods_cache"
 const val MOVEMENTS_CACHE_NAME = "movements_cache"
 const val MEMBERS_CACHE_NAME = "members_cache"
+const val BUDGETS_CACHE_NAME = "budgets_cache"
 const val SESSION_STORE_NAME = "session"
 private const val CONNECT_TIMEOUT_MS = 10_000L
 private const val REQUEST_TIMEOUT_MS = 15_000L
@@ -80,6 +87,7 @@ class AppContainer(context: Context) {
     val paymentMethodsCacheStore: DataStore<Preferences> = context.applicationContext.paymentMethodsCacheStore
     val movementsCacheStore: DataStore<Preferences> = context.applicationContext.movementsCacheStore
     val membersCacheStore: DataStore<Preferences> = context.applicationContext.membersCacheStore
+    val budgetsCacheStore: DataStore<Preferences> = context.applicationContext.budgetsCacheStore
 
     /** Cliente sin Bearer, para `/auth/login`, `/auth/register` y `/auth/refresh`. */
     val publicClient: HttpClient = HttpClient(OkHttp) {
@@ -118,6 +126,7 @@ class AppContainer(context: Context) {
                 paymentMethodsRepository.clear()
                 movementsRepository.clear()
                 membersRepository.clear()
+                budgetsRepository.clear()
             },
         )
     }
@@ -135,6 +144,7 @@ class AppContainer(context: Context) {
                 paymentMethodsRepository.retainFamilies(familyIds)
                 movementsRepository.retainFamilies(familyIds)
                 membersRepository.retainFamilies(familyIds)
+                budgetsRepository.retainFamilies(familyIds)
             },
         )
     }
@@ -167,6 +177,15 @@ class AppContainer(context: Context) {
             sessionProvider = sessionManager,
             connectivity = connectivityObserver,
             dates = movementDates,
+        )
+    }
+
+    val budgetsRepository: BudgetsRepository by lazy {
+        BudgetsRepositoryImpl(
+            remote = BudgetsRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL),
+            local = BudgetsLocalDataSource(budgetsCacheStore),
+            sessionProvider = sessionManager,
+            connectivity = connectivityObserver,
         )
     }
 

@@ -35,7 +35,7 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 
 La moneda es la de cada familia (**CLP** por defecto). El dinero se maneja siempre como un entero en la unidad menor de la moneda, nunca como `Double`.
 
-> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas). El resto (presupuestos, reportes, IA, etc.) está por construir: ver la sección *Features y estado*.
+> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado). El resto (reportes, IA, etc.) está por construir: ver la sección *Features y estado*.
 
 ----------
 
@@ -120,18 +120,18 @@ app/src/main/java/com/rocioplata/familyfinaiapp/
 ├── domain/              # modelos, contratos de repositorio y reglas, sin Android
 │   ├── auth/  header/  categories/  paymentmethods/
 │   ├── members/  money/  movements/  dashboard/
-│   └── family/  profile/  notifications/
+│   └── family/  profile/  notifications/  budgets/
 ├── data/                # remoto (Ktor), local (DataStore) y repositorios
 │   ├── network/         # clientes HTTP y plugin SessionAuth (Bearer + renovación)
 │   ├── cache/           # CachePolicy (7 días / 24 h)
 │   ├── session/  auth/  header/  categories/  paymentmethods/
-│   └── members/  movements/  family/  profile/  notifications/
+│   └── members/  movements/  family/  profile/  notifications/  budgets/
 └── ui/
     ├── theme/           # colores y tipografía (sin hexadecimales en las pantallas)
     ├── root/            # AppRoot: login o pantalla principal según la sesión
     ├── common/          # utilidades compartidas (p. ej. reordenar arrastrando)
     └── auth/  main/  categories/  paymentmethods/  movements/
-        dashboard/  family/  profile/  notifications/
+        dashboard/  family/  profile/  notifications/  budgets/
 ```
 
 Los tests JVM están en `app/src/test/…` (corrutinas, `ktor-client-mock`) y los de interfaz en `app/src/androidTest/…`, en el mismo paquete que lo que prueban.
@@ -167,7 +167,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 10 | Categorías reversibles: reactivar categorías y tags, reordenar | `010-categories-reversible` | ✅ | Financial Tracking |
 | 11 | Perfil: nombre, contraseña y cerrar sesión | `011-profile` | ✅ | Identity |
 | 12 | Notificaciones: invitaciones recibidas y respuestas | `012-notifications` | ✅ | Family & Access |
-| 13 | Presupuestos | `budgets` | ⏳ | Budgeting |
+| 13 | Presupuestos | `013-budgets` | ✅ | Budgeting |
 | 14 | Reportes | `reports` | ⏳ | Reporting |
 | 15 | Registro por texto con IA | `ai-text-entry` | ⏳ | AI Assistance |
 | 16 | Registro por recibo con IA | `ai-receipt-entry` | ⏳ | AI Assistance |
@@ -176,7 +176,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/ROADMAP.md`. Estados: ✅ hecha · 🚧 en curso · 📝 con spec · ⏳ pendiente.
 
 > [!NOTE]
-> El orden depende del avance del backend: una feature de la app se especifica cuando los endpoints que necesita existen o su contrato está acordado. Reportes, Presupuestos y la IA real se abordan al final. La IA empieza con un adaptador *fake* determinista en el backend.
+> El orden depende del avance del backend: una feature de la app se especifica cuando los endpoints que necesita existen o su contrato está acordado. Reportes y la IA real se abordan al final. La IA empieza con un adaptador *fake* determinista en el backend.
 
 ----------
 
@@ -323,8 +323,9 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Proyecto Android, arquitectura base, sesión y caché offline | ✅ |
 | Features 1 a 8, 10, 11 y 12 (andamiaje, cabecera, autenticación, identidad visual, categorías, medios de pago, movimientos, dashboard, categorías reversibles, perfil y notificaciones) | ✅ con SPEC, PLAN, TASKS y evidencia |
 | Feature 9 (gestión de familias) | 🚧 implementada; faltan pruebas manuales con dos cuentas y de accesibilidad |
-| Features 13 a 17 (presupuestos, reportes, registro por texto y por recibo con IA, asistente) | ⏳ pendientes |
-| Pruebas | Unas mil pruebas JVM y unas trescientas instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
+| Feature 13 (presupuestos) | ✅ probada de extremo a extremo contra el backend local, TalkBack incluido. El backend con presupuestos por mes ya está desplegado |
+| Features 14 a 17 (reportes, registro por texto y por recibo con IA, asistente) | ⏳ pendientes |
+| Pruebas | Unas 1.800 pruebas JVM y unas 650 instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
 | Producción | ⏳ sin URL de backend de producción ni licencia definidas |
 

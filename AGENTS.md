@@ -119,7 +119,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   caché de cabecera (`onSessionEnded`); sin red la sesión se conserva. `endSession` no debe
   esperar al refresco de cabecera en curso: `HeaderRepositoryImpl.clear()` usa su propio candado y
   un contador de época (ver `SessionEndDuringHeaderRefreshTest`). Al terminar la sesión también se vacían las cachés de categorías, medios de pago,
-  movimientos y miembros (`AppContainer.onSessionEnded`), cada una con el mismo esquema de época
+  movimientos, miembros y presupuestos (`AppContainer.onSessionEnded`), cada una con el mismo esquema de época
   (`SessionEndDuring…RefreshTest`). `Session`, los DTOs de auth y
   `RefreshOutcome` sobrescriben `toString()` para no filtrar tokens.
 - **Datos**: los data sources remotos devuelven `RemoteResult.Success/Failure` con fallos de
@@ -249,7 +249,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `updateFamily`, `setPendingInvitations`) y un refresco que llega con datos anteriores no los pisa (versión por recurso en
   `HeaderRepositoryImpl`). `Family` lleva `memberCount` (opcional, de `GET /me/families`). **Familias perdidas (RF-23)**: tras
   cada lista de familias vigente, la cabecera llama a `onFamiliesKnown` y `AppContainer` lo reenvía a `retainFamilies` de los
-  repositorios de categorías, medios de pago, movimientos y miembros, que borran de memoria y disco lo de las familias que ya no
+  repositorios de categorías, medios de pago, movimientos, miembros y presupuestos, que borran de memoria y disco lo de las familias que ya no
   están; cada uno recuerda el último conjunto vigente (`knownFamilyIds`) para que una descarga en curso de una perdida no se
   guarde (en vez de una época por familia, ver PLAN de la 009). Los correos de los miembros solo los ve un Propietario y viven
   en memoria del ViewModel (`refreshWithEmails`; `members_cache` nunca los guarda). Un fallo de red al crear una familia o
@@ -299,12 +299,35 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   estado leída/no leída se muestra con el texto «Sin leer» y un punto, no solo con color. `NotificationsRoute` es una ruta en
   memoria de `MainViewModel` (`openNotifications()`), sin familia, que abren la campana y «Ver notificaciones» sin familias.
   Backend probado en ejecución el 2026-12-01; límites y pendientes en `docs/features/012-notifications/`.
+- **Presupuestos** (`domain/budgets`, `data/budgets`, `ui/budgets`; 013): cada mes tiene sus propios presupuestos (familia,
+  categoría de gasto, mes y límite); no hay monto genérico ni se repiten solos. **El backend solo aporta los límites**: lo
+  gastado se calcula en la app con `MovementsRepository`, así que coincide con «Movimientos» y se actualiza al instante.
+  `BudgetCalculator` (puro) da una fila por presupuesto en el orden de las categorías (`BudgetStatus`: excedido si lo gastado
+  supera el límite, cerca desde el 80 %, incluido gastar el límite exacto), el bloque «Sin presupuesto» y un resumen sin estado;
+  montos en más de una moneda no se suman (estado de error). `BudgetMonths` (la regla solo la impone la app): editables el mes
+  en curso y los 12 siguientes, los pasados son de solo consulta; se comprueba al mostrar y **otra vez al guardar, quitar y
+  copiar**. `BudgetsRepositoryImpl` (`budgets(familia, mes)`, `refresh`, `createBudget`, `changeLimit`, `deleteBudget`,
+  `copyPreviousMonth`) devuelve `BudgetResult` con un `BudgetFailure` tipado; sin conexión devuelve `Offline` sin llamar y no
+  hay cola offline; un cambio correcto se aplica a memoria y caché solo si ese mes está cargado, y se descarta una descarga
+  pedida antes del cambio. Rutas `…/families/:id/budgets` (listar siempre con `period=YYYY-MM`, `POST`, `PATCH`, `DELETE` y
+  `POST …/copy-previous`). La caché es `budgets_cache` (clave `budgets_<familia>_<yyyy-MM>`, `schemaVersion = 1`, excluida de
+  las copias de seguridad, `CachePolicy`). `BudgetsViewModel` (clave
+  `main-<generación>-budgets-<familia>-<activeFamilyInstance>-<moneda>`) guarda el mes mostrado (independiente de Movimientos y
+  del dashboard), el diálogo de alta o cambio (`BudgetFormState`, con confirmación de descarte y de quitar) y la copia: una sola
+  operación a la vez; `Duplicate` y `NotFound` cierran el diálogo, avisan y vuelven a descargar; un rechazo por moneda o rol
+  vuelve a consultar la cabecera (al copiar, otra moneda solo avisa). El monto admite un solo número (sin las sumas de
+  movimientos). Cualquier miembro puede gestionar. La copia se ofrece solo en un mes editable y vacío con el anterior no vacío
+  y avisa de las categorías archivadas omitidas. `BudgetsContent` es stateless y ocupa el hueco `budgetsContent` de
+  `MainScreen`; `MonthSelector` (`ui/common`) lo comparte con el dashboard. Límites en
+  `docs/features/013-budgets/BACKEND_GAPS.md`.
 - **Presentación**: `MainViewModel` combina el flujo del repositorio con estado local
   (familia activa solo en memoria, selector abierto, refresco en curso) en un
   `StateFlow<MainUiState>`; `FamiliesState` es un sealed interface
   (Loading/NoData/Content/Error). Se refresca al iniciar, en `ON_START` y al recuperar
   conectividad. La pestaña inferior seleccionada también vive en `MainViewModel` (`MainUiState.selectedTab`,
-  solo en memoria: sobrevive a recrear la pantalla y tras terminar el proceso se vuelve a Inicio). `MainScreen` tiene una sobrecarga con estado (ViewModel) y otra stateless.
+  solo en memoria: sobrevive a recrear la pantalla y tras terminar el proceso se vuelve a Inicio). Las etiquetas de la barra inferior
+  (`MainBottomBar`) crecen con la fuente del sistema solo hasta donde caben las cinco completas, todas del mismo tamaño
+  (decisión del 2026-12-03). `MainScreen` tiene una sobrecarga con estado (ViewModel) y otra stateless.
   `AuthViewModel` (`ui/auth`) gestiona login y registro con las reglas de `AuthValidation` y los
   mensajes de `AuthTexts`; `AuthContent` es la parte stateless.
 - **Navegación**: aún no hay librería. `AppRoot`/`RootViewModel` eligen la pantalla según
@@ -312,7 +335,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   generación de la sesión reinicia el estado de los ViewModels al cambiar de usuario. Las pestañas
   inferiores son el enum `MainDestination` (su orden es el de la barra); la pestaña Movimientos muestra
   `MovementsScreen` mediante el hueco `movementsContent` de `MainScreen` (nulo en los tests de UI, que usan
-  `TabPlaceholder`). La gestión de categorías
+  `TabPlaceholder`) y la pestaña Presupuestos, `BudgetsScreen` mediante `budgetsContent`. La gestión de categorías
   (`CategoriesRoute`: listado, alta o edición) y la de medios de pago (`PaymentMethodsRoute`) son
   rutas **en memoria** de `MainViewModel` (`managementRoute`, ligada a la familia con la que se
   abrió), no pestañas ni una librería de navegación: se abren desde «Gestionar» en Inicio, ocultan

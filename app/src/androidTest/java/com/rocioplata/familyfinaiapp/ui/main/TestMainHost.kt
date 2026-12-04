@@ -71,6 +71,7 @@ fun TestMainHost(
     initial: MainUiState,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
+    budgetsContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     var state by remember { mutableStateOf(initial) }
     var tab by rememberSaveable { mutableStateOf(initial.selectedTab) }
@@ -133,6 +134,7 @@ fun TestMainHost(
         },
         onManagePaymentMethods = { state = state.copy(managementRoute = PaymentMethodsRoute) },
         onAddMovement = { state = state.copy(managementRoute = MovementRoute.Create()) },
+        budgetsContent = budgetsContent,
         onManagementBack = back,
         managementContent = { route ->
             when (route) {
