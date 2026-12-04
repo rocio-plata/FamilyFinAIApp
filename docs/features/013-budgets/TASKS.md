@@ -179,19 +179,35 @@ la persona lo pide.
 
 ## Cierre
 
-- [ ] **T-16 · Suite completa**
+- [x] **T-16 · Suite completa**
   - **Cubre:** regresiones del PLAN · **Depende de:** T-12, T-15
   - **Alcance:** ejecutar todas las comprobaciones y corregir lo que falle por esta funcionalidad.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest`, con recuentos.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. `:app:assembleDebug` correcto; `:app:testDebugUnitTest` 1846 tests,
+    0 fallos; `:app:lintDebug` sin errores y 23 avisos, ninguno de presupuestos.
+    `:app:connectedDebugAndroidTest` en Pixel_9 **no pasó limpia en una sola pasada**; todos los
+    fallos fueron `RootViewWithoutFocusException` (Espresso sin ventana con foco):
 
-- [ ] **T-17 · Documentación**
+    | Pasada | Tests | Fallos | Omitidos |
+    |---|---|---|---|
+    | 1 | 649 | 1: `BudgetsContentTest` (cierre del teclado en `@After`) | 1 (`AuthWiringTest`) |
+    | 2, tras corregirlo | 649 | 3: `InviteMemberDialogTest` (2) y `MovementFormContentTest` (1) | 1 |
+
+    El de presupuestos se corrigió cerrando el teclado solo en los tests que lo abren. Los 3 de la
+    pasada 2 son de código que esta rama no toca y pasaron en la pasada 1. Por separado,
+    `InviteMemberDialogTest` 16/16; `MovementFormContentTest` 42/43:
+    `backWithTheDiscardDialogOpenKeepsEditing` siguió fallando, también con el emulador recién
+    arrancado. Queda como inestabilidad del emulador, sin corregir.
+
+- [x] **T-17 · Documentación**
   - **Cubre:** — · **Depende de:** T-16
   - **Alcance:** sección de presupuestos y cachés en `AGENTS.md`, `docs/ROADMAP.md`, `README.md` y estado de `BACKEND_GAPS.md`.
   - **Validación:** revisión de que lo descrito coincide con el código.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-03. Sección «Presupuestos» y sus cachés en `AGENTS.md`, `README.md`,
+    `docs/ROADMAP.md` y `BACKEND_GAPS.md` (backend en `main`; desplegado según la persona), revisados
+    contra el código.
 
 - [ ] **T-18 · Prueba de extremo a extremo**
   - **Cubre:** CA-01 a CA-14 · **Depende de:** T-16

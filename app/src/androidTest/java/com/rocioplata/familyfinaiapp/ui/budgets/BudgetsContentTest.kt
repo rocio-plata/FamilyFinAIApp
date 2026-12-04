@@ -248,8 +248,13 @@ class BudgetsContentTest {
         assertEquals(listOf("previous", "current"), clicks)
     }
 
+    private var openedKeyboard = false
+
+    // Solo si el test lo abrió: sin una ventana con foco, Espresso falla al intentar cerrarlo.
     @After
-    fun hideKeyboard() = closeSoftKeyboard()
+    fun hideKeyboard() {
+        if (openedKeyboard) closeSoftKeyboard()
+    }
 
     @Test
     fun mesEditable_ofreceNuevoPresupuestoYCambiarAlTocarUnaFila() {
@@ -298,6 +303,7 @@ class BudgetsContentTest {
 
         rule.onNodeWithTag("budget_form_category").performClick()
         rule.onNodeWithTag("budget_form_option_c-9").performClick()
+        openedKeyboard = true
         rule.onNodeWithTag("budget_form_amount").performTextInput("5")
         rule.onNodeWithTag("budget_form_save").performClick()
         rule.onNodeWithTag("budget_form_cancel").performClick()
@@ -368,6 +374,7 @@ class BudgetsContentTest {
     fun atras_pideCerrarElDialogo() {
         show(form = changeForm())
         // Atrás va a la ventana con foco: primero tiene que estar la del diálogo.
+        openedKeyboard = true
         rule.onNodeWithTag("budget_form_amount").performClick()
         closeSoftKeyboard()
 
