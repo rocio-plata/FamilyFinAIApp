@@ -256,6 +256,8 @@ class ReportCalculatorTest {
         val new = byKey.getValue(GroupKey.OfCategory("old")).comparison!!
         assertEquals(clp(20), new.difference)
         assertNull(new.variation)
+        assertEquals(ChangeDirection.UP, new.direction)
+        assertEquals(ChangeOutcome.UNFAVORABLE, new.outcome)
     }
 
     @Test

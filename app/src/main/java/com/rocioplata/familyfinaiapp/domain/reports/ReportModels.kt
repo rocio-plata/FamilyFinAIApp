@@ -1,6 +1,8 @@
 package com.rocioplata.familyfinaiapp.domain.reports
 
 import com.rocioplata.familyfinaiapp.domain.categories.Category
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
+import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.Variation
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
@@ -55,6 +57,9 @@ data class ReportComparison(
     val difference: Money,
     /** Nula si [compared] es cero: no hay base para un porcentaje. */
     val variation: Variation?,
+    /** Como [variation], pero también cuando no hay porcentaje porque antes no hubo. */
+    val direction: ChangeDirection,
+    val outcome: ChangeOutcome,
 )
 
 data class ReportGroup(

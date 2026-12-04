@@ -2,6 +2,8 @@ package com.rocioplata.familyfinaiapp.domain.reports
 
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
+import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.sum
 import com.rocioplata.familyfinaiapp.domain.money.variationOf
@@ -140,12 +142,23 @@ object ReportCalculator {
 
     private fun List<Movement>.totalIn(currency: String): Money = map { it.amount }.sum(currency)
 
-    private fun comparisonOf(current: Money, compared: Money, type: MovementType) = ReportComparison(
-        current = current,
-        compared = compared,
-        difference = current - compared,
-        variation = variationOf(current, compared, higherIsBetter = type == MovementType.INCOME),
-    )
+    private fun comparisonOf(current: Money, compared: Money, type: MovementType): ReportComparison {
+        val higherIsBetter = type == MovementType.INCOME
+        val difference = current - compared
+        val variation = variationOf(current, compared, higherIsBetter)
+        // Sin porcentaje (base cero) la dirección la da la diferencia.
+        val direction = variation?.direction ?: when {
+            difference.amountMinor > 0 -> ChangeDirection.UP
+            difference.amountMinor < 0 -> ChangeDirection.DOWN
+            else -> ChangeDirection.UNCHANGED
+        }
+        val outcome = variation?.outcome ?: when {
+            direction == ChangeDirection.UNCHANGED -> ChangeOutcome.NEUTRAL
+            (direction == ChangeDirection.UP) == higherIsBetter -> ChangeOutcome.FAVORABLE
+            else -> ChangeOutcome.UNFAVORABLE
+        }
+        return ReportComparison(current, compared, difference, variation, direction, outcome)
+    }
 
     private fun shareOf(amount: Money, total: Money): BigDecimal {
         if (total.amountMinor == 0L) return BigDecimal.ZERO.setScale(SHARE_SCALE)

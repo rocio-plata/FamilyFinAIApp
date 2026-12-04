@@ -41,6 +41,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.reports.ComparisonStatus
 import com.rocioplata.familyfinaiapp.domain.reports.GroupKey
 import com.rocioplata.familyfinaiapp.domain.reports.Report
+import com.rocioplata.familyfinaiapp.domain.reports.ReportComparison
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGroup
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
 import com.rocioplata.familyfinaiapp.ui.common.MonthSelector
@@ -53,7 +54,8 @@ import java.math.BigDecimal
 import java.time.YearMonth
 
 /**
- * Pestaña «Reportes» (RF-01 a RF-05): mes, tipo, agrupación y filtros, total y montos de cada grupo con su porcentaje. Sin
+ * Pestaña «Reportes» (RF-01 a RF-06): mes, tipo, agrupación, filtros y mes comparado, total y montos de cada grupo con su
+ * porcentaje y su comparación. Sin
  * estado: recibe [state] y callbacks. La selección sigue visible al cargar o fallar.
  */
 @Composable
@@ -66,6 +68,8 @@ fun ReportsContent(
     onGroupingSelected: (ReportGrouping) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreviousComparedMonth: () -> Unit = {},
+    onNextComparedMonth: () -> Unit = {},
     filterActions: ReportFilterActions = ReportFilterActions(),
     onOpenAmount: (ReportGroup?) -> Unit = {},
     onCloseAmount: () -> Unit = {},
@@ -119,6 +123,7 @@ fun ReportsContent(
             val hasOptions = state.filterOptions.tags.isNotEmpty()
             ActiveFilters(state.filterOptions, enabled = hasOptions, actions = filterActions)
         }
+        item(key = "compare") { ComparedMonth(state, onPreviousComparedMonth, onNextComparedMonth, onRetry) }
         when (val content = state.content) {
             ReportsContentState.Loading -> item(key = "loading") { LoadingState() }
             ReportsContentState.Error -> item(key = "error") { ErrorState(onRetry) }
@@ -129,7 +134,16 @@ fun ReportsContent(
                         LinearProgressIndicator(Modifier.fillMaxWidth().testTag("reports_refreshing"))
                     }
                 }
-                item(key = "total") { TotalCard(content.report.total, state.type, onClick = { onOpenAmount(null) }) }
+                val comparison = content.report.comparison as? ComparisonStatus.Available
+                item(key = "total") {
+                    TotalCard(
+                        total = content.report.total,
+                        type = state.type,
+                        comparison = comparison?.total,
+                        comparedMonth = state.comparedMonth,
+                        onClick = { onOpenAmount(null) },
+                    )
+                }
                 if (content.report.isMonthEmpty) {
                     item(key = "empty") {
                         Text(
@@ -144,7 +158,7 @@ fun ReportsContent(
                     item(key = "filter-empty") { FilterEmpty(filterActions.onClear) }
                 }
                 items(content.report.groups, key = { it.key.tag() }) { group ->
-                    GroupRow(group, state.grouping, onClick = { onOpenAmount(group) })
+                    GroupRow(group, state.grouping, state.comparedMonth, onClick = { onOpenAmount(group) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -197,7 +211,13 @@ private fun <T> ChoiceRow(
 }
 
 @Composable
-private fun TotalCard(total: Money, type: MovementType, onClick: () -> Unit) {
+private fun TotalCard(
+    total: Money,
+    type: MovementType,
+    comparison: ReportComparison?,
+    comparedMonth: YearMonth,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("reports_total"),
@@ -215,19 +235,20 @@ private fun TotalCard(total: Money, type: MovementType, onClick: () -> Unit) {
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
+            if (comparison != null) ComparisonLines(comparison, comparedMonth, "reports_total_comparison")
         }
     }
 }
 
 @Composable
-private fun GroupRow(group: ReportGroup, grouping: ReportGrouping, onClick: () -> Unit) {
+private fun GroupRow(group: ReportGroup, grouping: ReportGrouping, comparedMonth: YearMonth, onClick: () -> Unit) {
     val name = group.name ?: group.key.fallbackNameRes(grouping)?.let { stringResource(it) }.orEmpty()
     val details = listOfNotNull(
         group.categoryName,
         stringResource(grouping.archivedRes()).takeIf { group.isArchived },
         formatPercent(group.share),
     ).joinToString(" · ")
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
@@ -235,13 +256,16 @@ private fun GroupRow(group: ReportGroup, grouping: ReportGrouping, onClick: () -
             .semantics(mergeDescendants = true) {}
             .padding(vertical = 12.dp)
             .testTag("reports_group_${group.key.tag()}"),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(group.amount.formatted(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
-        Text(group.amount.formatted(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        group.comparison?.let { ComparisonLines(it, comparedMonth, "reports_group_comparison_${group.key.tag()}") }
     }
 }
 
@@ -287,6 +311,7 @@ private fun ReportsContentPreview() {
         ReportsContent(
             state = ReportsUiState(
                 month = YearMonth.of(2026, 12), canGoNext = false, isCurrentMonth = true,
+                comparedMonth = YearMonth.of(2026, 11), canGoNextCompared = false,
                 type = MovementType.EXPENSE, grouping = ReportGrouping.CATEGORY,
                 content = ReportsContentState.Content(
                     Report(Money(380_000, "CLP"), listOf(group), ComparisonStatus.NoData, false, false),

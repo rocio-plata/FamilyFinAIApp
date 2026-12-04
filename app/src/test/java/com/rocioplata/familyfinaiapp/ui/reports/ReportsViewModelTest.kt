@@ -16,6 +16,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementsData
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
+import com.rocioplata.familyfinaiapp.domain.reports.ComparisonStatus
 import com.rocioplata.familyfinaiapp.domain.reports.GroupKey
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
 import com.rocioplata.familyfinaiapp.ui.movements.FakeCategories
@@ -121,7 +122,7 @@ class ReportsViewModelTest {
         assertEquals(ReportGrouping.CATEGORY, state.grouping)
         assertEquals(100L, viewModel.total)
         assertEquals(listOf(GroupKey.OfCategory("c-food")), viewModel.content.report.groups.map { it.key })
-        assertEquals(listOf(dec), movements.refreshed)
+        assertEquals(listOf(dec, nov), movements.refreshed)
         assertEquals(1, categories.refreshes)
         assertEquals(1, paymentMethods.refreshes)
     }
@@ -138,7 +139,7 @@ class ReportsViewModelTest {
 
         assertEquals(900L, viewModel.total)
         assertEquals(listOf(GroupKey.OfPaymentMethod("m-cash")), viewModel.content.report.groups.map { it.key })
-        assertEquals(listOf(dec), movements.refreshed)
+        assertEquals(listOf(dec, nov), movements.refreshed)
     }
 
     @Test
@@ -160,7 +161,7 @@ class ReportsViewModelTest {
         advanceUntilIdle()
         assertEquals(dec, viewModel.uiState.value.month)
         assertEquals(100L, viewModel.total)
-        assertEquals(listOf(dec, nov, dec), movements.refreshed)
+        assertEquals(listOf(dec, nov, nov, nov.minusMonths(1), dec, nov), movements.refreshed)
     }
 
     @Test
@@ -230,7 +231,8 @@ class ReportsViewModelTest {
         assertEquals(ReportsContentState.Loading, viewModel.uiState.value.content)
         gate.complete(Unit)
         advanceUntilIdle()
-        assertEquals(5, movements.refreshed.size)
+        // Cinco meses mostrados y el comparado del último.
+        assertEquals(6, movements.refreshed.distinct().size)
     }
 
     @Test
@@ -238,13 +240,13 @@ class ReportsViewModelTest {
         publishCatalogs()
         connectivity.flow.emit(true)
         viewModel()
-        assertEquals(1, movements.refreshed.size)
+        assertEquals(2, movements.refreshed.size)
 
         connectivity.flow.emit(false)
         connectivity.flow.emit(true)
         advanceUntilIdle()
 
-        assertEquals(2, movements.refreshed.size)
+        assertEquals(4, movements.refreshed.size)
     }
 
     @Test
@@ -254,7 +256,8 @@ class ReportsViewModelTest {
 
         viewModel()
 
-        assertEquals(1, insufficientRole)
+        // Una vez por descarga rechazada: el mes y el comparado.
+        assertEquals(2, insufficientRole)
     }
 
     // --- Filtros (RF-04, CA-04, CA-11) ---
@@ -453,5 +456,144 @@ class ReportsViewModelTest {
         viewModel.openAmount(null)
 
         assertTrue(first !== viewModel.amountListState)
+    }
+
+    // --- Comparación (RF-06, CA-06, CA-07, CA-09) ---
+
+    private val oct = YearMonth.of(2026, 10)
+    private val sep = YearMonth.of(2026, 9)
+    private val ReportsViewModel.compared get() = uiState.value.comparedMonth
+    private val ReportsViewModel.comparison get() = content.report.comparison as ComparisonStatus.Available
+
+    @Test
+    fun comparaPorDefectoConElAnterior_yLoSigueAlCambiarDeMes() = runTest {
+        publishCatalogs()
+        publish(nov, mov(300, nov))
+        publish(oct, mov(200, oct))
+        val viewModel = viewModel()
+        assertEquals(nov, viewModel.compared)
+        assertFalse(viewModel.uiState.value.canGoNextCompared)
+
+        viewModel.previousMonth()
+        advanceUntilIdle()
+
+        assertEquals(oct, viewModel.compared)
+        assertEquals(100L, viewModel.comparison.total.difference.amountMinor)
+        assertNull(viewModel.comparison.lastDay)
+    }
+
+    @Test
+    fun elMesElegidoParaCompararSeMantiene_hastaCoincidirConElMostrado() = runTest {
+        publishCatalogs()
+        val viewModel = viewModel()
+        viewModel.previousComparedMonth()
+        viewModel.previousComparedMonth()
+        advanceUntilIdle()
+        assertEquals(sep, viewModel.compared)
+        assertTrue(sep in movements.refreshed)
+
+        viewModel.previousMonth()
+        advanceUntilIdle()
+        assertEquals(sep, viewModel.compared)
+
+        viewModel.previousMonth()
+        viewModel.previousMonth()
+        advanceUntilIdle()
+        assertEquals(sep, viewModel.uiState.value.month)
+        assertEquals(sep.minusMonths(1), viewModel.compared)
+    }
+
+    @Test
+    fun elSelectorDelComparadoSaltaElMesElegidoYNoPasaDelActual() = runTest {
+        publishCatalogs()
+        val viewModel = viewModel()
+        viewModel.previousMonth()
+        advanceUntilIdle()
+        assertEquals(oct, viewModel.compared)
+        assertTrue(viewModel.uiState.value.canGoNextCompared)
+
+        viewModel.nextComparedMonth()
+        advanceUntilIdle()
+        assertEquals(dec, viewModel.compared)
+        assertFalse(viewModel.uiState.value.canGoNextCompared)
+        viewModel.nextComparedMonth()
+
+        viewModel.previousComparedMonth()
+        advanceUntilIdle()
+        assertEquals(oct, viewModel.compared)
+    }
+
+    @Test
+    fun conElMesEnCursoSeComparaHastaHoy_enTotalYGrupos() = runTest {
+        publishFilterData()
+        publish(
+            nov,
+            mov(60, nov).copy(id = "n1", categoryId = "c-food"),
+            mov(500, nov).copy(id = "n2", categoryId = "c-food", date = nov.atDay(20)),
+            mov(25, nov).copy(id = "n3", categoryId = "c-gone"),
+        )
+        val viewModel = viewModel()
+
+        assertEquals(4, viewModel.comparison.lastDay)
+        assertEquals(85L, viewModel.comparison.total.compared.amountMinor)
+        val groups = viewModel.content.report.groups.associateBy { it.key }
+        assertEquals(60L, groups.getValue(GroupKey.OfCategory("c-food")).comparison?.compared?.amountMinor)
+        // Solo está en el comparado, y es una categoría archivada: aparece y se puede filtrar.
+        assertEquals(0L, groups.getValue(GroupKey.OfCategory("c-gone")).amount.amountMinor)
+        assertTrue(viewModel.options.categories.any { it.id == "c-gone" && it.isArchived })
+    }
+
+    @Test
+    fun alEditarElMesComparadoSeActualizaLaComparacion() = runTest {
+        publishCatalogs()
+        publish(dec, mov(100))
+        publish(nov, mov(70, nov))
+        val viewModel = viewModel()
+        assertEquals(30L, viewModel.comparison.total.difference.amountMinor)
+
+        publish(nov)
+        advanceUntilIdle()
+
+        assertEquals(100L, viewModel.comparison.total.difference.amountMinor)
+        assertNull(viewModel.comparison.total.variation)
+    }
+
+    @Test
+    fun mesComparadoSinDatos_cargandoLuegoSinDatos_yReintentarRecupera() = runTest {
+        publishCatalogs()
+        publish(dec, mov(100))
+        val gate = CompletableDeferred<Unit>()
+        movements.gate = gate
+        movements.onRefresh = { MovementResult.Failure(MovementFailure.Network) }
+        val viewModel = viewModel()
+
+        assertEquals(ComparisonStatus.NoData, viewModel.content.report.comparison)
+        assertTrue(viewModel.content.isComparisonLoading)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.content.isComparisonLoading)
+        assertEquals(100L, viewModel.total)
+
+        movements.onRefresh = {
+            if (it == nov) publish(nov, mov(70, nov))
+            MovementResult.Success(Unit)
+        }
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(70L, viewModel.comparison.total.compared.amountMinor)
+    }
+
+    @Test
+    fun mesComparadoEnOtraMonedaNoSeCompara_yCopiaAntiguaSeAvisa() = runTest {
+        publishCatalogs()
+        publish(dec, mov(100))
+        publish(nov, mov(70, nov, currency = "USD"), isStale = true)
+
+        val viewModel = viewModel()
+
+        assertEquals(ComparisonStatus.OtherCurrency, viewModel.content.report.comparison)
+        assertTrue(viewModel.content.isStale)
     }
 }

@@ -91,12 +91,12 @@ la persona lo pide.
 
 ## Comparación
 
-- [ ] **T-10 · Comparar con otro mes**
+- [x] **T-10 · Comparar con otro mes**
   - **Cubre:** RF-06 (CA-06, CA-07) · **Depende de:** T-04, T-06
   - **Alcance:** Selector del mes comparado (sigue al anterior hasta elegir otro), montos, diferencia y porcentaje en total y grupos, aviso de comparación hasta hoy y mes comparado sin datos.
   - **Validación:** tests de `ReportsViewModelTest`; revisión en el emulador.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` correcto; 1892 tests unitarios, 0 fallos (7 nuevos en `ReportsViewModelTest`; en los anteriores se ajustaron los recuentos porque ahora también se descarga el mes comparado). En el emulador (Pixel_9, backend local) con gastos de prueba en diciembre y noviembre: diciembre frente a noviembre cuenta solo del día 1 al 4 (el gasto del 20 queda fuera); suben, bajan y base 0 en total y grupos; noviembre frente a octubre sin aviso de corte; noviembre frente a diciembre con un grupo que solo existe en el comparado; selector sin pasar del mes en curso; modo oscuro y letra al 200 % sin textos cortados. Los datos de prueba quedaron eliminados. Cargando, sin datos, «Reintentar» y otra moneda solo se probaron con tests unitarios.
 
 ## Gráfico
 

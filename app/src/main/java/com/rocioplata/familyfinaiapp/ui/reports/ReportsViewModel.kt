@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
@@ -49,7 +50,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.time.YearMonth
 
 /**
- * Estado de «Reportes» de una familia (RF-01 a RF-05): mes, tipo, agrupación, filtros y el monto abierto, y el desglose calculado con los
+ * Estado de «Reportes» de una familia (RF-01 a RF-06): mes, mes comparado, tipo, agrupación, filtros y el monto abierto, y el desglose calculado con los
  * movimientos y catálogos de los repositorios, sin llamadas ni caché propias. La selección vive aquí: sobrevive a
  * girar la pantalla y a cambiar de pestaña. Se crea con una clave que incluye la sesión, la familia, las veces que
  * cambió la familia activa y la moneda.
@@ -83,9 +84,12 @@ class ReportsViewModel(
     // Como mucho tres meses descargándose a la vez: los demás esperan turno.
     private val downloads = Semaphore(MAX_PARALLEL_DOWNLOADS)
 
-    private val monthData = selection.map { it.month }.flatMapLatest { shown ->
-        movements.movements(familyId, shown).map { MonthData(shown, it) }
-    }
+    private val monthData = selection.map { it.month to it.comparedMonth }.distinctUntilChanged()
+        .flatMapLatest { (shown, compared) ->
+            combine(movements.movements(familyId, shown), movements.movements(familyId, compared)) { data, comparedData ->
+                MonthData(shown, data, compared, comparedData)
+            }
+        }
 
     private val catalogs = combine(
         categories.categories(familyId),
@@ -123,6 +127,30 @@ class ReportsViewModel(
     }
 
     fun goToCurrentMonth() = showMonth(dates.currentMonth())
+
+    fun previousComparedMonth() {
+        val selected = selection.value
+        // El mes elegido se salta: no se compara consigo mismo.
+        val previous = selected.comparedMonth.minusMonths(1)
+        compareWith(if (previous == selected.month) previous.minusMonths(1) else previous)
+    }
+
+    /** Ignorado si no queda ningún mes no futuro distinto del elegido. */
+    fun nextComparedMonth() {
+        nextComparable(selection.value)?.let(::compareWith)
+    }
+
+    private fun nextComparable(selected: Selection): YearMonth? {
+        val next = selected.comparedMonth.plusMonths(1)
+        val candidate = if (next == selected.month) next.plusMonths(1) else next
+        return candidate.takeUnless { it.isAfter(dates.currentMonth()) }
+    }
+
+    // Elegir el anterior al mostrado es volver a seguirlo.
+    private fun compareWith(month: YearMonth) {
+        selection.update { it.copy(comparedChoice = month.takeUnless { chosen -> chosen == it.month.minusMonths(1) }) }
+        refreshMonth(month)
+    }
 
     /** Categorías y etiquetas dependen del tipo: al cambiarlo se quitan; el medio de pago se conserva. */
     fun selectType(type: MovementType) = selection.update {
@@ -178,14 +206,20 @@ class ReportsViewModel(
 
     private fun showMonth(month: YearMonth) {
         if (selection.value.month == month) return
-        selection.update { it.copy(month = month) }
+        // Si se llega al mes que se había elegido para comparar, la comparación vuelve a seguir al anterior.
+        selection.update {
+            val choice = it.comparedChoice?.takeUnless { chosen -> chosen == month || chosen == month.minusMonths(1) }
+            it.copy(month = month, comparedChoice = choice)
+        }
         refreshMonth(month)
+        refreshMonth(selection.value.comparedMonth)
     }
 
     private fun canGoNext(month: YearMonth) = month.isBefore(dates.currentMonth())
 
     private fun refreshAll() {
         refreshMonth(selection.value.month)
+        refreshMonth(selection.value.comparedMonth)
         refreshCatalogs()
     }
 
@@ -235,6 +269,8 @@ class ReportsViewModel(
         month = selected.month,
         canGoNext = canGoNext(selected.month),
         isCurrentMonth = selected.month == dates.currentMonth(),
+        comparedMonth = selected.comparedMonth,
+        canGoNextCompared = nextComparable(selected) != null,
         type = selected.type,
         grouping = selected.grouping,
         content = content,
@@ -256,12 +292,16 @@ class ReportsViewModel(
         val catalog = if (categoryList != null && methodList != null) ReportCatalog(categoryList, methodList) else null
         // Lo eliminado de los catálogos deja de filtrar.
         val filters = catalog?.let { selected.filters.existingIn(it) } ?: selected.filters
+        // Igual con el comparado: sus datos solo valen si son del mes que se está comparando.
+        val comparedData = data.comparedData.takeIf { data.comparedMonth == selected.comparedMonth } ?: MovementsData()
         val content = if (data.month != selected.month) {
             ReportsContentState.Loading
         } else {
-            buildContent(data.data, catalog, selected, filters, refresh)
+            buildContent(data.data, comparedData, catalog, selected, filters, refresh)
         }
-        val options = catalog?.let { reportFilterOptions(selected.type, filters, it, rows) } ?: ReportFilterOptions()
+        val options = catalog?.let {
+            reportFilterOptions(selected.type, filters, it, rows + comparedData.movements.orEmpty())
+        } ?: ReportFilterOptions()
         val open = selected.openAmount
         val amountList = if (open != null && catalog != null && content is ReportsContentState.Content) {
             amountListOf(open, content, rows, catalog, ReportQuery(selected.type, selected.grouping, filters), catalogs.members)
@@ -298,6 +338,7 @@ class ReportsViewModel(
 
     private fun buildContent(
         data: MovementsData,
+        comparedData: MovementsData,
         catalog: ReportCatalog?,
         selected: Selection,
         filters: ReportFilters,
@@ -320,19 +361,27 @@ class ReportsViewModel(
         val result = ReportCalculator.report(
             month = month,
             movements = rows,
-            comparedMonth = month.minusMonths(1),
-            comparedMovements = null,
+            comparedMonth = selected.comparedMonth,
+            comparedMovements = comparedData.movements,
             query = ReportQuery(selected.type, selected.grouping, filters),
             catalog = catalog,
             today = dates.today(),
             familyCurrency = currency,
         )
         return when (result) {
-            is ReportResult.Valid ->
-                ReportsContentState.Content(result.report, data.isStale, isRefreshing = month in refresh.inFlight)
+            is ReportResult.Valid -> ReportsContentState.Content(
+                report = result.report,
+                isStale = data.isStale || comparedData.isStale,
+                isRefreshing = month in refresh.inFlight,
+                isComparisonLoading = comparedData.movements == null && isPending(selected.comparedMonth, refresh),
+            )
             ReportResult.MixedCurrencies, ReportResult.UnknownCurrency -> ReportsContentState.Error
         }
     }
+
+    // Sin datos todavía: sigue pendiente salvo que su descarga haya terminado con un fallo.
+    private fun isPending(month: YearMonth, refresh: RefreshState) =
+        month in refresh.inFlight || refresh.results[month] !is MovementResult.Failure
 
     private data class Selection(
         val month: YearMonth,
@@ -341,11 +390,20 @@ class ReportsViewModel(
         val filters: ReportFilters = ReportFilters(),
         val isFilterSheetOpen: Boolean = false,
         val openAmount: OpenAmount? = null,
-    )
+        /** Nulo mientras la comparación sigue al mes anterior del elegido. */
+        val comparedChoice: YearMonth? = null,
+    ) {
+        val comparedMonth: YearMonth get() = comparedChoice ?: month.minusMonths(1)
+    }
 
     private data class OpenAmount(val group: ReportGroup?)
 
-    private data class MonthData(val month: YearMonth, val data: MovementsData)
+    private data class MonthData(
+        val month: YearMonth,
+        val data: MovementsData,
+        val comparedMonth: YearMonth,
+        val comparedData: MovementsData,
+    )
 
     private data class Catalogs(
         val categories: CategoriesData,

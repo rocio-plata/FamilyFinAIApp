@@ -17,9 +17,11 @@ sealed interface ReportsContentState {
 
     data class Content(
         val report: Report,
-        /** La última descarga completa del mes tiene más de 24 h. */
+        /** La última descarga completa del mes elegido o del comparado tiene más de 24 h. */
         val isStale: Boolean,
         val isRefreshing: Boolean,
+        /** El mes comparado aún no tiene datos porque se está descargando. */
+        val isComparisonLoading: Boolean = false,
     ) : ReportsContentState
 }
 
@@ -39,6 +41,9 @@ data class ReportsUiState(
     /** No hay meses futuros (RF-02). */
     val canGoNext: Boolean,
     val isCurrentMonth: Boolean,
+    /** El mes con el que se compara (RF-06); nunca es el elegido. */
+    val comparedMonth: YearMonth,
+    val canGoNextCompared: Boolean,
     val type: MovementType,
     val grouping: ReportGrouping,
     val content: ReportsContentState,
