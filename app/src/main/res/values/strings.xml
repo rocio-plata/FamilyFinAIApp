@@ -773,4 +773,25 @@
     <string name="budgets_unbudgeted_title">Sin presupuesto</string>
     <string name="budgets_unbudgeted_description">%1$s, sin presupuesto, gastado %2$s</string>
     <string name="budgets_unbudgeted_archived_description">%1$s, archivada, sin presupuesto, gastado %2$s</string>
+
+    <!-- Reportes (014-reports) -->
+    <string name="reports_type_title">Tipo</string>
+    <string name="reports_grouping_title">Agrupar por</string>
+    <string name="reports_grouping_category">Categoría</string>
+    <string name="reports_grouping_tag">Etiqueta</string>
+    <string name="reports_grouping_payment_method">Medio de pago</string>
+    <string name="reports_total_expenses">Total de gastos</string>
+    <string name="reports_total_income">Total de ingresos</string>
+    <string name="reports_empty_expenses">No hay gastos en este mes.</string>
+    <string name="reports_empty_income">No hay ingresos en este mes.</string>
+    <string name="reports_group_no_tag">Sin etiqueta</string>
+    <string name="reports_group_no_payment_method">Sin medio de pago</string>
+    <string name="reports_group_unavailable_category">Categoría no disponible</string>
+    <string name="reports_group_unavailable_tag">Etiqueta no disponible</string>
+    <string name="reports_group_unavailable_payment_method">Medio de pago no disponible</string>
+    <string name="reports_group_archived_female">Archivada</string>
+    <string name="reports_group_archived_male">Archivado</string>
+    <string name="reports_loading">Cargando el reporte…</string>
+    <string name="reports_error">No se pudo cargar el reporte</string>
+    <string name="reports_retry">Reintentar</string>
 </resources>

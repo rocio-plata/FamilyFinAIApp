@@ -50,19 +50,19 @@ la persona lo pide.
 
 ## Desglose
 
-- [ ] **T-05 · ViewModel: mes, tipo, agrupación y carga**
+- [x] **T-05 · ViewModel: mes, tipo, agrupación y carga**
   - **Cubre:** RF-01 a RF-03 (CA-01, CA-02, CA-10, CA-11) · **Depende de:** T-03
   - **Alcance:** `ui/reports/ReportsViewModel.kt` y `ReportsUiState.kt`: estados, mes sin futuro, refresco por mes (máx. 3 a la vez), reintento, conexión recuperada, rechazo por pertenencia y catálogos sin datos.
   - **Validación:** tests de `ReportsViewModelTest` con reloj fijo y repositorios falsos.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `ui/reports/ReportsViewModel.kt` y `ReportsUiState.kt`. Por ahora solo descarga el mes elegido: el comparado y los del gráfico se añaden en T-10 y T-11, con el mismo límite de 3 descargas. `ReportsViewModelTest` 10 tests, 0 fallos (valores por defecto, meses sin futuro, error y reintento, copia antigua, catálogos sin datos, monedas mezcladas, límite de 3, reconexión y rechazo por pertenencia).
 
-- [ ] **T-06 · Pantalla del desglose y pestaña**
+- [x] **T-06 · Pantalla del desglose y pestaña**
   - **Cubre:** RF-01 a RF-03 (CA-01) · **Depende de:** T-05
   - **Alcance:** `ReportsScreen`, `ReportsContent`, `ReportsTexts`, textos; hueco `reportsContent` en `MainScreen` y clave del ViewModel del PLAN.
   - **Validación:** `assembleDebug`; `MainScreenTest` y `MainScreenBehaviorTest` en el emulador; revisión visual con el backend local.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `ReportsScreen`, `ReportsContent`, `ReportsTexts`, textos y hueco `reportsContent` en `MainScreen`. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`: correcto, 1876 tests, 0 fallos, sin avisos de lint en `ui/reports`. `MainScreenTest` (50) y `MainScreenBehaviorTest` (7) pasan en el emulador Pixel_9; una primera ejecución se cortó al cerrarse el emulador. Revisión visual con el backend local: gastos del mes por categoría y por medio de pago coinciden con Inicio; el mes anterior vacío muestra total 0 y su aviso. No se revisó a ojo la agrupación por etiqueta ni ingresos.
 
 ## Filtros
 
