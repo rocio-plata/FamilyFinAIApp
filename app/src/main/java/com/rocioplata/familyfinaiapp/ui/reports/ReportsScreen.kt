@@ -21,7 +21,9 @@ import com.rocioplata.familyfinaiapp.FamilyFinApp
 fun ReportsScreen(
     familyId: String,
     currency: String?,
+    currentUserId: String?,
     viewModelKey: String,
+    onMovementClick: (String) -> Unit,
     onInsufficientRole: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -34,8 +36,10 @@ fun ReportsScreen(
                     movements = container.movementsRepository,
                     categories = container.categoriesRepository,
                     paymentMethods = container.paymentMethodsRepository,
+                    members = container.membersRepository,
                     familyId = familyId,
                     currency = currency,
+                    currentUserId = currentUserId,
                     dates = container.movementDates,
                     connectivity = container.connectivityObserver,
                     onInsufficientRole = onInsufficientRole,
@@ -62,6 +66,11 @@ fun ReportsScreen(
             onToggleTag = viewModel::toggleTag,
             onTogglePaymentMethod = viewModel::togglePaymentMethod,
         ),
+        onOpenAmount = viewModel::openAmount,
+        onCloseAmount = viewModel::closeAmount,
+        onMovementClick = onMovementClick,
+        listState = viewModel.reportListState,
+        amountListState = viewModel.amountListState,
         modifier = modifier,
     )
 }

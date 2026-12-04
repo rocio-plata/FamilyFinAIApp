@@ -1,9 +1,12 @@
 package com.rocioplata.familyfinaiapp.ui.reports
 
+import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.reports.Report
 import com.rocioplata.familyfinaiapp.domain.reports.ReportFilterOptions
+import com.rocioplata.familyfinaiapp.domain.reports.ReportGroup
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
+import com.rocioplata.familyfinaiapp.ui.movements.DayGroup
 import java.time.YearMonth
 
 sealed interface ReportsContentState {
@@ -20,6 +23,16 @@ sealed interface ReportsContentState {
     ) : ReportsContentState
 }
 
+/** Los movimientos que componen un monto tocado (RF-05). */
+data class ReportAmountList(
+    /** El grupo tocado; nulo si se tocó el total. */
+    val group: ReportGroup?,
+    /** Suma de lo listado. */
+    val total: Money,
+    /** Vacío si ya no queda ninguno (se editaron o eliminaron). */
+    val days: List<DayGroup>,
+)
+
 /** La selección se muestra también al cargar o fallar, para poder cambiarla. */
 data class ReportsUiState(
     val month: YearMonth,
@@ -32,4 +45,6 @@ data class ReportsUiState(
     /** Vacías mientras no haya catálogos. */
     val filterOptions: ReportFilterOptions = ReportFilterOptions(),
     val isFilterSheetOpen: Boolean = false,
+    /** No nulo mientras se muestra la lista de un monto en lugar del desglose. */
+    val amountList: ReportAmountList? = null,
 )

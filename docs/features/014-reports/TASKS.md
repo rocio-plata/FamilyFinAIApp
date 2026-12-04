@@ -82,12 +82,12 @@ la persona lo pide.
 
 ## Movimientos de un monto
 
-- [ ] **T-09 · Lista de un monto y detalle**
+- [x] **T-09 · Lista de un monto y detalle**
   - **Cubre:** RF-05 (CA-05, CA-09) · **Depende de:** T-02, T-08
   - **Alcance:** `AmountMovements.kt`: tocar total o grupo, lista exacta con filtros, abrir el detalle, atrás, posición conservada y actualización tras editar o eliminar.
   - **Validación:** tests de `ReportsViewModelTest`; en el emulador, detalle, edición, cambio de mes, eliminación y regreso.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** (2026-12-04) `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto; 1885 tests unitarios, 0 fallos (3 nuevos en `ReportsViewModelTest`: lista por total y por grupo con filtros, actualización y vacío tras editar o eliminar, y cada monto abierto empieza arriba). En el emulador (Pixel_9, backend local) con un gasto de prueba: abrir la lista de «Comestibles» y su detalle; editar el monto (la lista muestra CLP2,500); cambiar su fecha a noviembre (la lista de diciembre queda en CLP0 con su aviso y el reporte de noviembre lo incluye); eliminarlo desde el detalle (lista en CLP0) y volver al reporte con la flecha y con «atrás» del sistema. Los datos de prueba quedaron eliminados. La conservación de la posición con una lista larga no se probó en el emulador.
 
 ## Comparación
 

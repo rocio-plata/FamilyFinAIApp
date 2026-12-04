@@ -140,8 +140,10 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                 ReportsScreen(
                     familyId = family.id,
                     currency = family.currency,
+                    currentUserId = (session as? SessionState.SignedIn)?.userId,
                     // Cambiar de familia (también volver a una) o de moneda empieza con la selección por defecto.
                     viewModelKey = "${viewModelKey ?: "main"}-reports-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
+                    onMovementClick = viewModel::openMovementDetail,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )

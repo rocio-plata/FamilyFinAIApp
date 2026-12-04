@@ -20,6 +20,7 @@ import com.rocioplata.familyfinaiapp.domain.reports.GroupKey
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
 import com.rocioplata.familyfinaiapp.ui.movements.FakeCategories
 import com.rocioplata.familyfinaiapp.ui.movements.FakeConnectivity
+import com.rocioplata.familyfinaiapp.ui.movements.FakeMembers
 import com.rocioplata.familyfinaiapp.ui.movements.FakeMovements
 import com.rocioplata.familyfinaiapp.ui.movements.FakePaymentMethods
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +37,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +63,7 @@ class ReportsViewModelTest {
     private val categories = FakeCategories()
     private val paymentMethods = FakePaymentMethods()
     private val connectivity = FakeConnectivity()
+    private val members = FakeMembers()
     private var insufficientRole = 0
 
     private val categoryList = listOf(
@@ -92,7 +95,7 @@ class ReportsViewModelTest {
 
     private fun TestScope.viewModel(): ReportsViewModel {
         val viewModel = ReportsViewModel(
-            movements, categories, paymentMethods, "f-1", "CLP", dates, connectivity,
+            movements, categories, paymentMethods, members, "f-1", "CLP", "u-1", dates, connectivity,
             onInsufficientRole = { insufficientRole++ },
         )
         backgroundScope.launch { viewModel.uiState.first { false } }
@@ -385,5 +388,70 @@ class ReportsViewModelTest {
         viewModel.closeFilters()
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isFilterSheetOpen)
+    }
+
+    // --- Movimientos de un monto (RF-05, CA-05, CA-09) ---
+
+    private val ReportsViewModel.list get() = uiState.value.amountList!!
+    private val ReportsViewModel.listedIds get() = list.days.flatMap { day -> day.rows.map { it.id } }
+
+    @Test
+    fun tocarElTotalOUnGrupoListaLoQueLoSuma_conLosFiltros() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+        assertEquals(1, members.refreshes)
+
+        viewModel.openAmount(null)
+        advanceUntilIdle()
+        assertEquals(setOf("a", "b"), viewModel.listedIds.toSet())
+        assertEquals(140L, viewModel.list.total.amountMinor)
+
+        viewModel.closeAmount()
+        viewModel.toggleCategory("c-bus")
+        advanceUntilIdle()
+        viewModel.openAmount(viewModel.content.report.groups.single())
+        advanceUntilIdle()
+
+        assertEquals(listOf("b"), viewModel.listedIds)
+        assertEquals(GroupKey.OfCategory("c-bus"), viewModel.list.group?.key)
+        assertEquals(40L, viewModel.list.total.amountMinor)
+
+        viewModel.closeAmount()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.amountList)
+        assertEquals(1, viewModel.options.selectedCount)
+    }
+
+    @Test
+    fun alEditarOEliminarLaListaSeActualiza_yPuedeQuedarVacia() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+        val food = viewModel.content.report.groups.first { it.key == GroupKey.OfCategory("c-food") }
+        viewModel.openAmount(food)
+        advanceUntilIdle()
+
+        publish(dec, mov(250).copy(id = "a", categoryId = "c-food"))
+        advanceUntilIdle()
+        assertEquals(250L, viewModel.list.total.amountMinor)
+
+        publish(dec)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.list.days.isEmpty())
+        assertEquals(0L, viewModel.list.total.amountMinor)
+        assertEquals("Comida", viewModel.list.group?.name)
+    }
+
+    @Test
+    fun cadaMontoAbiertoEmpiezaArriba() = runTest {
+        publishFilterData()
+        val viewModel = viewModel()
+        viewModel.openAmount(null)
+        val first = viewModel.amountListState
+
+        viewModel.closeAmount()
+        viewModel.openAmount(null)
+
+        assertTrue(first !== viewModel.amountListState)
     }
 }

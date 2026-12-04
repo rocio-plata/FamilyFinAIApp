@@ -794,6 +794,9 @@
     <string name="reports_loading">Cargando el reporte…</string>
     <string name="reports_error">No se pudo cargar el reporte</string>
     <string name="reports_retry">Reintentar</string>
+    <string name="reports_amount_open">Ver movimientos</string>
+    <string name="reports_amount_back">Volver al reporte</string>
+    <string name="reports_amount_empty">Ya no hay movimientos en este monto.</string>
     <string name="reports_filters">Filtros</string>
     <string name="reports_filters_count">Filtros (%1$d)</string>
     <string name="reports_filters_clear">Quitar filtros</string>

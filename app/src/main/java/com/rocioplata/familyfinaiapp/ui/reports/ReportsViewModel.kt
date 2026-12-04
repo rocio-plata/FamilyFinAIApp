@@ -1,11 +1,16 @@
 package com.rocioplata.familyfinaiapp.ui.reports
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryResult
+import com.rocioplata.familyfinaiapp.domain.members.FamilyMember
+import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
+import com.rocioplata.familyfinaiapp.domain.money.sum
+import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementResult
@@ -19,11 +24,13 @@ import com.rocioplata.familyfinaiapp.domain.reports.ReportCalculator
 import com.rocioplata.familyfinaiapp.domain.reports.ReportCatalog
 import com.rocioplata.familyfinaiapp.domain.reports.ReportFilterOptions
 import com.rocioplata.familyfinaiapp.domain.reports.ReportFilters
+import com.rocioplata.familyfinaiapp.domain.reports.ReportGroup
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
 import com.rocioplata.familyfinaiapp.domain.reports.ReportQuery
 import com.rocioplata.familyfinaiapp.domain.reports.ReportResult
 import com.rocioplata.familyfinaiapp.domain.reports.existingIn
 import com.rocioplata.familyfinaiapp.domain.reports.reportFilterOptions
+import com.rocioplata.familyfinaiapp.ui.movements.dayGroupsOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,7 +49,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.time.YearMonth
 
 /**
- * Estado de «Reportes» de una familia (RF-01 a RF-04): mes, tipo, agrupación y filtros, y el desglose calculado con los
+ * Estado de «Reportes» de una familia (RF-01 a RF-05): mes, tipo, agrupación, filtros y el monto abierto, y el desglose calculado con los
  * movimientos y catálogos de los repositorios, sin llamadas ni caché propias. La selección vive aquí: sobrevive a
  * girar la pantalla y a cambiar de pestaña. Se crea con una clave que incluye la sesión, la familia, las veces que
  * cambió la familia activa y la moneda.
@@ -52,15 +59,23 @@ class ReportsViewModel(
     private val movements: MovementsRepository,
     private val categories: CategoriesRepository,
     private val paymentMethods: PaymentMethodsRepository,
+    private val members: FamilyMembersRepository,
     private val familyId: String,
     /** Moneda de la familia; solo se usa para el total de un mes sin movimientos. */
     private val currency: String?,
+    /** Usuario de la sesión, para marcar «Tú» en la lista de un monto. */
+    private val currentUserId: String?,
     private val dates: MovementDates,
     connectivity: ConnectivityObserver,
     /** El backend dijo que el usuario ya no puede operar en esta familia: que la pantalla la reevalúe. */
     private val onInsufficientRole: () -> Unit = {},
 ) : ViewModel() {
     private val selection = MutableStateFlow(Selection(dates.currentMonth()))
+
+    // La posición de las dos listas vive aquí: abrir un detalle saca la pantalla de la composición.
+    val reportListState = LazyListState()
+    var amountListState = LazyListState()
+        private set
     private val refreshState = MutableStateFlow(RefreshState())
     private val monthJobs = mutableMapOf<YearMonth, Job>()
     private var catalogsJob: Job? = null
@@ -75,8 +90,9 @@ class ReportsViewModel(
     private val catalogs = combine(
         categories.categories(familyId),
         paymentMethods.paymentMethods(familyId),
-    ) { categoryData, methodData -> Catalogs(categoryData, methodData) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Catalogs(CategoriesData(), PaymentMethodsData()))
+        members.members(familyId),
+    ) { categoryData, methodData, memberData -> Catalogs(categoryData, methodData, memberData.members) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Catalogs(CategoriesData(), PaymentMethodsData(), null))
 
     val uiState: StateFlow<ReportsUiState> = combine(
         monthData,
@@ -118,6 +134,14 @@ class ReportsViewModel(
     }
 
     fun selectGrouping(grouping: ReportGrouping) = selection.update { it.copy(grouping = grouping) }
+
+    /** Tocar el total ([group] nulo) o un grupo: se listan sus movimientos desde el principio (RF-05). */
+    fun openAmount(group: ReportGroup?) {
+        amountListState = LazyListState()
+        selection.update { it.copy(openAmount = OpenAmount(group)) }
+    }
+
+    fun closeAmount() = selection.update { it.copy(openAmount = null) }
 
     fun openFilters() = selection.update { it.copy(isFilterSheetOpen = true) }
 
@@ -183,6 +207,8 @@ class ReportsViewModel(
     private fun refreshCatalogs() {
         if (catalogsJob?.isActive == true) return
         refreshState.update { it.copy(catalogsFailed = false, isLoadingCatalogs = true) }
+        // Los miembros solo dicen quién registró cada movimiento: su fallo no impide ver el reporte.
+        viewModelScope.launch { members.refresh(familyId) }
         catalogsJob = viewModelScope.launch {
             val categoriesJob = launch {
                 if (categories.refresh(familyId) is CategoryResult.Failure) markCatalogsFailed()
@@ -204,6 +230,7 @@ class ReportsViewModel(
         selected: Selection,
         content: ReportsContentState,
         filterOptions: ReportFilterOptions = ReportFilterOptions(),
+        amountList: ReportAmountList? = null,
     ) = ReportsUiState(
         month = selected.month,
         canGoNext = canGoNext(selected.month),
@@ -213,6 +240,7 @@ class ReportsViewModel(
         content = content,
         filterOptions = filterOptions,
         isFilterSheetOpen = selected.isFilterSheetOpen,
+        amountList = amountList,
     )
 
     private fun buildState(
@@ -234,7 +262,38 @@ class ReportsViewModel(
             buildContent(data.data, catalog, selected, filters, refresh)
         }
         val options = catalog?.let { reportFilterOptions(selected.type, filters, it, rows) } ?: ReportFilterOptions()
-        return stateOf(selected, content, options)
+        val open = selected.openAmount
+        val amountList = if (open != null && catalog != null && content is ReportsContentState.Content) {
+            amountListOf(open, content, rows, catalog, ReportQuery(selected.type, selected.grouping, filters), catalogs.members)
+        } else {
+            null
+        }
+        return stateOf(selected, content, options, amountList)
+    }
+
+    private fun amountListOf(
+        open: OpenAmount,
+        content: ReportsContentState.Content,
+        rows: List<Movement>,
+        catalog: ReportCatalog,
+        query: ReportQuery,
+        memberList: List<FamilyMember>?,
+    ): ReportAmountList {
+        val currency = content.report.total.currency
+        val listed = ReportCalculator.movementsOf(rows, query, catalog, open.group?.key)
+        return ReportAmountList(
+            // El grupo vigente, por si cambió su nombre; si se quedó sin montos, el que se tocó.
+            group = open.group?.let { tapped -> content.report.groups.firstOrNull { it.key == tapped.key } ?: tapped },
+            total = listed.map { it.amount }.sum(currency),
+            days = dayGroupsOf(
+                listed,
+                catalog.categories.associateBy { it.id },
+                catalog.paymentMethods.associateBy { it.id },
+                memberList,
+                currentUserId,
+                currency,
+            ),
+        )
     }
 
     private fun buildContent(
@@ -281,11 +340,18 @@ class ReportsViewModel(
         val grouping: ReportGrouping = ReportGrouping.CATEGORY,
         val filters: ReportFilters = ReportFilters(),
         val isFilterSheetOpen: Boolean = false,
+        val openAmount: OpenAmount? = null,
     )
+
+    private data class OpenAmount(val group: ReportGroup?)
 
     private data class MonthData(val month: YearMonth, val data: MovementsData)
 
-    private data class Catalogs(val categories: CategoriesData, val paymentMethods: PaymentMethodsData)
+    private data class Catalogs(
+        val categories: CategoriesData,
+        val paymentMethods: PaymentMethodsData,
+        val members: List<FamilyMember>?,
+    )
 
     private data class RefreshState(
         val inFlight: Set<YearMonth> = emptySet(),

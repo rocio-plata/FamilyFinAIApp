@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.reports
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +53,7 @@ import java.math.BigDecimal
 import java.time.YearMonth
 
 /**
- * Pestaña «Reportes» (RF-01 a RF-04): mes, tipo, agrupación y filtros, total y montos de cada grupo con su porcentaje. Sin
+ * Pestaña «Reportes» (RF-01 a RF-05): mes, tipo, agrupación y filtros, total y montos de cada grupo con su porcentaje. Sin
  * estado: recibe [state] y callbacks. La selección sigue visible al cargar o fallar.
  */
 @Composable
@@ -63,8 +67,19 @@ fun ReportsContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     filterActions: ReportFilterActions = ReportFilterActions(),
+    onOpenAmount: (ReportGroup?) -> Unit = {},
+    onCloseAmount: () -> Unit = {},
+    onMovementClick: (String) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    amountListState: LazyListState = rememberLazyListState(),
 ) {
+    val amountList = state.amountList
+    if (amountList != null) {
+        AmountMovements(amountList, state, amountListState, onCloseAmount, onMovementClick, modifier)
+        return
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize().testTag("reports_screen"),
         contentPadding = PaddingValues(16.dp),
     ) {
@@ -114,7 +129,7 @@ fun ReportsContent(
                         LinearProgressIndicator(Modifier.fillMaxWidth().testTag("reports_refreshing"))
                     }
                 }
-                item(key = "total") { TotalCard(content.report.total, state.type) }
+                item(key = "total") { TotalCard(content.report.total, state.type, onClick = { onOpenAmount(null) }) }
                 if (content.report.isMonthEmpty) {
                     item(key = "empty") {
                         Text(
@@ -129,7 +144,7 @@ fun ReportsContent(
                     item(key = "filter-empty") { FilterEmpty(filterActions.onClear) }
                 }
                 items(content.report.groups, key = { it.key.tag() }) { group ->
-                    GroupRow(group, state.grouping)
+                    GroupRow(group, state.grouping, onClick = { onOpenAmount(group) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -182,8 +197,9 @@ private fun <T> ChoiceRow(
 }
 
 @Composable
-private fun TotalCard(total: Money, type: MovementType) {
+private fun TotalCard(total: Money, type: MovementType, onClick: () -> Unit) {
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("reports_total"),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -204,7 +220,7 @@ private fun TotalCard(total: Money, type: MovementType) {
 }
 
 @Composable
-private fun GroupRow(group: ReportGroup, grouping: ReportGrouping) {
+private fun GroupRow(group: ReportGroup, grouping: ReportGrouping, onClick: () -> Unit) {
     val name = group.name ?: group.key.fallbackNameRes(grouping)?.let { stringResource(it) }.orEmpty()
     val details = listOfNotNull(
         group.categoryName,
@@ -215,6 +231,7 @@ private fun GroupRow(group: ReportGroup, grouping: ReportGrouping) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
+            .clickable(onClickLabel = stringResource(R.string.reports_amount_open), role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(vertical = 12.dp)
             .testTag("reports_group_${group.key.tag()}"),
