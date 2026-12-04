@@ -7,7 +7,6 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMember
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
-import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.sum
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -182,7 +181,14 @@ class MovementsViewModel(
         val visible = all.filter { filter.accepts(it.type) }
         return MovementsListState.Content(
             summary = moneyCurrency?.let { summaryOf(all, it) },
-            groups = groupsOf(visible, catalogs, moneyCurrency),
+            groups = dayGroupsOf(
+                visible,
+                catalogs.categories,
+                catalogs.paymentMethods,
+                catalogs.members,
+                currentUserId,
+                moneyCurrency,
+            ),
             isMonthEmpty = all.isEmpty(),
             isFilterEmpty = all.isNotEmpty() && visible.isEmpty(),
             isStale = data.isStale,
@@ -194,33 +200,6 @@ class MovementsViewModel(
         val income = all.filter { it.type == MovementType.INCOME }.map { it.amount }.sum(currency)
         val expenses = all.filter { it.type == MovementType.EXPENSE }.map { it.amount }.sum(currency)
         return MonthSummary(income, expenses, income - expenses)
-    }
-
-    // El repositorio ya entrega los movimientos por día descendente y `createdAt` descendente: se conserva.
-    private fun groupsOf(visible: List<Movement>, catalogs: Catalogs, currency: String?): List<DayGroup> =
-        visible.groupBy { it.date }.map { (date, movements) ->
-            DayGroup(
-                date = date,
-                subtotal = movements.fold(Money.zero(checkNotNull(currency))) { total, m ->
-                    if (m.type == MovementType.INCOME) total + m.amount else total - m.amount
-                },
-                rows = movements.map { rowOf(it, catalogs) },
-            )
-        }
-
-    private fun rowOf(movement: Movement, catalogs: Catalogs): MovementRow {
-        val category = catalogs.categories[movement.categoryId]
-        return MovementRow(
-            id = movement.id,
-            type = movement.type,
-            title = movement.title,
-            amount = movement.amount,
-            categoryName = category?.name,
-            categoryIcon = category?.icon,
-            tagName = movement.tagId?.let { id -> category?.tags?.firstOrNull { it.id == id }?.name },
-            paymentMethodName = movement.paymentMethodId?.let { catalogs.paymentMethods[it]?.name },
-            recordedBy = resolveMemberLabel(movement.recordedBy, currentUserId, catalogs.members),
-        )
     }
 
     private data class MonthData(val month: YearMonth, val data: MovementsData)

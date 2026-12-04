@@ -3,8 +3,10 @@ package com.rocioplata.familyfinaiapp.domain.dashboard
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.sum
+import com.rocioplata.familyfinaiapp.domain.money.variationOf
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
@@ -130,29 +132,12 @@ object DashboardCalculator {
         val lastDay = if (shown == YearMonth.from(today)) today.dayOfMonth else null
         val currentTotal = current.totalInRange(type, lastDay, currency)
         val previousTotal = previous.totalInRange(type, lastDay, currency)
-        if (previousTotal.amountMinor == 0L) return null
-        val variation = BigDecimal.valueOf(currentTotal.amountMinor - previousTotal.amountMinor)
-            .multiply(BigDecimal(100))
-            .divide(BigDecimal.valueOf(previousTotal.amountMinor), PERCENT_SCALE, RoundingMode.HALF_UP)
-        val direction = when (variation.signum()) {
-            1 -> ChangeDirection.UP
-            -1 -> ChangeDirection.DOWN
-            else -> ChangeDirection.UNCHANGED
-        }
-        return MonthComparison(currentTotal, previousTotal, variation, direction, outcomeOf(direction, type))
+        val variation = variationOf(currentTotal, previousTotal, higherIsBetter = type == MovementType.INCOME)
+            ?: return null
+        return MonthComparison(currentTotal, previousTotal, variation.percent, variation.direction, variation.outcome)
     }
 
     private fun List<Movement>.totalInRange(type: MovementType, lastDay: Int?, currency: String): Money =
         filter { it.type == type && (lastDay == null || it.date.dayOfMonth <= lastDay) }
             .map { it.amount }.sum(currency)
-
-    private fun outcomeOf(direction: ChangeDirection, type: MovementType): ChangeOutcome = when (direction) {
-        ChangeDirection.UNCHANGED -> ChangeOutcome.NEUTRAL
-        ChangeDirection.DOWN ->
-            if (type == MovementType.EXPENSE) ChangeOutcome.FAVORABLE else ChangeOutcome.UNFAVORABLE
-        ChangeDirection.UP ->
-            if (type == MovementType.INCOME) ChangeOutcome.FAVORABLE else ChangeOutcome.UNFAVORABLE
-    }
-
-    private const val PERCENT_SCALE = 1
 }

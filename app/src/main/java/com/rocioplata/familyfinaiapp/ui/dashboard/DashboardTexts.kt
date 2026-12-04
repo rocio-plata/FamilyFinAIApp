@@ -2,9 +2,9 @@ package com.rocioplata.familyfinaiapp.ui.dashboard
 
 import androidx.annotation.StringRes
 import com.rocioplata.familyfinaiapp.R
-import com.rocioplata.familyfinaiapp.domain.dashboard.ChangeDirection
 import com.rocioplata.familyfinaiapp.domain.dashboard.ChartSegment
 import com.rocioplata.familyfinaiapp.domain.dashboard.MonthComparison
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import java.math.BigDecimal
 import java.math.RoundingMode

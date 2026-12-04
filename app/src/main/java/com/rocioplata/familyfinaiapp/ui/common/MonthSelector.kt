@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.common
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,7 +32,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.formatMonth
 import java.time.YearMonth
 
 /**
- * Selector de mes de Inicio y de «Presupuestos»: anterior, mes mostrado, siguiente y «Mes actual». [tagPrefix]
+ * Selector de mes de Inicio, «Presupuestos» y «Reportes»: anterior, mes mostrado, siguiente y «Mes actual». [tagPrefix]
  * distingue los `testTag` de cada pantalla.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -42,9 +43,12 @@ fun MonthSelector(
     isCurrentMonth: Boolean,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onCurrentMonth: () -> Unit,
+    /** Nulo para no ofrecer «Mes actual». */
+    onCurrentMonth: (() -> Unit)?,
     tagPrefix: String,
     modifier: Modifier = Modifier,
+    @StringRes previousDescription: Int = R.string.dashboard_month_previous,
+    @StringRes nextDescription: Int = R.string.dashboard_month_next,
 ) {
     // Con texto grande o poco ancho, «Mes actual» pasa a la línea de abajo en lugar de cortarse.
     FlowRow(
@@ -60,7 +64,7 @@ fun MonthSelector(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onPreviousMonth, modifier = Modifier.testTag("${tagPrefix}_previous_month")) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.dashboard_month_previous))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(previousDescription))
                 }
                 Icon(
                     imageVector = Icons.Filled.CalendarMonth,
@@ -78,16 +82,18 @@ fun MonthSelector(
                     enabled = canGoNext,
                     modifier = Modifier.testTag("${tagPrefix}_next_month"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.dashboard_month_next))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(nextDescription))
                 }
             }
         }
-        OutlinedButton(
-            onClick = onCurrentMonth,
-            enabled = !isCurrentMonth,
-            modifier = Modifier.heightIn(min = 48.dp).testTag("${tagPrefix}_current_month"),
-        ) {
-            Text(stringResource(R.string.dashboard_current_month))
+        if (onCurrentMonth != null) {
+            OutlinedButton(
+                onClick = onCurrentMonth,
+                enabled = !isCurrentMonth,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("${tagPrefix}_current_month"),
+            ) {
+                Text(stringResource(R.string.dashboard_current_month))
+            }
         }
     }
 }
