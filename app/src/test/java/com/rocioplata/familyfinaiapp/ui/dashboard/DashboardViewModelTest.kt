@@ -4,8 +4,8 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
-import com.rocioplata.familyfinaiapp.domain.dashboard.ChangeDirection
-import com.rocioplata.familyfinaiapp.domain.dashboard.ChangeOutcome
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
+import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates

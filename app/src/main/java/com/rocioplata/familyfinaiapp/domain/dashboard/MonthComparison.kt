@@ -1,13 +1,9 @@
 package com.rocioplata.familyfinaiapp.domain.dashboard
 
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
+import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import java.math.BigDecimal
-
-/** Hacia dónde se movió el total del tipo activo respecto del mes anterior. */
-enum class ChangeDirection { UP, DOWN, UNCHANGED }
-
-/** Si el cambio es bueno o malo para la familia: gastos que bajan o ingresos que suben son favorables (RF-06). */
-enum class ChangeOutcome { FAVORABLE, UNFAVORABLE, NEUTRAL }
 
 /**
  * Comparación del total del tipo activo con el mes anterior (RF-06): el indicador «−4,8 % vs mes anterior».

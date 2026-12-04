@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.domain.dashboard
 
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
+import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType

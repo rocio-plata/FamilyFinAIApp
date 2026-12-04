@@ -18,19 +18,19 @@ la persona lo pide.
 
 ## Preparación (extracciones sin cambio de comportamiento)
 
-- [ ] **T-01 · Extraer el cálculo de variación**
+- [x] **T-01 · Extraer el cálculo de variación**
   - **Cubre:** RF-06 (base) · **Depende de:** —
   - **Alcance:** `domain/money/Variation.kt` (porcentaje con 1 decimal, dirección y favorable/desfavorable); `DashboardCalculator` pasa a usarlo.
   - **Validación:** tests de `MonthComparisonTest`, `DashboardCalculatorTest` y `DashboardViewModelTest` sin modificarlos.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `domain/money/Variation.kt` con `Variation`, `variationOf` y los enums `ChangeDirection` y `ChangeOutcome`, que se mueven desde `domain/dashboard`; por ese traslado, tres tests del dashboard y `DashboardContentTest` cambian solo sus `import` (ninguna aserción). La resta pasa a hacerse en `BigDecimal`. `MonthComparisonTest`, `DashboardCalculatorTest`, `DashboardViewModelTest`, `DashboardTextsTest` y `CategoryBreakdownTest` sin fallos; `DashboardContentTest` pasa en el emulador.
 
-- [ ] **T-02 · Extraer las filas de movimientos**
+- [x] **T-02 · Extraer las filas de movimientos**
   - **Cubre:** RF-05 (base) · **Depende de:** —
   - **Alcance:** `ui/movements/MovementRows.kt`: filas, cabecera de día y construcción de grupos; `MovementsContent` y `MovementsViewModel` pasan a usarlo.
   - **Validación:** `assembleDebug`; tests de `MovementsViewModelTest` y, en el emulador, `MovementsContentTest`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-04. `ui/movements/MovementRows.kt`: `dayGroupsOf`, `LazyListScope.dayGroups` y los composables de fila movidos sin cambios; `testTag` iguales. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`: correcto, 1846 tests, 0 fallos. `MovementsContentTest` y `DashboardContentTest` en el emulador Pixel_9 (API 37): `connectedDebugAndroidTest` correcto. No se revisó la pantalla a ojo.
 
 ## Dominio
 

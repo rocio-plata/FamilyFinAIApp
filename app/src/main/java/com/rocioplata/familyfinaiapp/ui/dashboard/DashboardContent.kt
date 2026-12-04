@@ -67,13 +67,13 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.dashboard.CategoryAmount
 import com.rocioplata.familyfinaiapp.domain.dashboard.CategoryBreakdown
-import com.rocioplata.familyfinaiapp.domain.dashboard.ChangeDirection
-import com.rocioplata.familyfinaiapp.domain.dashboard.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.dashboard.ChartSegment
 import com.rocioplata.familyfinaiapp.domain.dashboard.MonthComparison
 import com.rocioplata.familyfinaiapp.domain.dashboard.MonthTotals
 import com.rocioplata.familyfinaiapp.domain.dashboard.PaymentMethodAmount
 import com.rocioplata.familyfinaiapp.domain.dashboard.PaymentMethodBreakdown
+import com.rocioplata.familyfinaiapp.domain.money.ChangeDirection
+import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
