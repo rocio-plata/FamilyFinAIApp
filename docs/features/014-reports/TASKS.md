@@ -1,0 +1,138 @@
+# TASKS: Reportes
+
+**SPEC:** `docs/features/014-reports/SPEC.md` (Aprobada)
+**PLAN:** `docs/features/014-reports/PLAN.md` (Aprobado)
+
+<!-- Tareas de máx. 20-30 min, en orden de dependencia. Marcar [x] solo tras
+ejecutar la validación y registrar en "Evidencia" el resultado real. Si una
+tarea queda bloqueada, anotar el motivo en "Evidencia". -->
+
+Rama: `feature/014-reports`. Rutas relativas a
+`app/src/main/java/com/rocioplata/familyfinaiapp/` salvo indicación. Los tests JVM
+van en `app/src/test/…` y los de UI en `app/src/androidTest/…`, en el mismo paquete
+que lo que prueban. «Tests de X» significa
+`./gradlew :app:testDebugUnitTest --tests "*X"`.
+
+**Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
+la persona lo pide.
+
+## Preparación (extracciones sin cambio de comportamiento)
+
+- [ ] **T-01 · Extraer el cálculo de variación**
+  - **Cubre:** RF-06 (base) · **Depende de:** —
+  - **Alcance:** `domain/money/Variation.kt` (porcentaje con 1 decimal, dirección y favorable/desfavorable); `DashboardCalculator` pasa a usarlo.
+  - **Validación:** tests de `MonthComparisonTest`, `DashboardCalculatorTest` y `DashboardViewModelTest` sin modificarlos.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-02 · Extraer las filas de movimientos**
+  - **Cubre:** RF-05 (base) · **Depende de:** —
+  - **Alcance:** `ui/movements/MovementRows.kt`: filas, cabecera de día y construcción de grupos; `MovementsContent` y `MovementsViewModel` pasan a usarlo.
+  - **Validación:** `assembleDebug`; tests de `MovementsViewModelTest` y, en el emulador, `MovementsContentTest`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Dominio
+
+- [ ] **T-03 · Filtros, grupos y totales**
+  - **Cubre:** RF-01, RF-03, RF-04 (CA-03, CA-04) · **Depende de:** —
+  - **Alcance:** `domain/reports/ReportModels.kt` y `ReportCalculator.kt`: tipo, filtros (O dentro, Y entre), agrupación, porcentajes, orden, «Sin etiqueta», «Sin medio de pago», «No disponible», archivados y monedas mezcladas.
+  - **Validación:** tests de `ReportCalculatorTest`: suma de grupos igual al total en las tres agrupaciones, combinaciones de filtros, orden y empates, montos grandes, vacío y monedas mezcladas.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-04 · Comparación y serie mensual**
+  - **Cubre:** RF-06, RF-07 (CA-06 a CA-08) · **Depende de:** T-01, T-03
+  - **Alcance:** En `ReportCalculator`: comparación por total y grupo, grupos exclusivos, recorte al día de hoy si interviene el mes en curso, y un valor por mes (o sin datos, o en otra moneda).
+  - **Validación:** tests de `ReportCalculatorTest`: base 0, sin cambio, gasto e ingreso, mes comparado anterior y posterior, día 31 contra mes corto, mes sin movimientos frente a sin datos.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Desglose
+
+- [ ] **T-05 · ViewModel: mes, tipo, agrupación y carga**
+  - **Cubre:** RF-01 a RF-03 (CA-01, CA-02, CA-10, CA-11) · **Depende de:** T-03
+  - **Alcance:** `ui/reports/ReportsViewModel.kt` y `ReportsUiState.kt`: estados, mes sin futuro, refresco por mes (máx. 3 a la vez), reintento, conexión recuperada, rechazo por pertenencia y catálogos sin datos.
+  - **Validación:** tests de `ReportsViewModelTest` con reloj fijo y repositorios falsos.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-06 · Pantalla del desglose y pestaña**
+  - **Cubre:** RF-01 a RF-03 (CA-01) · **Depende de:** T-05
+  - **Alcance:** `ReportsScreen`, `ReportsContent`, `ReportsTexts`, textos; hueco `reportsContent` en `MainScreen` y clave del ViewModel del PLAN.
+  - **Validación:** `assembleDebug`; `MainScreenTest` y `MainScreenBehaviorTest` en el emulador; revisión visual con el backend local.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Filtros
+
+- [ ] **T-07 · Estado de los filtros**
+  - **Cubre:** RF-04 (CA-04, CA-11) · **Depende de:** T-05
+  - **Alcance:** En el ViewModel: valores ofrecidos, selección múltiple, quitar, poda al cambiar categorías o tipo y al desaparecer un valor.
+  - **Validación:** tests de `ReportsViewModelTest`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-08 · Hoja de filtros y fichas activas**
+  - **Cubre:** RF-04 (CA-04) · **Depende de:** T-06, T-07
+  - **Alcance:** `ReportsFilterSheet`, fichas de filtros activos, «Quitar filtros» y estado sin coincidencias; atrás cierra la hoja.
+  - **Validación:** `assembleDebug`; revisión en el emulador.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Movimientos de un monto
+
+- [ ] **T-09 · Lista de un monto y detalle**
+  - **Cubre:** RF-05 (CA-05, CA-09) · **Depende de:** T-02, T-08
+  - **Alcance:** `AmountMovements.kt`: tocar total o grupo, lista exacta con filtros, abrir el detalle, atrás, posición conservada y actualización tras editar o eliminar.
+  - **Validación:** tests de `ReportsViewModelTest`; en el emulador, detalle, edición, cambio de mes, eliminación y regreso.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Comparación
+
+- [ ] **T-10 · Comparar con otro mes**
+  - **Cubre:** RF-06 (CA-06, CA-07) · **Depende de:** T-04, T-06
+  - **Alcance:** Selector del mes comparado (sigue al anterior hasta elegir otro), montos, diferencia y porcentaje en total y grupos, aviso de comparación hasta hoy y mes comparado sin datos.
+  - **Validación:** tests de `ReportsViewModelTest`; revisión en el emulador.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Gráfico
+
+- [ ] **T-11 · Gráfico de 6 o 12 meses**
+  - **Cubre:** RF-07 (CA-08, CA-10) · **Depende de:** T-04, T-06
+  - **Alcance:** `TrendChart.kt` con `Canvas`, alternar 6/12, mes en curso parcial, meses sin datos y equivalente en texto; carga sin bloquear el desglose.
+  - **Validación:** tests de `ReportsViewModelTest`; revisión en el emulador con 6 y 12 meses.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+## Cierre
+
+- [ ] **T-12 · Tests de UI**
+  - **Cubre:** CA-01, CA-04, CA-05, CA-08, CA-12 · **Depende de:** T-09 a T-11
+  - **Alcance:** `ReportsContentTest`: estados, filtros, lista, comparación, gráfico y semántica.
+  - **Validación:** `./gradlew :app:connectedDebugAndroidTest` filtrado por la clase.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-13 · Comprobaciones completas**
+  - **Cubre:** Regresión · **Depende de:** T-12
+  - **Alcance:** Compilación, tests y lint.
+  - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:connectedDebugAndroidTest`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-14 · Prueba de extremo a extremo**
+  - **Cubre:** CA-01 a CA-12 · **Depende de:** T-13
+  - **Alcance:** Emulador con backend local y datos en varios meses: cifras contra «Movimientos», modo avión, rotación, cambio de familia, fuente máxima y TalkBack (la voz la prueba la persona).
+  - **Validación:** resultado por criterio registrado, indicando lo no verificado.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
+
+- [ ] **T-15 · Documentación**
+  - **Cubre:** — · **Depende de:** T-14
+  - **Alcance:** `AGENTS.md`, `docs/ROADMAP.md`, `README.md`.
+  - **Validación:** lectura contra el código; referencias válidas.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** —
