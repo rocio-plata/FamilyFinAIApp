@@ -21,6 +21,12 @@ interface PaymentMethodsRepository {
 
     suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit>
 
+    /**
+     * El medio predeterminado de quien consulta en [familyId], o nulo si no tiene (015). No se guarda: siempre sale del
+     * backend y sin conexión devuelve [PaymentMethodFailure.Offline] sin llamar.
+     */
+    suspend fun defaultPaymentMethodId(familyId: String): PaymentMethodResult<String?>
+
     /** Borra los datos guardados y en memoria al terminar la sesión; no espera a la red. */
     suspend fun clear()
 

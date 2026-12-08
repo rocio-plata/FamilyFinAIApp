@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.rocioplata.familyfinaiapp.data.ai.AiSuggestionsRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.ai.AiSuggestionsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.auth.AuthRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.auth.AuthRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.budgets.BudgetsLocalDataSource
@@ -36,6 +38,7 @@ import com.rocioplata.familyfinaiapp.data.profile.ProfileRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.profile.ProfileRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
+import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.auth.AuthRepository
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsRepository
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
@@ -127,6 +130,7 @@ class AppContainer(context: Context) {
                 movementsRepository.clear()
                 membersRepository.clear()
                 budgetsRepository.clear()
+                aiSuggestionsRepository.clear()
             },
         )
     }
@@ -184,6 +188,15 @@ class AppContainer(context: Context) {
         BudgetsRepositoryImpl(
             remote = BudgetsRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL),
             local = BudgetsLocalDataSource(budgetsCacheStore),
+            sessionProvider = sessionManager,
+            connectivity = connectivityObserver,
+        )
+    }
+
+    val aiSuggestionsRepository: AiSuggestionsRepository by lazy {
+        AiSuggestionsRepositoryImpl(
+            remote = AiSuggestionsRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL, movementDates),
+            movements = movementsRepository,
             sessionProvider = sessionManager,
             connectivity = connectivityObserver,
         )

@@ -28,6 +28,7 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.categories.ColorUpdate
 import com.rocioplata.familyfinaiapp.domain.categories.IconUpdate
 import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementChanges
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementResult
@@ -168,6 +169,7 @@ class BudgetsFormsTest {
         override fun movement(familyId: String, movementId: String) = flowOf(null)
         override suspend fun refresh(familyId: String, month: YearMonth) = MovementResult.Success(Unit)
         override suspend fun createMovement(familyId: String, movement: NewMovement) = error("No se usa")
+        override suspend fun recordCreated(familyId: String, movement: Movement) = error("No se usa")
         override suspend fun editMovement(familyId: String, movementId: String, changes: MovementChanges) =
             error("No se usa")
         override suspend fun deleteMovement(familyId: String, movementId: String) = error("No se usa")

@@ -1,0 +1,382 @@
+package com.rocioplata.familyfinaiapp.data.ai
+
+import com.rocioplata.familyfinaiapp.data.network.SessionAuth
+import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
+import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
+import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.movements.Movement
+import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
+import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
+import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+class AiSuggestionsRemoteDataSourceTest {
+    private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+    private val zone = ZoneId.of("America/Santiago")
+
+    // 2026-12-08 15:00 UTC = 12:00 en Santiago (verano, UTC-3).
+    private val now = Instant.parse("2026-12-08T15:00:00.123456Z")
+    private val today = LocalDate.of(2026, 12, 8)
+    private val dates = MovementDates(Clock.fixed(now, zone))
+    private val requests = mutableListOf<HttpRequestData>()
+
+    private val suggestion = AiSuggestion(
+        id = "s-1",
+        type = MovementType.EXPENSE,
+        amount = Money(18_500, "CLP"),
+        categoryId = "c-1",
+        tagId = null,
+        date = today,
+        title = "Farmacia",
+        confidence = 0.8,
+        expiresAt = Instant.parse("2026-12-09T15:00:00Z"),
+        rawText = "18500 farmacia",
+    )
+
+    private val reviewed = NewMovement(
+        amount = Money(18_000, "CLP"),
+        categoryId = "c-2",
+        tagId = null,
+        paymentMethodId = "p-1",
+        title = "Farmacia Ahumada",
+        note = null,
+        date = today.minusDays(1),
+    )
+
+    private fun source(
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): AiSuggestionsRemoteDataSource {
+        val client = HttpClient(MockEngine { requests += it; handler(it) }) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            install(HttpTimeout)
+            install(SessionAuth) { accessToken = { "tok" } }
+        }
+        return AiSuggestionsRemoteDataSource(client, "http://localhost:3000/", dates)
+    }
+
+    private fun replying(status: HttpStatusCode, body: String = "") = source { respond(body, status, jsonHeaders) }
+
+    private fun suggestionJson(
+        id: String = "s-1",
+        source: String = "TEXT",
+        type: String = "EXPENSE",
+        amount: Long = 18_500,
+        currency: String = "CLP",
+        categoryId: String? = "c-1",
+        occurredOn: String = "2026-12-08T14:00:00.000Z",
+        title: String? = "Farmacia",
+        confidence: String = "0.8",
+        expiresAt: String = "2026-12-09T15:00:00.000Z",
+        rawInput: String? = "18500 farmacia",
+    ) = """{"id":"$id","familyId":"f-1","requestedBy":"u-1","status":"PENDING","source":"$source",""" +
+        """"type":"$type","amount":{"amount":$amount,"currency":"$currency"},""" +
+        """"categoryId":${categoryId.json()},"tagId":null,"occurredOn":"$occurredOn",""" +
+        """"title":${title.json()},"confidence":$confidence,"expiresAt":"$expiresAt"""" +
+        (rawInput?.let { ""","rawInput":"$it"""" } ?: "") + "}"
+
+    private fun movementJson(occurredOn: String = "2026-12-07T15:00:00.000Z") =
+        """{"id":"m-1","type":"EXPENSE","amount":{"amount":18000,"currency":"CLP"},"categoryId":"c-2",""" +
+            """"tagId":null,"paymentMethodId":"p-1","title":"Farmacia Ahumada","note":null,""" +
+            """"occurredOn":"$occurredOn","createdAt":"2026-12-08T15:00:00.000Z"}"""
+
+    private fun error(code: String, details: String = "") =
+        """{"error":"$code","message":"no se lee"${if (details.isEmpty()) "" else ""","details":$details"""}}"""
+
+    private fun String?.json() = this?.let { "\"$it\"" } ?: "null"
+
+    private fun <T> AiSuggestionResult<T>.failure(): AiSuggestionFailure =
+        (this as AiSuggestionResult.Failure).failure
+
+    private fun <T> AiSuggestionResult<T>.value(): T = (this as AiSuggestionResult.Success).value
+
+    private fun HttpRequestData.json(): JsonObject = Json.parseToJsonElement((body as TextContent).text).jsonObject
+
+    @Test
+    fun cuota_pideLaRutaDeLaFamiliaYEnviaBearer() = runTest {
+        val source = replying(
+            HttpStatusCode.OK,
+            """{"limit":30,"used":4,"remaining":26,"resetsAt":"2026-12-09T03:00:00.000Z"}""",
+        )
+
+        val result = source.usage("f-1")
+
+        assertEquals(AiUsage(30, 4, 26, Instant.parse("2026-12-09T03:00:00Z")), result.value())
+        val request = requests.single()
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/families/f-1/ai-usage", request.url.encodedPath)
+        assertEquals("Bearer tok", request.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun pendientes_omitenLasDeReciboYLasMalFormadas() = runTest {
+        val body = "[" + listOf(
+            suggestionJson(),
+            suggestionJson(id = "receipt", source = "RECEIPT", rawInput = null),
+            suggestionJson(id = "bad-type", type = "TRANSFER"),
+            suggestionJson(id = "bad-date", expiresAt = "mañana"),
+        ).joinToString(",") + "]"
+        val source = replying(HttpStatusCode.OK, body)
+
+        val result = source.pending("f-1")
+
+        assertEquals(listOf(suggestion), result.value())
+        assertEquals("/families/f-1/suggestions", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun sugerir_enviaElTextoYConvierteLaRespuesta() = runTest {
+        val source = replying(HttpStatusCode.Created, suggestionJson(categoryId = null, title = null, confidence = "0.5"))
+
+        val result = source.suggest("f-1", "18500 farmacia")
+
+        assertEquals(suggestion.copy(categoryId = null, title = null, confidence = 0.5), result.value())
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/families/f-1/suggestions/text", request.url.encodedPath)
+        assertEquals("\"18500 farmacia\"", request.json()["rawText"].toString())
+    }
+
+    @Test
+    fun sugerir_laFechaPropuestaEsElDiaEnLaZonaDelDispositivo() = runTest {
+        // 02:00 UTC del 9 es el 8 a las 23:00 en Santiago.
+        val source = replying(HttpStatusCode.Created, suggestionJson(occurredOn = "2026-12-09T02:00:00.000Z"))
+
+        assertEquals(today, source.suggest("f-1", "texto").value().date)
+    }
+
+    @Test
+    fun confirmar_enviaTodosLosValoresConEtiquetaNulaExplicitaYSinObservacionVacia() = runTest {
+        val source = replying(HttpStatusCode.Created, movementJson())
+
+        val result = source.confirm("f-1", "s-1", reviewed.copy(note = "  "), recordedBy = "u-1")
+
+        val expected = Movement(
+            id = "m-1",
+            type = MovementType.EXPENSE,
+            amount = Money(18_000, "CLP"),
+            categoryId = "c-2",
+            tagId = null,
+            paymentMethodId = "p-1",
+            title = "Farmacia Ahumada",
+            note = null,
+            date = today.minusDays(1),
+            recordedBy = "u-1",
+            createdAt = Instant.parse("2026-12-08T15:00:00Z"),
+        )
+        assertEquals(expected, result.value())
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/families/f-1/suggestions/s-1/confirm", request.url.encodedPath)
+        val body = request.json()
+        assertEquals("18000", body["amount"].toString())
+        assertEquals("\"CLP\"", body["currency"].toString())
+        assertEquals("\"c-2\"", body["categoryId"].toString())
+        assertEquals(JsonNull, body["tagId"])
+        // Un día pasado se envía a las 12:00 de ese día en la zona del dispositivo.
+        assertEquals("\"2026-12-07T15:00:00Z\"", body["occurredOn"].toString())
+        assertEquals("\"Farmacia Ahumada\"", body["title"].toString())
+        assertEquals("\"p-1\"", body["paymentMethodId"].toString())
+        assertFalse(body.containsKey("note"))
+    }
+
+    @Test
+    fun confirmar_hoyEnviaElInstanteActualYLaObservacionYLaEtiqueta() = runTest {
+        val source = replying(HttpStatusCode.Created, movementJson(occurredOn = "2026-12-08T15:00:00.123Z"))
+
+        source.confirm("f-1", "s-1", reviewed.copy(date = today, tagId = "t-1", note = "remedios"), "u-1")
+
+        val body = requests.single().json()
+        assertEquals("\"2026-12-08T15:00:00.123Z\"", body["occurredOn"].toString())
+        assertEquals("\"t-1\"", body["tagId"].toString())
+        assertEquals("\"remedios\"", body["note"].toString())
+    }
+
+    @Test
+    fun descartar_noEnviaCuerpoNiContentType() = runTest {
+        val source = replying(HttpStatusCode.NoContent)
+
+        assertEquals(Unit, source.discard("f-1", "s-1").value())
+        val request = requests.single()
+        assertEquals(HttpMethod.Delete, request.method)
+        assertEquals("/families/f-1/suggestions/s-1", request.url.encodedPath)
+        assertNull(request.body.contentType)
+        assertNull(request.headers[HttpHeaders.ContentType])
+    }
+
+    @Test
+    fun cuotaAgotada_traeLaHoraDeRenovacion() = runTest {
+        val source = replying(
+            HttpStatusCode.TooManyRequests,
+            error(
+                "AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED",
+                """{"limit":30,"used":30,"resetsAt":"2026-12-09T03:00:00.000Z"}""",
+            ),
+        )
+
+        assertEquals(
+            AiSuggestionFailure.UsageLimit(Instant.parse("2026-12-09T03:00:00Z")),
+            source.suggest("f-1", "texto").failure(),
+        )
+    }
+
+    @Test
+    fun cuotaAgotadaSinDetalles_noTraeHora() = runTest {
+        val source = replying(HttpStatusCode.TooManyRequests, "")
+
+        assertEquals(AiSuggestionFailure.UsageLimit(null), source.suggest("f-1", "texto").failure())
+    }
+
+    @Test
+    fun codigosDeIa_seTraducen() = runTest {
+        val cases = listOf(
+            Triple(HttpStatusCode.BadRequest, "AI_ASSISTANCE.UNPARSEABLE_TEXT", AiSuggestionFailure.Unparseable),
+            Triple(
+                HttpStatusCode.ServiceUnavailable,
+                "AI_ASSISTANCE.PROVIDER_UNAVAILABLE",
+                AiSuggestionFailure.ProviderUnavailable,
+            ),
+            Triple(HttpStatusCode.BadRequest, "AI_ASSISTANCE.SUGGESTION_EXPIRED", AiSuggestionFailure.Gone),
+            Triple(HttpStatusCode.BadRequest, "AI_ASSISTANCE.SUGGESTION_NOT_PENDING", AiSuggestionFailure.Gone),
+            Triple(HttpStatusCode.NotFound, "AI_ASSISTANCE.SUGGESTION_NOT_FOUND", AiSuggestionFailure.Gone),
+            Triple(HttpStatusCode.BadRequest, "AI_ASSISTANCE.CATEGORY_REQUIRED", AiSuggestionFailure.CategoryRequired),
+            Triple(HttpStatusCode.BadRequest, "HTTP.INVALID_REQUEST_BODY", AiSuggestionFailure.InvalidData),
+            Triple(HttpStatusCode.Unauthorized, "AUTH.UNAUTHORIZED", AiSuggestionFailure.Unauthorized),
+            Triple(HttpStatusCode.InternalServerError, "INTERNAL", AiSuggestionFailure.Unknown),
+        )
+
+        cases.forEach { (status, code, expected) ->
+            val source = replying(status, error(code))
+
+            assertEquals(code, expected, source.confirm("f-1", "s-1", reviewed, "u-1").failure())
+        }
+    }
+
+    @Test
+    fun codigosDelAltaDeMovimientos_seTraducenComoEnLa007() = runTest {
+        val cases = listOf(
+            Triple(
+                HttpStatusCode.BadRequest,
+                "FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE",
+                MovementFailure.PaymentMethodUnavailable,
+            ),
+            Triple(
+                HttpStatusCode.NotFound,
+                "FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND",
+                MovementFailure.PaymentMethodUnavailable,
+            ),
+            Triple(HttpStatusCode.BadRequest, "FINANCIAL.CATEGORY_NOT_ACTIVE", MovementFailure.CategoryUnavailable),
+            Triple(
+                HttpStatusCode.BadRequest,
+                "FINANCIAL_TRACKING.TAG_DOES_NOT_BELONG_TO_CATEGORY",
+                MovementFailure.TagUnavailable,
+            ),
+            Triple(HttpStatusCode.Conflict, "SHARED.CURRENCY_MISMATCH", MovementFailure.CurrencyMismatch),
+            Triple(HttpStatusCode.BadRequest, "FINANCIAL_TRACKING.INVALID_NOTE", MovementFailure.InvalidData),
+            Triple(HttpStatusCode.Forbidden, "FAMILY.NOT_A_MEMBER", MovementFailure.NotAllowed),
+        )
+
+        cases.forEach { (status, code, expected) ->
+            val source = replying(status, error(code))
+
+            assertEquals(
+                code,
+                AiSuggestionFailure.Movement(expected),
+                source.confirm("f-1", "s-1", reviewed, "u-1").failure(),
+            )
+        }
+    }
+
+    @Test
+    fun errorSinCuerpo_seTraducePorEstado() = runTest {
+        assertEquals(
+            AiSuggestionFailure.ProviderUnavailable,
+            replying(HttpStatusCode.ServiceUnavailable).suggest("f-1", "texto").failure(),
+        )
+        assertEquals(AiSuggestionFailure.InvalidData, replying(HttpStatusCode.BadRequest).usage("f-1").failure())
+        assertEquals(AiSuggestionFailure.Unknown, replying(HttpStatusCode.BadGateway).pending("f-1").failure())
+        assertEquals(
+            AiSuggestionFailure.Movement(MovementFailure.NotAllowed),
+            replying(HttpStatusCode.Forbidden).discard("f-1", "s-1").failure(),
+        )
+    }
+
+    @Test
+    fun sinRedOTiempoAgotado_esFalloDeRed() = runTest {
+        val offline = source { throw IOException("sin red") }
+        val timeout = source { throw HttpRequestTimeoutException("http://x", 1) }
+
+        assertEquals(AiSuggestionFailure.Network, offline.suggest("f-1", "texto").failure())
+        assertEquals(AiSuggestionFailure.Network, timeout.confirm("f-1", "s-1", reviewed, "u-1").failure())
+    }
+
+    @Test
+    fun datosMalFormados_noSeAceptan() = runTest {
+        assertEquals(
+            AiSuggestionFailure.InvalidData,
+            replying(HttpStatusCode.OK, """{"limit":30}""").usage("f-1").failure(),
+        )
+        assertEquals(
+            AiSuggestionFailure.InvalidData,
+            replying(HttpStatusCode.OK, """{"limit":30,"used":1,"remaining":29,"resetsAt":"x"}""").usage("f-1")
+                .failure(),
+        )
+        assertEquals(AiSuggestionFailure.InvalidData, replying(HttpStatusCode.OK, "{}").pending("f-1").failure())
+        listOf(
+            suggestionJson(confidence = "1.5"),
+            suggestionJson(rawInput = null),
+            suggestionJson(source = "RECEIPT"),
+            suggestionJson(currency = "XXX1"),
+        ).forEach { body ->
+            assertEquals(
+                body,
+                AiSuggestionFailure.InvalidData,
+                replying(HttpStatusCode.Created, body).suggest("f-1", "texto").failure(),
+            )
+        }
+        assertEquals(
+            AiSuggestionFailure.InvalidData,
+            replying(HttpStatusCode.Created, """{"id":"m-1"}""").confirm("f-1", "s-1", reviewed, "u-1").failure(),
+        )
+    }
+
+    @Test
+    fun cancelacion_seRelanza() {
+        val source = source { throw CancellationException("cancelado") }
+
+        assertThrows(CancellationException::class.java) { runBlocking { source.suggest("f-1", "texto") } }
+    }
+}

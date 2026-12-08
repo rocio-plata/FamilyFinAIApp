@@ -368,4 +368,49 @@ class PaymentMethodsRemoteDataSourceTest {
         assertThrows(CancellationException::class.java) { runBlocking { source.deprecatePaymentMethod("f-1", "m-1") } }
         assertThrows(CancellationException::class.java) { runBlocking { source.deletePaymentMethod("f-1", "m-1") } }
     }
+
+    // --- Predeterminado (015) ---
+
+    @Test
+    fun predeterminado_pideLaRutaDelUsuarioYDevuelveElId() = runTest {
+        var path = ""
+        val source = source { request ->
+            path = request.url.encodedPath
+            respond(
+                """{"paymentMethodId":"m-1","paymentMethod":${methodJson("m-1", "Efectivo")}}""",
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+
+        assertEquals("m-1", source.defaultPaymentMethodId("f-1").value())
+        assertEquals("/families/f-1/me/default-payment-method", path)
+    }
+
+    @Test
+    fun predeterminado_sinPredeterminadoEsNulo() = runTest {
+        val source = source(reply(HttpStatusCode.OK, """{"paymentMethodId":null,"paymentMethod":null}"""))
+
+        assertEquals(null, source.defaultPaymentMethodId("f-1").value())
+    }
+
+    @Test
+    fun predeterminado_fallosYDatosMalFormados() = runTest {
+        assertEquals(
+            PaymentMethodFailure.InsufficientRole,
+            source(reply(HttpStatusCode.Forbidden, errorBody("FAMILY.NOT_A_MEMBER"))).defaultPaymentMethodId("f-1")
+                .failure(),
+        )
+        assertEquals(
+            PaymentMethodFailure.Network,
+            source { throw IOException("sin red") }.defaultPaymentMethodId("f-1").failure(),
+        )
+        listOf("{}", """{"paymentMethodId":""}""", "[]").forEach { body ->
+            assertEquals(
+                body,
+                PaymentMethodFailure.InvalidData,
+                source(reply(HttpStatusCode.OK, body)).defaultPaymentMethodId("f-1").failure(),
+            )
+        }
+    }
 }

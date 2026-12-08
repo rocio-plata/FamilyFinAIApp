@@ -117,15 +117,32 @@ class MovementsRepositoryImpl(
         val epoch = currentEpoch()
         val result = remote.createMovement(familyId, movement, session.userId, Instant.ofEpochMilli(clock()))
         if (result is MovementResult.Failure) return result
-        val created = (result as MovementResult.Success).value
-        applyToLoaded(epoch, session.userId) { entries ->
-            val key = Key(familyId, YearMonth.from(created.date))
-            val entry = entries[key] ?: return@applyToLoaded entries
-            entries + (key to entry.copy(movements = sorted(entry.movements + created)))
-        }
-        // Se recuerda aunque el mes no esté cargado: es una preferencia, no un dato del mes.
-        local.saveLastUsedPaymentMethodId(session.userId, familyId, movement.paymentMethodId)
+        record(epoch, session.userId, familyId, (result as MovementResult.Success).value)
         return result
+    }
+
+    override suspend fun recordCreated(familyId: String, movement: Movement) {
+        val session = when (val current = session()) {
+            is MovementResult.Failure -> return
+            is MovementResult.Success -> current.value
+        }
+        record(currentEpoch(), session.userId, familyId, movement)
+    }
+
+    /**
+     * Coloca un movimiento recién creado en el mes cargado de su fecha (si ya estaba por id, lo reemplaza: una
+     * confirmación repetida devuelve el mismo) y recuerda su medio de pago aunque el mes no esté cargado, porque es
+     * una preferencia y no un dato del mes.
+     */
+    private suspend fun record(epoch: Int, userId: String, familyId: String, created: Movement) {
+        applyToLoaded(epoch, userId) { entries ->
+            val withoutOld = replaceMovement(entries, familyId, created.id) { null }
+            val key = Key(familyId, YearMonth.from(created.date))
+            val entry = withoutOld[key] ?: return@applyToLoaded withoutOld
+            withoutOld + (key to entry.copy(movements = sorted(entry.movements + created)))
+        }
+        if (epoch != currentEpoch()) return
+        created.paymentMethodId?.let { local.saveLastUsedPaymentMethodId(userId, familyId, it) }
     }
 
     override suspend fun editMovement(

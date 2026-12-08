@@ -51,40 +51,40 @@ la persona lo pide.
 
 ## Datos
 
-- [ ] **T-04 · Fuente remota de sugerencias**
+- [x] **T-04 · Fuente remota de sugerencias**
   - **Cubre:** RF-02, RF-03, RF-07 a RF-09 (CA-07, CA-13, CA-14) · **Depende de:** T-02
   - **Alcance:** `data/ai/AiSuggestionsRemoteDataSource.kt`: las cinco rutas de §3.7; cuerpo completo de `confirm` (`tagId` nulo explícito, `note` solo si hay, `occurredOn` con `MovementDates`); respuesta de `confirm` convertida con el mapeo de movimientos (expuesto desde `MovementsRemoteDataSource`); errores `AI_ASSISTANCE.*` y los de movimientos; 429 con `details.resetsAt`; sugerencias de recibo y mal formadas omitidas; `DELETE` sin `Content-Type`; relanza `CancellationException`.
   - **Validación:** tests de `AiSuggestionsRemoteDataSourceTest` con `ktor-client-mock`: petición y respuesta de cada ruta, cada código, red, tiempo agotado y datos mal formados; `MovementsRemoteDataSourceTest` sigue en verde.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `data/ai/AiSuggestionsRemoteDataSource.kt` con `usage`, `pending`, `suggest`, `confirm` y `discard`. El mapeo de movimientos (`MovementDto`, `MoneyDto`, `movementTypeOf`) y la traducción de sus fallos (`movementFailureOf`) pasan de privados en `MovementsRemoteDataSource` a `data/movements/MovementJson.kt` (`internal`), sin cambiar su comportamiento. Leyendo el backend (`87fa7ef`, `serializeFinancialItem`): la respuesta de `confirm` trae `createdAt` pero no `recordedBy`, así que `confirm` recibe el `userId` de quien confirma (como `createMovement`). Los códigos `FINANCIAL_TRACKING.*`, `FINANCIAL.*`, `SHARED.*` y el 403 se devuelven como `Movement(MovementFailure)`; un 429 sin cuerpo es `UsageLimit(null)` y un 503 sin cuerpo, `ProviderUnavailable`. «Sugerir» tiene 30 s de tiempo máximo (el backend espera al proveedor hasta 15 s); el resto, 15 s. `./gradlew :app:testDebugUnitTest --tests "…data.ai.AiSuggestionsRemoteDataSourceTest" --tests "…data.movements.*"`: 15 tests nuevos y 121 de movimientos (47 de `MovementsRemoteDataSourceTest`), 0 fallos.
 
-- [ ] **T-05 · Medio de pago predeterminado**
+- [x] **T-05 · Medio de pago predeterminado**
   - **Cubre:** RF-05 (CA-18) · **Depende de:** T-01
   - **Alcance:** `defaultPaymentMethodId(familyId)` en `PaymentMethodsRepository`, su implementación y `PaymentMethodsRemoteDataSource` (`GET …/me/default-payment-method`, `null` sin predeterminado; sin conexión, `Offline` sin llamar; sin caché).
   - **Validación:** tests del data source y del repositorio: con predeterminado, sin él, offline, 403 y red; regresión de medios de pago en verde.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `PaymentMethodsRemoteDataSource.defaultPaymentMethodId` (`GET …/me/default-payment-method`; solo lee `paymentMethodId`, `null` sin predeterminado, vacío = `InvalidData`) y `PaymentMethodsRepository.defaultPaymentMethodId` (sin conexión `Offline` sin llamar; sin caché ni memoria). `FAMILY.NOT_A_MEMBER` se traduce ahora a `InsufficientRole` en todas las rutas de medios de pago, para que la interfaz vuelva a consultar la cabecera como con el rol. Falsos actualizados (`Fakes.kt` con `defaultResult`, `PaymentMethodsViewModelTest`). `./gradlew :app:testDebugUnitTest --tests "…data.paymentmethods.*" --tests "…ui.paymentmethods.*"`: 6 tests nuevos (con y sin predeterminado, mal formado, offline, 403 y red); 136 de medios de pago, 0 fallos.
 
-- [ ] **T-06 · Comprobar el contrato contra el backend local**
+- [x] **T-06 · Comprobar el contrato contra el backend local**
   - **Cubre:** riesgo del PLAN · **Depende de:** T-04, T-05
   - **Alcance:** por peticiones al backend local con IA real: cuota, sugerir (gasto e ingreso, con y sin categoría), pendientes, confirmar con medio y observaciones, reintentar la confirmación, descartar, vencida o ya resuelta, y medio predeterminado. Sin código.
   - **Validación:** cada respuesta coincide con lo que esperan T-04 y T-05; las diferencias se anotan en `BACKEND_GAPS.md`.
   - **Hecho cuando:** la validación pasa o las diferencias quedan registradas y consultadas.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. Backend local en `:3000` (`main` `87fa7ef`, `AI_PROVIDER=groq`) con base de datos local y las 18 migraciones, cuenta `DEV_TEST*`. (Un primer intento con la base alojada falló con `500` en sugerir y pendientes porque le faltaba la migración `0017`; se descartó y se registró allí una cuenta `DEV_TEST3*` que la base local no tiene.) Resultados, todos como esperan T-04 y T-05: cuota `{limit:30, used:0, remaining:30, resetsAt:"2026-12-09T03:00:00.000Z"}` y `used:3` tras tres sugerencias (el texto sin monto no gasta cuota); predeterminado `{paymentMethodId:…}`; sugerir gasto (`EXPENSE`, categoría, título, confianza 0,9), ingreso (`INCOME`, categoría, `title:null`, 0,8) y sin categoría (`categoryId:null`, 0,5), siempre `source:TEXT`, `rawInput`, `tagId:null` y `expiresAt` a 24 h; sin monto `400 UNPARSEABLE_TEXT`; `GET …/suggestions` con las tres; confirmar con medio, observaciones y `tagId:null` → `201` con `id, type, amount, categoryId, tagId, paymentMethodId, title, note, occurredOn, createdAt` (sin `recordedBy`, como se vio en T-04); reintentar → `201` con el mismo id; descartar → `204` y otra vez `400 SUGGESTION_NOT_PENDING`; confirmar descartada `400 SUGGESTION_NOT_PENDING`; inexistente `404 SUGGESTION_NOT_FOUND`; sin categoría `400 CATEGORY_REQUIRED`; tras borrar el movimiento confirmado, confirmar de nuevo `400 SUGGESTION_NOT_PENDING`. Vencida (se adelantó `expires_at` en la base local): sigue apareciendo en `GET …/suggestions` (la app la oculta con `AiReview.visiblePending`) y confirmar o descartar dan `400 SUGGESTION_EXPIRED` (`Gone`: la app la quita de la lista). Los datos de prueba se borraron (movimiento confirmado y pendientes). Sin diferencias que anotar en `BACKEND_GAPS.md`.
 
-- [ ] **T-07 · `recordCreated` en movimientos**
+- [x] **T-07 · `recordCreated` en movimientos**
   - **Cubre:** RF-07 (CA-07, CA-15) · **Depende de:** T-02
   - **Alcance:** `MovementsRepository.recordCreated(familyId, movement)`: añade (o reemplaza por id) el movimiento en el mes cargado, guarda en caché con su `savedAt` y recuerda su medio como último usado; `createMovement` pasa a usar lo mismo tras la red.
   - **Validación:** tests de `MovementsRepositoryImplTest`: mes cargado y no cargado, mismo id dos veces (un solo movimiento), último usado guardado, época tras `clear()`; el resto del archivo sigue en verde.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `MovementsRepository.recordCreated(familyId, movement)`: comparte con `createMovement` el paso posterior a la red (`record`): quita el id de cualquier mes cargado, lo coloca en el mes de su fecha si está cargado (caché con su `savedAt`) y guarda el medio como último usado. Sin sesión no hace nada; tras `clear()` (época distinta) tampoco guarda el último medio, también en `createMovement` (antes lo guardaba aunque la sesión hubiera terminado durante la llamada). Falsos actualizados (`FakeMovements.recorded`, `BudgetsFormsTest`). `./gradlew :app:testDebugUnitTest --tests "…data.movements.*" --tests "…ui.movements.*"`: 4 tests nuevos (mes cargado, mismo id dos veces, mes no cargado, tras terminar la sesión); `MovementsRepositoryImplTest` 61 y el resto de movimientos en verde, 0 fallos.
 
-- [ ] **T-08 · Repositorio de sugerencias y `AppContainer`**
+- [x] **T-08 · Repositorio de sugerencias y `AppContainer`**
   - **Cubre:** RF-07, RF-09 a RF-11 (CA-10, CA-11, CA-13, CA-14) · **Depende de:** T-04, T-07
   - **Alcance:** `data/ai/AiSuggestionsRepositoryImpl.kt`: pendientes en memoria (lista del backend más las creadas; quita confirmadas, descartadas y `Gone`), `Offline` sin llamar, `confirm` → `recordCreated`, `clear()`; alta en `AppContainer` con `clear()` en `onSessionEnded`.
   - **Validación:** tests de `AiSuggestionsRepositoryImplTest` y un `SessionEnd…` del repositorio; `./gradlew :app:assembleDebug :app:testDebugUnitTest`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `data/ai/AiSuggestionsRepositoryImpl.kt`: cuota y pendientes en `MutableStateFlow` (nada en disco); `pending(familia)` es nula hasta la primera recarga; «Sugerir» solo añade a una lista ya cargada y vuelve a consultar la cuota; un 429 deja la cuota en 0 con `resetsAt` (o la consulta si no se conocía); confirmar quita la pendiente y llama a `recordCreated` con el `userId` de la sesión; confirmar o descartar con `Gone` también la quita; sin conexión, `Offline` sin llamar; `clear()` sube una época y descarta lo que llegue después. Alta en `AppContainer` y `clear()` en `onSessionEnded`. Tests: `AiSuggestionsRepositoryImplTest` (14) y `session/SessionEndDuringAiRefreshTest` (1). `./gradlew :app:assembleDebug :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest`: correcto, 86 clases y 1945 tests, 0 fallos.
 
 ## Formulario de revisión
 
