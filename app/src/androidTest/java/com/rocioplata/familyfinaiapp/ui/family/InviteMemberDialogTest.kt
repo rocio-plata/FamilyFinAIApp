@@ -27,10 +27,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
-import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
+import com.rocioplata.familyfinaiapp.ui.common.closeSoftKeyboardOnTopWindow
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,9 +43,12 @@ class InviteMemberDialogTest {
     @get:Rule
     val rule = createComposeRule()
 
-    /** Los campos de estos tests toman el foco: el teclado no debe quedar abierto para el test siguiente de la suite. */
+    /**
+     * Los campos de estos tests toman el foco: el teclado no debe quedar abierto para el test siguiente de la suite.
+     * En la ventana del diálogo: tras cerrar el de descarte el foco aún está volviendo al de invitar.
+     */
     @After
-    fun hideKeyboard() = closeSoftKeyboard()
+    fun hideKeyboard() = rule.closeSoftKeyboardOnTopWindow()
 
     /** Hace de ViewModel: el estado vive fuera de la composición, como en la app. */
     private class Holder(initial: InviteFormState = InviteFormState(email = "", role = FamilyRole.MEMBER)) {

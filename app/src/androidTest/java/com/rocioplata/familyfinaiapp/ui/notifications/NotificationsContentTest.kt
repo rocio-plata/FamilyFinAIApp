@@ -406,7 +406,8 @@ class NotificationsContentTest {
         val holder = show(content(depto).copy(event = NotificationsEvent.Accepted("f-1", "Familia Gómez")))
 
         rule.onNodeWithText("Ahora eres parte de Familia Gómez").assertIsDisplayed()
-        rule.waitUntil(15_000) { holder.consumed == 1 }
+        rule.mainClock.advanceTimeBy(SNACKBAR_LONG_MILLIS)
+        rule.waitUntil(5_000) { holder.consumed == 1 }
 
         assertTrue(holder.switched.isEmpty())
     }
@@ -416,7 +417,8 @@ class NotificationsContentTest {
         val holder = show(content(gomez).copy(event = NotificationsEvent.RespondFailed(FamilyAccessFailure.InvitationExpired)))
 
         rule.onNodeWithText("La invitación venció.").assertIsDisplayed()
-        rule.waitUntil(8_000) { holder.consumed == 1 }
+        rule.mainClock.advanceTimeBy(SNACKBAR_SHORT_MILLIS)
+        rule.waitUntil(5_000) { holder.consumed == 1 }
     }
 
     @Test
@@ -480,5 +482,15 @@ class NotificationsContentTest {
         tag("invitation_family_i-1").assertIsDisplayed()
         tag("notification_text_n-1").assertIsDisplayed()
         rule.onNodeWithText("Rechazar la invitación a Familia Gómez").assertIsDisplayed()
+    }
+
+    private companion object {
+        /**
+         * Duración de `SnackbarDuration.Short` y `Long` en Material 3. El aviso cuenta con el reloj virtual de la prueba, que
+         * `waitUntil` solo avanza un fotograma por consulta: en el emulador 4 o 10 s virtuales tardan más que el tiempo real
+         * de espera, así que se avanza el reloj de una vez.
+         */
+        const val SNACKBAR_SHORT_MILLIS = 4_000L
+        const val SNACKBAR_LONG_MILLIS = 10_000L
     }
 }

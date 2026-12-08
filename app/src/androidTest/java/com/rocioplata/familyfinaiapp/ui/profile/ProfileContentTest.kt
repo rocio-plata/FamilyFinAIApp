@@ -203,7 +203,10 @@ class ProfileContentTest {
         val holder = show(loaded.copy(message = ProfileMessage.LogoutNeedsConnection))
 
         rule.onNodeWithText("Necesitas conexión para cerrar sesión.").assertIsDisplayed()
-        rule.waitUntil(timeoutMillis = 10_000) { holder.consumed == 1 }
+        // El aviso (`SnackbarDuration.Short`, 4 s) cuenta con el reloj virtual, que `waitUntil` solo avanza un fotograma
+        // por consulta: en el emulador eso tarda más que la espera real, así que se avanza el reloj de una vez.
+        rule.mainClock.advanceTimeBy(4_000)
+        rule.waitUntil(timeoutMillis = 5_000) { holder.consumed == 1 }
 
         holder.state = holder.state.copy(message = ProfileMessage.PasswordChanged)
         rule.onNodeWithText("Contraseña actualizada.").assertIsDisplayed()
