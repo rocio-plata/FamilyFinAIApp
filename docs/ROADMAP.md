@@ -39,25 +39,26 @@ las TASKS de cada una.
 | 10 | Categorías reversibles | `010-categories-reversible` | Hecha | Implementada y probada contra el backend local (2026-11-26): reactivar categorías y tags archivados, «Archivada en …» y reordenar categorías (BG-01, BG-03 y BG-04 de la 005). Sin verificar a mano: CA-07, CA-09, «sin fecha» de CA-13 y TalkBack real (T-15, T-16) |
 | 11 | Perfil | `011-profile` | Hecha | Adelantada para poder cerrar sesión. El avatar abre «Perfil»: nombre y correo, editar el nombre, cambiar la contraseña y cerrar sesión con confirmación. Probada contra el backend local (2026-12-01): CA-01 a CA-15 salvo CA-14 (solo por tests) y el caso «sin familias» de CA-01 (por tests). BG-01: cambiar la contraseña no cierra las demás sesiones (confirmado; a pedir al backend). BG-03: la app no renueva la sesión ante la contraseña actual incorrecta. El medio de pago predeterminado queda fuera hasta que el backend permita leerlo (BG-01 de la 006). Sin verificar: la voz de TalkBack (el emulador no la deja leer) |
 | 12 | Notificaciones | `012-notifications` | Hecha | Centro de notificaciones dentro de la app (sin push ni avisos del sistema): invitaciones recibidas, con aceptar y rechazar, y respuestas a las enviadas, con leída/no leída, «Marcar todas como leídas», carga paginada y contador de no leídas en la campana; sustituye a «Invitaciones». Backend resuelto (BG-01 a BG-07 de la 012, mergeado a `main` del backend) y probado en ejecución con dos cuentas (2026-12-01). Sin verificar: invitación vencida vista en la app, leída en un segundo dispositivo, más de 20 notificaciones contra el backend y la voz de TalkBack (ver `TASKS.md`, T-15) |
-| 13 | Presupuestos | `013-budgets` | Hecha | Consultar, crear, cambiar, quitar y copiar el mes anterior desde la pestaña (T-01 a T-18, 2026-12-03), con prueba de extremo a extremo con dos cuentas. TalkBack con voz probado por la persona. Sin verificar: copiar desde un mes en otra moneda contra el backend. BG-10 (Reportes) corregida en `main` del backend; falta confirmar el despliegue y recalcular los datos descuadrados. El backend (`2da8479`) está en su `main` (PR 167) y desplegado (confirmado el 2026-12-03); la app no se ha probado contra producción |
-| 14 | Reportes | `014-reports` | En curso | Desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico (T-01 a T-15, 2026-12-04). Falta que la persona pruebe TalkBack con voz. Sin verificar: cambio de familia en el emulador. Un test de acceso («atrás del sistema») falló en la suite completa y pasa aislado |
+| 13 | Presupuestos | `013-budgets` | Hecha | Consultar, crear, cambiar, quitar y copiar el mes anterior desde la pestaña (T-01 a T-18, 2026-12-03), con prueba de extremo a extremo con dos cuentas. TalkBack con voz probado por la persona. Sin verificar: copiar desde un mes en otra moneda contra el backend. Backend de presupuestos por mes (`2da8479`, PR 167): en su `main` y desplegado (confirmado el 2026-12-03). BG-10 (acumulados de Reportes, PR 168): corregida en `main` del backend; falta confirmar su despliegue y recalcular los datos descuadrados. La app no se ha probado contra producción |
+| 14 | Reportes | `014-reports` | Hecha | Desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico (T-01 a T-15, 2026-12-04). Sin verificar: TalkBack con voz (lo prueba la persona) y el cambio de familia en el emulador. Un test de acceso («atrás del sistema») falló en la suite completa y pasa aislado |
 | 15 | Registro por texto con IA | `015-ai-text-entry` | Hecha | Implementada y probada de extremo a extremo con IA real y con TalkBack (T-01 a T-18, 2026-12-08): pestaña «IA» (antes «Asistente») con la cuota y las sugerencias pendientes y su propio «+», «Escribir con IA» y revisión con el formulario de la 007 (badge «Sugerido por IA», texto original, avisos de confianza baja y de otra moneda) antes de «Confirmar»; el «+» de Inicio y Movimientos sigue abriendo el alta manual. Brechas del backend BG-01 a BG-10 resueltas en su `main` (`87fa7ef`). Sin verificar en ejecución CA-12 (dos cuentas), CA-19 (cambio de moneda) y la cuota agotada |
-| 16 | Registro por recibo con IA | `ai-receipt-entry` | Pendiente | |
-| 17 | Asistente | `assistant` | Pendiente | |
+| 16 | Dictado por voz en «Escribir con IA» | `016-ai-voice-dictation` | Tareas | SPEC y PLAN aprobados y TASKS derivadas el 2026-12-08. Usa el diálogo de voz del sistema, sin permiso de micrófono ni dependencias nuevas (decidido el 2026-12-08) |
+| 17 | Registro por recibo con IA | `ai-receipt-entry` | Pendiente | |
+| 18 | Asistente | `assistant` | Pendiente | |
 
 ## Detalle por paso
 
-### 1. Andamiaje de la app — Hecha
+### 1. Andamiaje de la app
 
 Estructura base del proyecto, tema y pantalla principal con barra inferior.
 
-### 2. Cabecera principal — Hecha
+### 2. Cabecera principal
 
 Selector de familia activa, contador de invitaciones pendientes, inicial del
 perfil y caché offline de solo lectura. La familia activa vive solo en memoria
 de `MainViewModel`.
 
-### 3. Autenticación y sesión — Hecha
+### 3. Autenticación y sesión
 
 - **Por qué ahora:** todas las funcionalidades necesitan una sesión real y la
   que había era temporal (retirada).
@@ -69,7 +70,7 @@ de `MainViewModel`.
   backend a mensajes.
 - **Backend:** Identity.
 
-### 4. Identidad visual de la app — Hecha
+### 4. Identidad visual de la app
 
 Icono propio del lanzador (adaptativo, redondo y temático), nombre "FamilyFin AI"
 y logo de la pantalla de acceso en variantes clara y oscura, en lugar de los de la
@@ -95,7 +96,7 @@ el sistema muestre el icono nuevo (CA-06).
 - **Depende de:** auth. Puede hacerse en paralelo con categorías.
 - **Backend:** Financial Tracking.
 
-### 7. Movimientos — Hecha
+### 7. Movimientos
 
 - **Por qué ahora:** es el valor central de la app y la base de dashboard,
   presupuestos, reportes e IA.
@@ -138,7 +139,7 @@ el sistema muestre el icono nuevo (CA-06).
 - **Depende de:** categorías (005). Usa lo que el backend publicó el 2026-11-24.
 - **Backend:** Financial Tracking.
 
-### 11. Perfil — Hecha
+### 11. Perfil
 
 - **Por qué ahora:** la app ya sabe cerrar sesión (003) pero no tiene un botón
   para hacerlo; se adelanta desde el último lugar del roadmap.
@@ -184,14 +185,24 @@ el sistema muestre el icono nuevo (CA-06).
 - **Depende de:** movimientos (reutiliza su formulario).
 - **Backend:** AI Assistance.
 
-### 16. Registro por recibo con IA
+### 16. Dictado por voz en «Escribir con IA»
+
+- **Alcance orientativo:** botón «Dictar» en «Escribir con IA» que abre el
+  diálogo de voz del sistema y añade lo reconocido al campo de texto; la persona
+  sigue tocando «Sugerir» y confirmando como en la 015.
+- **Depende de:** registro por texto (015).
+- **Decisiones que fuerza:** el diálogo de voz del sistema en lugar de un
+  reconocedor propio, para no pedir el permiso de micrófono.
+- **Backend:** ninguno nuevo (solo envía texto, como la 015).
+
+### 17. Registro por recibo con IA
 
 - **Alcance orientativo:** foto de recibo → un gasto sugerido por recibo.
 - **Depende de:** registro por texto (mismo flujo de confirmación).
 - **Decisiones que fuerza:** cámara, permisos y compresión previa al envío.
 - **Backend:** AI Assistance.
 
-### 17. Asistente
+### 18. Asistente
 
 - **Alcance orientativo:** consultas en lenguaje natural, insights y
   recomendaciones.
