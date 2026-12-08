@@ -136,30 +136,54 @@ la persona lo pide.
 
 ## Cierre
 
-- [ ] **T-15 · Suite completa**
+- [x] **T-15 · Suite completa**
   - **Cubre:** regresión · **Depende de:** T-14
   - **Alcance:** compilar, tests JVM, lint y tests de UI.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest` con emulador.
   - **Hecho cuando:** todo pasa o los fallos ajenos quedan identificados con evidencia.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (89 clases, 2000 tests, 0 fallos; lint sin errores). `./gradlew :app:connectedDebugAndroidTest` en el emulador Pixel 9 (API 37): 685 tests, 1 fallo y 1 omitido. El fallo, `MovementFormContentTest.backWithTheDiscardDialogOpenKeepsEditing`, fue de foco de ventana del emulador (`RootViewWithoutFocusException`): la clase entera pasó dos veces seguidas por separado (47/47). El omitido es `AuthWiringTest`, que solo corre con credenciales pasadas como argumento.
 
-- [ ] **T-16 · Documentación**
+- [x] **T-16 · Documentación**
   - **Cubre:** documentación del proyecto · **Depende de:** T-15
   - **Alcance:** `AGENTS.md` (arquitectura de IA, cambio del formulario, pestaña «IA» y su «+»), `docs/ROADMAP.md` y `README.md` si corresponde.
   - **Validación:** lectura contra el código implementado.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `AGENTS.md`: nueva sección «Registro por texto con IA» (repositorio en memoria, rutas §3.7, reglas de `AiReview`, reutilización del formulario con `prefill`/`submit`, pestaña y pantalla del texto con sus claves) y navegación (`MovementRoute.AiText`, `openAiText`, `onAiTextExit`, hueco `assistantContent`, el «+» de la pestaña «IA»). `docs/ROADMAP.md` (fila 15) y `README.md` (tabla de funcionalidades). Revisado contra el código.
 
-- [ ] **T-17 · Prueba de extremo a extremo**
+- [x] **T-17 · Prueba de extremo a extremo**
   - **Cubre:** CA-01 a CA-19 · **Depende de:** T-15
   - **Alcance:** recorrido en el emulador con el backend local e IA real: pestaña «IA» y su «+», el «+» de Inicio sin cambios, flujo completo, corrección y confirmación, descartar, retomar pendientes, cuota (bajando `AI_DAILY_LIMIT` en el backend local), modo avión, corte de red al confirmar, sugerencia vencida o resuelta en otra cuenta, dos cuentas en la misma familia (CA-12), cambio de moneda con una pendiente (CA-19), recreación, proceso terminado y fuente máxima.
   - **Validación:** tabla por criterio con resultado y lo que quede sin verificar.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08, en el emulador Pixel 9 (API 37) con el backend local (base local, IA real con Groq) y el usuario de prueba `DEV_TEST`; los datos creados se borraron al terminar.
 
-- [ ] **T-18 · TalkBack con voz**
+  | Criterio | Resultado | Cómo |
+  | --- | --- | --- |
+  | CA-01 | Cumple | Barra con «IA»; su «+» («Escribir con IA») abre la pantalla del texto; el «+» de Inicio y Movimientos («Agregar») y la tarjeta Salud del dashboard abren «Nuevo movimiento». |
+  | CA-02 | Cumple (tests) | Contador «0/500» y «34/500» en ejecución; los límites 500/501 en `AiTextContentTest`. |
+  | CA-03 | Cumple en parte | Restantes y renovación en la pestaña y la pantalla (30 → 21 a lo largo de la prueba; un texto no reconocido y uno sin conexión no gastan). La cuota agotada no se forzó en ejecución (habría que bajar `AI_DAILY_LIMIT` y reiniciar el backend): cubierta por `AiTextViewModelTest` y `AiTextContentTest`. |
+  | CA-04 | Cumple | «Gaste 18500 en farmacia hoy» → gasto, 18500, concepto, Salud, hoy; badge «Sugerido por IA» y «Lo que escribiste». |
+  | CA-05 | Sin verificar en ejecución | La IA real no propone categorías archivadas ni fechas futuras a demanda; cubierto por `AiReviewTest` y `MovementFormSuggestionTest`. |
+  | CA-06 | Cumple | «pague 5000 por algo» (sin categoría) muestra «Revisa los datos: la IA no está segura.»; las de farmacia, restaurante y transporte no. |
+  | CA-07 | Cumple | Monto corregido de 12500 a 13000 y confirmado: Movimientos muestra 13000 el 7 de diciembre en Restaurantes, una sola vez; la sugerencia sale de la lista. |
+  | CA-08 | Cumple | Tres toques seguidos en «Confirmar»: un solo movimiento de 18500 en el backend. |
+  | CA-09 | Cumple | Descartar tras «Sugerir» vuelve al texto con «Sugerencia descartada.»; descartar la abierta desde la lista vuelve a la pestaña con el mismo aviso. |
+  | CA-10 | Cumple | Cerrar la revisión con «X» vuelve al texto con lo escrito; la pendiente aparece en la lista con texto, monto y «Vence en 23 horas»; al tocarla se abre su revisión. |
+  | CA-11 | Cumple | Descartar desde la lista con confirmación: desaparece, «Sugerencia descartada.» y la invitación al «+». |
+  | CA-12 | Sin verificar | Las cuentas de prueba locales no comparten familia; habría que invitar a `DEV_TEST2`. |
+  | CA-13 | Cumple en parte | Modo avión: «Necesitas conexión para usar la IA. Lo escrito se conserva.» sin gastar cuota; «hola que tal»: «No se entendió el texto…» con el texto conservado. Fallo del proveedor y cuota agotada: solo en tests. |
+  | CA-14 | Cumple | Confirmada por la API y su movimiento borrado: al confirmar en la app, «Esa sugerencia ya no está disponible.», vuelve a la pestaña y sale de la lista. Confirmada por la API sin borrar: el backend devuelve el mismo movimiento (idempotente) y la app avisa «Movimiento guardado.» sin duplicar. La vencida que dejó T-06 sigue en `GET /suggestions` y la pestaña no la muestra. |
+  | CA-15 | Cumple en parte | Confirmar en modo avión avisa y conserva la revisión; al volver la conexión «Confirmar» guarda («Movimiento guardado.»). El corte justo después de enviar no se puede provocar con precisión; la idempotencia se probó en T-06. |
+  | CA-16 | Cumple | Recrear la actividad (cambio de tema) con la revisión abierta la conserva, y también el texto; con el proceso terminado en segundo plano se vuelve a Inicio y la sugerencia sigue en la lista. |
+  | CA-17 | Cumple en parte | Fuente al máximo (2,0): la pestaña y la pantalla del texto sin cortes. TalkBack con voz: T-18. |
+  | CA-18 | Cumple en parte | Propone el último usado (Efectivo). Archivado con predeterminado y sin ninguno: solo en `MovementFormSuggestionTest`. |
+  | CA-19 | Sin verificar en ejecución | No se cambió la moneda de la familia de prueba; cubierto por `AiReviewTest` y `MovementFormSuggestionTest`. |
+
+  Observación: con «con tarjeta de credito» en el texto el medio propuesto siguió siendo el último usado, como fija RF-05 (la IA no propone medio de pago).
+
+- [x] **T-18 · TalkBack con voz**
   - **Cubre:** CA-17 · **Depende de:** T-17
   - **Alcance:** la persona recorre el flujo con TalkBack (el emulador no deja leer la voz).
   - **Validación:** confirmación de la persona.
   - **Hecho cuando:** la persona lo confirma.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. La persona recorrió el flujo con TalkBack en el emulador y confirmó que todo se lee bien («todo probado»).

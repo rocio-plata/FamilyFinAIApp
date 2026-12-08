@@ -250,6 +250,29 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   (no una ruta), usa las filas de `ui/movements/MovementRows.kt` y abre el detalle con la ruta existente.
   `ReportsContent` es stateless y ocupa el hueco `reportsContent` de `MainScreen`; `TrendChart.kt` dibuja las barras
   con `Canvas`, con cada mes escrito y leído como texto.
+- **Registro por texto con IA** (`domain/ai`, `data/ai`, `ui/ai`; 015): la persona escribe un movimiento con sus palabras,
+  el backend propone tipo, monto, categoría, etiqueta, concepto y fecha, y nada se guarda sin «Confirmar». La app no tiene
+  claves ni llamadas a proveedores de IA. `AiSuggestionsRepositoryImpl` (`usage`, `pending(familia)`, `refreshUsage`,
+  `refreshPending`, `suggest`, `confirm`, `discard`) devuelve `AiSuggestionResult` con un `AiSuggestionFailure` tipado; sin
+  conexión devuelve `Offline` sin llamar y **no guarda nada en disco**: la cuota y las pendientes viven en memoria (se vacían
+  en `onSessionEnded`, con época como las cachés) y las comparten la pestaña y la pantalla del texto. La fuente remota
+  (`AiSuggestionsRemoteDataSource`, §3.7) usa `ai-usage`, `suggestions`, `suggestions/text` (30 s de espera),
+  `…/:id/confirm` y `DELETE …/:id`; un 429 `USAGE_LIMIT_EXCEEDED` trae `details.resetsAt` y deja la cuota en 0, un 503 es
+  `ProviderUnavailable` y `SUGGESTION_EXPIRED`/`NOT_PENDING`/`NOT_FOUND` son `Gone`. `confirm` envía siempre todos los valores
+  revisados (medio de pago incluido, `tagId` nulo explícito, `note` solo si no está vacía), es idempotente en el backend y el
+  movimiento devuelto se aplica con `MovementsRepository.recordCreated` (mismo mapeo que los movimientos, `MovementJson.kt`).
+  `AiReview` fija las reglas: texto de 1 a 500, confianza baja < 0,7, fecha futura recortada a hoy, vencida si `expiresAt` ≤
+  ahora y pendientes visibles por `expiresAt` descendente. **El formulario de la 007 se reutiliza**: `MovementFormViewModel`
+  acepta `prefill` (`MovementPrefill.fromSuggestion`: un monto en otra moneda se deja vacío), `submit` (devuelve
+  `MovementSubmitResult`, con `Gone`), `onSaved` y `onGone`; con `prefill` dice «Revisar sugerencia»/«Confirmar», muestra el
+  badge «Sugerido por IA», el texto original y los avisos, y si el último medio usado no sirve propone el predeterminado
+  (`PaymentMethodsRepository.defaultPaymentMethodId`, `GET …/me/default-payment-method`). Presentación: la pestaña «IA»
+  (`AiTabViewModel`, clave `main-<generación>-ai-tab-<familia>-<activeFamilyInstance>`) muestra la cuota y las pendientes
+  (texto, monto y «Vence en …»; descartar con confirmación y `busyId`); `AiTextViewModel` (clave
+  `main-<generación>-ai-text-<familia>-<apertura>`) es «Escribir con IA»: texto, cuota, una sugerencia a la vez y la revisión
+  encima como estado (`reviewing` con origen `TEXT` o `LIST` y n.º de revisión en la clave del formulario). Con origen «texto»
+  cerrar, descartar o `Gone` vuelven al texto; con origen «lista» terminan la ruta (`AiTextExit`). Límites del backend en
+  `docs/features/015-ai-text-entry/BACKEND_GAPS.md`.
 - **Color de categoría** (`ui/categories/CategoryColors.kt`, `ui/theme/Color.kt`): el backend guarda una clave de
   paleta en `color` (1 a 40 caracteres, `null` para quitarla; BG-01 de la 008). La paleta tiene 16 claves con valores
   claro/oscuro. Una clave nula o desconocida usa un color de respaldo estable por posición entre las categorías del
@@ -351,7 +374,8 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   inferiores son el enum `MainDestination` (su orden es el de la barra); la pestaña Movimientos muestra
   `MovementsScreen` mediante el hueco `movementsContent` de `MainScreen` (nulo en los tests de UI, que usan
   `TabPlaceholder`) y la pestaña Presupuestos, `BudgetsScreen` mediante `budgetsContent`
-  y la pestaña Reportes, `ReportsScreen` mediante `reportsContent`. La gestión de categorías
+  y la pestaña Reportes, `ReportsScreen` mediante `reportsContent`; la quinta pestaña (`MainDestination.Assistant`, rotulada
+  «IA») muestra `AiTabScreen` mediante `assistantContent`. La gestión de categorías
   (`CategoriesRoute`: listado, alta o edición) y la de medios de pago (`PaymentMethodsRoute`) son
   rutas **en memoria** de `MainViewModel` (`managementRoute`, ligada a la familia con la que se
   abrió), no pestañas ni una librería de navegación: se abren desde «Gestionar» en Inicio, ocultan
@@ -362,7 +386,10 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   (alta con categoría y tipo ya elegidos, solo si está activa); `Edit` solo se abre
   desde su `Detail` y atrás desde ella vuelve al detalle, mientras que `Create` y `Detail` vuelven a la pestaña de
   origen. Una edición que mueve el movimiento a otro mes cierra todo de una vez (`closeManagement()`), porque el
-  detalle ya no lo encontraría. `MainViewModel.onInsufficientRole()` vuelve a consultar la cabecera cuando el
+  detalle ya no lo encontraría. `MovementRoute.AiText(suggestionId)` es «Escribir con IA» (015): la abren el «+» de
+  la pestaña «IA» (vacía, `openAiText()`) y tocar una pendiente de su lista (`openAiText(id)`, ya en la revisión); el «+» de Inicio
+  y Movimientos sigue abriendo el alta manual. `MainViewModel.onAiTextExit` vuelve a la pestaña con `MainNotice.AiMovementSaved`,
+  `AiSuggestionDiscarded` o `AiSuggestionGone`, y «Registrar a mano» cambia la ruta por `Create`. `MainViewModel.onInsufficientRole()` vuelve a consultar la cabecera cuando el
   backend rechaza una acción por rol: si el usuario ya no es miembro, la familia desaparece y la ruta se cierra sola.
   Las gestiones de familias son rutas en memoria del mismo estilo (`FamilyRoute.Manage`, `FamilyRoute.Create` y
   `NotificationsRoute`): «Mi familia» está ligada a la familia activa con la que se abrió, mientras que crear familia y

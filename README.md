@@ -168,7 +168,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 12 | Notificaciones: invitaciones recibidas y respuestas | `012-notifications` | ✅ | Family & Access |
 | 13 | Presupuestos | `013-budgets` | ✅ | Budgeting |
 | 14 | Reportes: desglose, filtros, comparación y mes a mes | `014-reports` | 🚧 | Calculado en la app |
-| 15 | Registro por texto con IA | `ai-text-entry` | ⏳ | AI Assistance |
+| 15 | Registro por texto con IA | `015-ai-text-entry` | ✅ | AI Assistance |
 | 16 | Registro por recibo con IA | `ai-receipt-entry` | ⏳ | AI Assistance |
 | 17 | Asistente: chat e insights | `assistant` | ⏳ | AI Assistance |
 
