@@ -35,7 +35,7 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 
 La moneda es la de cada familia (**CLP** por defecto). El dinero se maneja siempre como un entero en la unidad menor de la moneda, nunca como `Double`.
 
-> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado) y ver reportes (desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico mes a mes). El resto (IA, etc.) está por construir: ver la sección *Features y estado*.
+> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado) y ver reportes (desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico mes a mes) y registrar movimientos escribiéndolos o dictándolos con IA (revisión y confirmación antes de guardar). El resto (registro por recibo y asistente) está por construir: ver la sección *Features y estado*.
 
 ----------
 
@@ -169,7 +169,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 13 | Presupuestos | `013-budgets` | ✅ | Budgeting |
 | 14 | Reportes: desglose, filtros, comparación y mes a mes | `014-reports` | ✅ | Calculado en la app |
 | 15 | Registro por texto con IA | `015-ai-text-entry` | ✅ | AI Assistance |
-| 16 | Dictado por voz en «Escribir con IA» | `016-ai-voice-dictation` | 📝 | — |
+| 16 | Dictado por voz en «Escribir con IA» | `016-ai-voice-dictation` | ✅ | — |
 | 17 | Registro por recibo con IA | `ai-receipt-entry` | ⏳ | AI Assistance |
 | 18 | Asistente: chat e insights | `assistant` | ⏳ | AI Assistance |
 
@@ -326,7 +326,7 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 13 (presupuestos) | ✅ probada de extremo a extremo contra el backend local, TalkBack incluido. El backend con presupuestos por mes ya está desplegado |
 | Feature 14 (reportes) | ✅ implementada y probada; sin verificar TalkBack con voz y el cambio de familia en el emulador |
 | Feature 15 (registro por texto con IA) | ✅ probada de extremo a extremo con IA real y TalkBack |
-| Feature 16 (dictado por voz) | 📝 SPEC aprobada |
+| Feature 16 (dictado por voz) | ✅ probada en el emulador; falta el dictado con voz real y TalkBack en un dispositivo |
 | Features 17 y 18 (registro por recibo con IA, asistente) | ⏳ pendientes |
 | Pruebas | Unas 1.800 pruebas JVM y unas 650 instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |

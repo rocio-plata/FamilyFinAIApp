@@ -17,7 +17,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los de UI, con
 de la 015). Para las pruebas manuales, un emulador con Google Play y el micrófono del
 host activado.
 
-**Estado (2026-12-08):** derivado del PLAN aprobado.
+**Estado (2026-12-08):** T-01 a T-08 hechas. Sin verificar: el dictado con voz real (el micrófono del host no funcionó en el emulador), el reconocimiento en español y TalkBack con voz; los prueba la persona en un dispositivo.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -70,16 +70,27 @@ la persona lo pide.
 
 ## Prueba en el emulador y cierre
 
-- [ ] **T-07 · Prueba manual en el emulador**
+- [x] **T-07 · Prueba manual en el emulador**
   - **Cubre:** CA-01 a CA-10 · **Depende de:** T-06
   - **Alcance:** emulador con Google Play, backend local y micrófono del host: dictar con el campo vacío y con texto, pasar de 500 y recortar, cancelar, hablar en silencio, modo avión (con y sin modelo sin conexión), cambiar el tema con el diálogo abierto, servicio de voz desactivado, fuente máxima. Anotar qué devuelve el diálogo ante sus propios errores (riesgo del PLAN). TalkBack con voz lo prueba la persona.
   - **Validación:** tabla por criterio con resultado y captura, o «no verificado» con su motivo.
   - **Hecho cuando:** cada criterio está verificado o marcado como no verificado con su motivo.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-08. Emulador `Pixel_9` (API 37, en inglés de EE. UU.) con la app debug, el backend local (`adb reverse`) y una cuenta de prueba; diálogo de voz de Speech Services de Google (`com.google.android.tts`). Al terminar se dejaron restaurados la fuente (1.0), el tema claro, el modo avión desactivado y Speech Services activado.
+    - CA-01: verificado. «Dictar» aparece dentro del campo y abre el diálogo del sistema con la indicación «Di el gasto o el ingreso», sin pedir permisos (el manifiesto fusionado no tiene `RECORD_AUDIO`, T-04). El diálogo usa el idioma del dispositivo (inglés de EE. UU.), como pide RF-05.
+    - CA-02: verificado. Con Speech Services desactivado con la app en segundo plano, al volver no hay botón y el aviso de privacidad es el de la 015; al reactivarlo y volver, el botón reaparece. Si se desactiva con la app en primer plano, el botón sigue hasta tocarlo: entonces aparece «No se entendió. Intenta de nuevo o escríbelo.» y el botón desaparece (camino de `ActivityNotFoundException`; `START … result code=-91` en logcat).
+    - CA-03 y CA-05 con voz real: **no verificados**. El micrófono del host no funcionó en el emulador aunque la persona activó «Virtual microphone uses host audio input»; quedan para una prueba de la persona en un dispositivo. Cubiertos por tests: `AiReviewTest`, `AiTextViewModelTest` y `AiTextLifecycleTest.loDictadoSeAnadeAlCampo`.
+    - CA-04: cubierto por tests (`AiTextViewModelTest`); sin voz real no se pudo ver en el emulador.
+    - CA-06: cubierto por tests de UI (`AiTextContentTest`); no se forzó una sugerencia lenta a mano.
+    - CA-07: verificado en parte. Cancelar con atrás no cambia el campo ni avisa. Sin audio, el diálogo muestra su propio error («Didn't catch that. Try speaking again.») y al cerrarlo la app recibe `RESULT_CANCELED`, sin aviso propio: se confirma el riesgo del PLAN (el aviso es el del sistema). En modo avión el diálogo se abre y escucha (hay modelo sin conexión en inglés) y al cerrarlo no hay aviso. El aviso de la app ante un código de error se vio en el caso de CA-02 y está cubierto por `VoiceDictationTest`.
+    - CA-08: verificado. Aviso ampliado con «Dictar» disponible y el de la 015 sin él.
+    - CA-09: verificado en parte. Con «almuerzo» escrito y el diálogo abierto, al cambiar el tema del sistema la app se recrea (ventana nueva, tema oscuro) y al volver conserva «almuerzo» y el contador 8/500, sin errores. Que lo dictado se añada tras recrear no se pudo ver sin voz real; lo cubre `AiTextLifecycleTest.conElDialogoAbierto_recrearYTerminarDeDictar_anadeElTexto`.
+    - CA-10: verificado en parte. Con la fuente al 200 % el botón sigue dentro del campo y el contador y el aviso de privacidad se ven completos (la pantalla se desplaza). El nodo se anuncia como «Dictar». **No verificado: TalkBack con voz** (lo prueba la persona).
+    - Foco: el campo conserva el foco al volver del diálogo, así que no hizo falta pedirlo de nuevo (PLAN, T-06).
+    - Incidencias de la prueba, no de la app: una vez apareció en el campo un texto que no se escribió («Compra en El supermercado por »), insertado por el teclado al tocar una sugerencia; y con el campo vacío y sin teclado, el «atrás» del script cerró la pantalla, como corresponde.
 
-- [ ] **T-08 · Regresión completa y documentación final**
+- [x] **T-08 · Regresión completa y documentación final**
   - **Cubre:** — · **Depende de:** T-07
   - **Alcance:** suite JVM e instrumentada completas y lint; `AGENTS.md` (dictado en el apartado del registro por texto con IA), `docs/ROADMAP.md` y `README.md`. `CLAUDE.md` no se toca.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest`; revisar que cada CA apunte a su evidencia.
   - **Hecho cuando:** todo pasa y los documentos coinciden con lo implementado.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-08. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2019 tests JVM, 0 fallos, 0 errores, 0 omitidos; lint con 24 avisos, todos anteriores a la 016. `./gradlew :app:connectedDebugAndroidTest` en `Pixel_9` (API 37), 51 min: 695 tests, 5 fallos, 0 errores, 1 omitido (`AuthWiringTest.login_cabeceraConBearer_sesionPersisteYSeBorra`, ya omitido antes). Todos los de `ui.ai` pasan. **Fallos previos, no de la 016:** `InviteMemberDialogTest.theTypedEmailTheRoleTheErrorAndTheDiscardDialogSurviveRecreation` y `theDiscardDialogOffersToLeaveOrKeepEditing` (la ventana no recupera el foco), `NotificationsContentTest.ignoringTheNoticeDoesNotSwitchTheFamily` y `aRespondFailureShowsItsMessageAndIsConsumed` y `ProfileContentTest.losAvisosSeMuestranUnaVez` (esperas agotadas a que desaparezca un aviso). Fallan igual ejecutando solo esas tres clases y también en `main` antes de la 016 (`8a6b9fb`), en este emulador; la 016 no toca esos archivos. Quedan pendientes como tarea aparte. Documentación: `AGENTS.md` (párrafo «Dictado por voz (016)» en el registro por texto con IA), `docs/ROADMAP.md` (la 016 pasa a «Hecha» con lo no verificado) y `README.md` (✅ y resumen de lo que hace la app). `CLAUDE.md` no se tocó. Cada CA apunta a su evidencia en T-01 a T-07. La app quedó instalada en el emulador (`installDebug`), porque la suite instrumentada la desinstala.
