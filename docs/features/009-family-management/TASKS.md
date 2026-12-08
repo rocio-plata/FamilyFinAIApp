@@ -1,7 +1,7 @@
 # TASKS: Gestión de familias
 
-**SPEC:** `docs/features/009-family-management/SPEC.md` (Aprobada)
-**PLAN:** `docs/features/009-family-management/PLAN.md` (Aprobado)
+**SPEC:** `docs/features/009-family-management/SPEC.md` (Aprobada; ampliación del 2026-12-08 aprobada ese día)
+**PLAN:** `docs/features/009-family-management/PLAN.md` (Aprobado; ampliación del 2026-12-08 aprobada ese día)
 
 <!-- Tareas de máx. 20-30 min, en orden de dependencia. Marcar [x] solo tras
 ejecutar la validación y registrar en "Evidencia" el resultado real. Si una
@@ -240,3 +240,46 @@ ejecución con un Integrante real (T-30).
   - **Validación:** revisar referencias y que cada CA apunte a su evidencia.
   - **Hecho cuando:** los documentos coinciden con lo implementado.
   - **Evidencia:** **Parcial: se escribió con lo implementado hasta T-29; faltan T-30 y T-31 (manuales) y revisar los documentos con sus resultados.** `AGENTS.md`: nuevo apartado «Gestión de familias» (capas, resultados tipados y `Offline`, cabecera como fuente de verdad con versión por recurso, `retainFamilies`/`knownFamilyIds` y la desviación del PLAN, correos solo en memoria, comprobación tras un fallo de red incierto, moneda en las claves de ViewModels, nombres `Received…`, límites BG-01/05/08), la sección de navegación con `FamilyRoute.Manage/Create`, `InvitationsRoute`, selector siempre abierto y aviso `NoLongerMember`, y la nota de tests sobre cerrar el teclado. `docs/ROADMAP.md`: la 009 pasa a «En curso» con sus decisiones. `README.md`: la 008 pasa a ✅ y la 009 a 🚧, y se actualiza el resumen de lo que ya hace la app. `BACKEND_GAPS.md` se actualizó el 2026-11-24 (BG-01, BG-04 y BG-07 resueltas en el backend; BG-06 parcial); el contrato local no se sincronizó. `CLAUDE.md` no se tocó. Pendiente: pasar la 009 a «Hecha» y registrar los resultados de T-24, T-30 y T-31 cuando se hagan.
+
+## Medio de pago predeterminado (ampliación del 2026-12-08)
+
+Cubre RF-26 a RF-29 y CA-33 a CA-37 (SPEC aprobada el 2026-12-08), etapas 11 a 14
+del PLAN. No depende de T-30 a T-32. El `PUT` del backend está leído, no probado
+(BG-11).
+
+- [ ] **T-33 · Guardar el medio predeterminado (datos)**
+  - **Cubre:** RF-27, RF-29 (CA-34, CA-36) · **Depende de:** —
+  - **Alcance:** `PaymentMethodFailure.NotActive`; `PaymentMethodsRemoteDataSource.setDefaultPaymentMethod` (`PUT …/me/default-payment-method` con `{paymentMethodId}`, `204`; `PAYMENT_METHOD_NOT_FOUND` → `NotFound`, `PAYMENT_METHOD_NOT_ACTIVE` → `NotActive`, ambos prefijos; `FAMILY.NOT_A_MEMBER`/rol → `InsufficientRole`; `IOException` → `Network`); `PaymentMethodsRepository.setDefaultPaymentMethod` (sin conexión `Offline` sin llamar; sin memoria ni caché); texto de `NotActive` en `PaymentMethodTexts`; falsos de `ui/movements/Fakes.kt` y `ui/family/FamilyManagementFakes.kt`.
+  - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.data.paymentmethods.*" --tests "com.rocioplata.familyfinaiapp.ui.paymentmethods.*"`: cuerpo y método del `PUT`, `204`, cada código con los dos prefijos, `403`, red y offline sin llamada; regresión de medios de pago y de `ui/ai` en verde.
+  - **Hecho cuando:** los tests pasan y la app compila.
+  - **Evidencia:** —
+- [ ] **T-34 · Sección del predeterminado en el ViewModel (carga)**
+  - **Cubre:** RF-26, RF-28, RF-29 (CA-33, CA-35, CA-36) · **Depende de:** T-33
+  - **Alcance:** `DefaultPaymentMethodSection` (`Loading`, `RequiresConnection`, `Error`, `Content` con id, nombre o «sin predeterminado»/«no disponible» y opciones activas) en `FamilyManagementUiState`; `FamilyManagementViewModel` recibe `PaymentMethodsRepository` y, en cada `refresh()` y para cualquier rol, pide con conexión el predeterminado y el refresco de medios; sin conexión, `RequiresConnection` descartando el valor anterior; `retryDefaultPaymentMethod`; `FamilyManagementScreen` pasa `container.paymentMethodsRepository`.
+  - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.ui.family.*"`: Propietario e Integrante, `null`, id fuera de la lista, sin activos, sin conexión sin llamar, recuperación de la conexión, error y reintento, fallo del refresco de medios con caché previa; los tests existentes de «Mi familia» en verde.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+- [ ] **T-35 · Cambiar el predeterminado en el ViewModel**
+  - **Cubre:** RF-27, RF-29 (CA-30, CA-34, CA-36) · **Depende de:** T-34
+  - **Alcance:** `onDefaultPaymentMethodSelected(id)`: el actual no llama; si no, `opState` ocupado antes de lanzar la corrutina, `PUT` y, con éxito, id nuevo y evento de aviso con el nombre. Errores según la tabla del PLAN: `NotFound`/`NotActive` → aviso y nueva carga de medios y predeterminado; `Network` → aviso y nueva consulta; `Offline` → aviso; `InsufficientRole` → `onInsufficientRole()`; resto → aviso genérico. Eventos nuevos en `FamilyManagementEvent`.
+  - **Validación:** `./gradlew :app:testDebugUnitTest --tests "com.rocioplata.familyfinaiapp.ui.family.*"`: éxito y aviso, mismo medio sin llamada, dos selecciones seguidas con un solo `PUT`, sin otra operación a la vez (rol o quitar en curso), cada fallo con su efecto y anterior conservado.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+- [ ] **T-36 · Campo del predeterminado en «Mi familia»**
+  - **Cubre:** RF-26 a RF-29 (CA-32 a CA-36) · **Depende de:** T-35
+  - **Alcance:** `ui/family/DefaultPaymentMethodField.kt` (nuevo): etiqueta «Medio de pago predeterminado» y `ExposedDropdownMenuBox` de solo lectura con los activos y marca en el actual, progreso mientras guarda, motivo sin opciones, «Requiere conexión», error con «Reintentar»; solo en la tarjeta propia de `FamilyManagementContent`; aviso de éxito y fallos en el `SnackbarHost`; textos en `strings.xml`. Comprobar primero el menú al 200 % de fuente dentro de la lista; si se coloca mal, usar un diálogo con opciones de radio (riesgo del PLAN).
+  - **Validación:** `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.rocioplata.familyfinaiapp.ui.family.FamilyManagementContentTest`: campo solo en la fila propia (Propietario e Integrante), menú con las opciones y el actual anunciado como seleccionado, elegir llama al callback, cada estado con su texto, fuente al 200 % sin cortes, áreas táctiles de 48 dp. `./gradlew :app:assembleDebug`.
+  - **Hecho cuando:** los tests de UI pasan y el campo se ve en el emulador.
+  - **Evidencia:** —
+- [ ] **T-37 · Comprobaciones automáticas de la ampliación**
+  - **Cubre:** Regresión y CA-30, CA-32 · **Depende de:** T-36
+  - **Alcance:** Suite JVM completa, lint e instrumentada de `ui/family`, `ui/paymentmethods` y `ui/ai`; corregir lo que falle.
+  - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y la instrumentada de esos paquetes.
+  - **Hecho cuando:** todo pasa sin avisos nuevos de lint, o cada fallo previo está identificado.
+  - **Evidencia:** —
+- [ ] **T-38 · Prueba en el emulador y documentación de la ampliación**
+  - **Cubre:** CA-33 a CA-37 · **Depende de:** T-37
+  - **Alcance:** Con el backend local: ver el predeterminado como Propietario y como Integrante; cambiarlo, reabrir y revisar una sugerencia de IA sin último medio usado activo; elegir el mismo y cerrar; modo avión y recuperación; archivar el medio elegido desde otra sesión antes de guardar; cambiar y archivar el anterior en «Medios de pago». Anotar los códigos reales del `PUT` en BG-11. Borrar los datos de prueba. Documentación: `AGENTS.md` (apartado de gestión de familias), `docs/ROADMAP.md`, notas en `SPEC.md` de la 006 y la 011 y sus `BACKEND_GAPS.md`, y `403 FAMILY.NOT_A_MEMBER` del `PUT` en `docs/backend/api-contract.md`. `CLAUDE.md` no se toca.
+  - **Validación:** tabla por criterio con resultado y captura; revisar referencias de los documentos.
+  - **Hecho cuando:** cada criterio está verificado o marcado como no verificado con su motivo, y los documentos coinciden con lo implementado.
+  - **Evidencia:** —
