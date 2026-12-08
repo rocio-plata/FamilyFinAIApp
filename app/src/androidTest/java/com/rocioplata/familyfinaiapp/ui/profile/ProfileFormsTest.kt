@@ -32,6 +32,7 @@ import com.rocioplata.familyfinaiapp.domain.profile.ProfileRepository
 import com.rocioplata.familyfinaiapp.domain.profile.ProfileResult
 import com.rocioplata.familyfinaiapp.domain.profile.UserProfile
 import com.rocioplata.familyfinaiapp.session.LogoutResult
+import com.rocioplata.familyfinaiapp.ui.common.closeSoftKeyboardOnTopWindow
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -104,8 +105,9 @@ class ProfileFormsTest {
 
     @After
     fun tearDown() {
-        // Si no, el siguiente test puede encontrar el teclado abierto y `pressBack` no llega a su diálogo.
-        closeSoftKeyboard()
+        // Si no, el siguiente test puede encontrar el teclado abierto y `pressBack` no llega a su diálogo. En la ventana de
+        // arriba: tras recrear la pantalla el diálogo abierto es una ventana nueva que aún no tiene el foco.
+        rule.closeSoftKeyboardOnTopWindow()
     }
 
     private fun nameField() = rule.onNodeWithTag("profile_name_field")
