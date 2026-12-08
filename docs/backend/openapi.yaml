@@ -586,6 +586,27 @@ paths:
         '204': { description: Medio de pago obsoleto }
 
   /families/{familyId}/me/default-payment-method:
+    get:
+      tags: [Financial Tracking]
+      summary: Consulta el medio de pago predeterminado del usuario
+      operationId: getDefaultPaymentMethod
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      responses:
+        '200':
+          description: Medio predeterminado, o ambos campos en null si el usuario no tiene uno
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [paymentMethodId, paymentMethod]
+                properties:
+                  paymentMethodId: { type: [string, 'null'], format: uuid }
+                  paymentMethod:
+                    oneOf:
+                      - { $ref: '#/components/schemas/PaymentMethod' }
+                      - { type: 'null' }
+        '403': { description: FAMILY.NOT_A_MEMBER }
     put:
       tags: [Financial Tracking]
       summary: Define el medio de pago predeterminado del usuario
@@ -1243,6 +1264,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Suggestion' }
+        '400': { description: HTTP.INVALID_REQUEST_BODY o AI_ASSISTANCE.UNPARSEABLE_TEXT }
+        '429': { description: AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED }
+        '503': { description: AI_ASSISTANCE.PROVIDER_UNAVAILABLE (proveedor de IA caido, lento o limitando; reintentable) }
 
   /families/{familyId}/suggestions/receipt:
     post:
@@ -1270,12 +1294,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Suggestion' }
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: HTTP.INVALID_REQUEST_BODY, AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE o AI_ASSISTANCE.UNREADABLE_RECEIPT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { description: AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED }
 
   /families/{familyId}/suggestions/{suggestionId}/confirm:
     post:
       tags: [AI Assistance]
       summary: Confirma una sugerencia y crea el movimiento
+      description: >-
+        Idempotente: si la sugerencia ya fue confirmada responde 201 con el mismo movimiento
+        creado la primera vez, sin crear otro ni aplicar el body.
       operationId: confirmSuggestion
       security: [{ bearerAuth: [] }]
       parameters:
@@ -1293,6 +1324,17 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FinancialItem' }
+        '400':
+          description: >-
+            HTTP.INVALID_REQUEST_BODY, AI_ASSISTANCE.SUGGESTION_NOT_PENDING,
+            AI_ASSISTANCE.SUGGESTION_EXPIRED, AI_ASSISTANCE.CATEGORY_REQUIRED,
+            FINANCIAL_TRACKING.NO_DEFAULT_PAYMENT_METHOD_SET,
+            FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE o FINANCIAL_TRACKING.INVALID_NOTE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: AI_ASSISTANCE.SUGGESTION_NOT_FOUND o FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND }
+        '409': { description: SHARED.CURRENCY_MISMATCH }
 
   /families/{familyId}/suggestions/{suggestionId}:
     delete:
@@ -1638,16 +1680,22 @@ components:
         limit: { type: integer }
         used: { type: integer }
         remaining: { type: integer }
-        resetsAt: { $ref: '#/components/schemas/DateValue' }
+        resetsAt:
+          allOf: [{ $ref: '#/components/schemas/DateValue' }]
+          description: Primer instante del día siguiente en AI_USAGE_TIMEZONE.
     Suggestion:
       type: object
-      required: [id, familyId, requestedBy, status, source, amount, categoryId, tagId, occurredOn, title, confidence, expiresAt]
+      required: [id, familyId, requestedBy, status, source, type, amount, categoryId, tagId, occurredOn, title, confidence, expiresAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         familyId: { $ref: '#/components/schemas/Id' }
         requestedBy: { $ref: '#/components/schemas/Id' }
         status: { type: string }
         source: { type: string, enum: [TEXT, RECEIPT] }
+        type:
+          type: string
+          enum: [EXPENSE, INCOME]
+          description: Tipo propuesto; al confirmar, el tipo final lo decide la categoría.
         amount: { $ref: '#/components/schemas/Money' }
         categoryId: { type: [string, 'null'], format: uuid }
         tagId: { type: [string, 'null'], format: uuid }
@@ -1661,12 +1709,21 @@ components:
     SuggestionEdits:
       type: object
       properties:
-        amount: { type: integer, minimum: 1 }
+        amount:
+          type: integer
+          minimum: 1
+          description: Unidad menor; sin currency se usa la moneda de la sugerencia (la de la familia).
         currency: { $ref: '#/components/schemas/Currency' }
         categoryId: { $ref: '#/components/schemas/Id' }
         tagId: { type: [string, 'null'], format: uuid }
         occurredOn: { $ref: '#/components/schemas/DateValue' }
         title: { type: string, minLength: 1 }
+        paymentMethodId:
+          type: string
+          minLength: 1
+          format: uuid
+          description: Sin él se usa el medio de pago predeterminado del usuario.
+        note: { type: string, maxLength: 500 }
     Error:
       type: object
       required: [error, message]

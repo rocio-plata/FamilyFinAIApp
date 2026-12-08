@@ -78,18 +78,20 @@ y nunca lo recibe por querystring.
 Los períodos de Reporting y Budgeting se resuelven en la zona `REPORTING_TIMEZONE`, cuyo valor
 predeterminado es `America/Santiago`. La consulta `trend` admite como máximo 24 meses.
 
-La confirmación de sugerencias IA responde `201 Created` con el movimiento financiero creado. El
-texto de entrada acepta entre 1 y 500 caracteres y una confirmación sin categoría devuelve
-`AI.CATEGORY_REQUIRED`.
+La confirmación de sugerencias IA responde `201 Created` con el movimiento financiero creado y es
+idempotente: reintentarla devuelve el mismo movimiento. El texto de entrada acepta entre 1 y 500
+caracteres y una confirmación sin categoría devuelve `AI_ASSISTANCE.CATEGORY_REQUIRED`.
 
 `GET /families/:familyId/suggestions` devuelve únicamente las sugerencias `PENDING` del usuario
 autenticado dentro de la familia indicada.
 
 Las sugerencias incluyen `expiresAt` y caducan 24 horas después de su creación. Confirmar o
-descartar una sugerencia vencida devuelve `AI.SUGGESTION_EXPIRED`.
+descartar una sugerencia vencida devuelve `AI_ASSISTANCE.SUGGESTION_EXPIRED`.
 
 `GET /families/:familyId/ai-usage` devuelve `{ limit, used, remaining, resetsAt }`. El límite
-diario predeterminado es 30 sugerencias por usuario y se reinicia según `AI_USAGE_TIMEZONE`.
+diario predeterminado es 30 sugerencias por usuario y se reinicia según `AI_USAGE_TIMEZONE`:
+`resetsAt` es el primer instante del día siguiente en esa zona (p. ej. `04:00Z` en invierno de
+Santiago), el mismo momento en que la cuenta vuelve a cero.
 Los recibos multipart deben usar el campo `file`, pesar como máximo 10 MB y contener JPEG, PNG o
 WebP válidos según su firma de bytes.
 
@@ -611,6 +613,30 @@ Elimina físicamente un medio de pago.
 - **Errores posibles**:
   - `409`: `FINANCIAL_TRACKING.PAYMENT_METHOD_HAS_ASSOCIATED_ITEMS` (no se puede borrar si ya tiene movimientos registrados; debe deprecarse en su lugar).
   - `409`: `FINANCIAL_TRACKING.PAYMENT_METHOD_IS_SOMEONES_DEFAULT` (no se puede borrar si es el medio por defecto de algún miembro).
+
+---
+
+#### `GET /families/:familyId/me/default-payment-method`
+Devuelve el medio de pago predeterminado del usuario autenticado en la familia. Al crear una
+familia, su creador recibe "Efectivo" como predeterminado.
+- **Autenticación**: Bearer Token + Miembro.
+- **Respuesta `200 OK`**:
+  ```json
+  {
+    "paymentMethodId": "m1m2m3m4-0000-4111-8222-111122223333",
+    "paymentMethod": {
+      "id": "m1m2m3m4-0000-4111-8222-111122223333",
+      "familyId": "b1b2b3b4-1111-4222-8333-a1b2c3d4e5f6",
+      "name": "Efectivo",
+      "status": "ACTIVE"
+    }
+  }
+  ```
+  Si el usuario no tiene predeterminado en esa familia, responde `200` con
+  `{ "paymentMethodId": null, "paymentMethod": null }`; en ese caso, registrar un movimiento o
+  confirmar una sugerencia sin `paymentMethodId` devuelve
+  `FINANCIAL_TRACKING.NO_DEFAULT_PAYMENT_METHOD_SET`.
+- **Errores posibles**: `401` sin token, `403 FAMILY.NOT_A_MEMBER`.
 
 ---
 
@@ -1289,16 +1315,20 @@ Procesa una descripción en lenguaje natural y extrae la sugerencia estructurada
     "requestedBy": "d290f1ee-6c54-4b01-90e6-d701748f0851",
     "status": "PENDING",
     "source": "TEXT",
+    "type": "EXPENSE",
     "amount": { "amount": 18500, "currency": "CLP" },
     "categoryId": "c3c4c5c6-0000-4111-8222-abcdefabcdef",
     "tagId": null,
     "occurredOn": "2026-10-12T00:00:00.000Z",
     "title": "Farmacia Ahumada",
-    "confidence": 0.88,
+    "confidence": 0.9,
     "expiresAt": "2026-10-13T00:00:00.000Z",
     "rawInput": "Gasté 18500 en farmacia Ahumada hoy para los remedios"
   }
   ```
+- **Campos**: `type` es el tipo propuesto (`EXPENSE` o `INCOME`), útil cuando no se encontró categoría; al confirmar, el tipo final lo decide la categoría elegida. `amount` está en la moneda de la familia (también con `AI_PROVIDER=fake`). `confidence` va de 0 a 1 y no la informa el modelo: se gradúa según lo resuelto (0,5 de base; +0,3 con categoría, +0,05 con etiqueta, +0,1 con título; −0,1 si el modelo nombró una categoría inexistente o una fecha inválida o futura). Sin categoría nunca supera 0,6 y con categoría nunca baja de 0,7. Con IA real se propone también `tagId` (una etiqueta activa de la categoría propuesta); el parser `fake` siempre lo deja en `null`.
+- **Errores**: `400 AI_ASSISTANCE.UNPARSEABLE_TEXT` (sin monto reconocible), `429 AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED`, `503 AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (el proveedor de IA no respondió a tiempo, limitó el uso o falló; se puede reintentar).
+- **Proveedor**: con `AI_PROVIDER=groq` o `AI_PROVIDER=gemini` el texto, la fecha de hoy, la moneda y los nombres de las categorías activas de la familia (con los de sus etiquetas activas) se envían a Groq o a Google (Gemini), respectivamente; con `fake` (predeterminado) no sale nada del servidor.
 
 ---
 
@@ -1315,6 +1345,7 @@ Sube y escanea una imagen de recibo o boleta.
     "requestedBy": "d290f1ee-6c54-4b01-90e6-d701748f0851",
     "status": "PENDING",
     "source": "RECEIPT",
+    "type": "EXPENSE",
     "amount": { "amount": 34990, "currency": "CLP" },
     "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
     "tagId": null,
@@ -1328,6 +1359,7 @@ Sube y escanea una imagen de recibo o boleta.
   ```
 - **Errores posibles**:
   - `400`: `HTTP.INVALID_REQUEST_BODY` (si no se envía el archivo).
+  - `400`: `AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE` (el archivo no es un JPEG, PNG o WebP válido según su firma de bytes).
   - `400`: `AI_ASSISTANCE.UNREADABLE_RECEIPT` (la imagen no contiene texto legible ni datos financieros reconocibles).
 
 ---
@@ -1343,16 +1375,21 @@ Confirma la sugerencia (opcionalmente aplicando correcciones manuales antes de g
     "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
     "tagId": "t1t2t3t4-0000-4111-8222-123456789abc",
     "occurredOn": "2026-10-12T11:20:00.000Z",
-    "title": "Supermercado Lider"
+    "title": "Supermercado Lider",
+    "paymentMethodId": "p1p2p3p4-0000-4111-8222-123456789abc",
+    "note": "Compra del mes"
   }
   ```
-- **Notas**: `amount` es un entero en unidades menores; si se envía sin `currency` se asume `CLP`. El item se crea mediante `CreateFinancialItemUseCase`, por lo que aplica la validación de moneda familiar (`SHARED.CURRENCY_MISMATCH`, 409).
+- **Notas**: `amount` es un entero en unidades menores; si se envía sin `currency` se usa la moneda de la sugerencia, que es la de la familia. `paymentMethodId` (UUID, no vacío) y `note` (texto, máx. 500 caracteres) tienen las mismas reglas que en `POST /families/:familyId/items`: sin `paymentMethodId` se usa el medio predeterminado del usuario. El item se crea mediante `CreateFinancialItemUseCase`, por lo que aplica la validación de moneda familiar (`SHARED.CURRENCY_MISMATCH`, 409) y la del medio de pago.
+- **Idempotencia**: si la sugerencia ya se confirmó, la petición responde `201` con el **mismo** movimiento creado la primera vez, sin crear otro ni aplicar el body (sirve para reintentar cuando se perdió la respuesta). Si ese movimiento se eliminó después, responde `AI_ASSISTANCE.SUGGESTION_NOT_PENDING`. Dos confirmaciones simultáneas de la misma sugerencia no están protegidas.
 - **Respuesta `201 Created`**: el `FinancialItem` creado (mismo formato que `POST /families/:familyId/items`).
 - **Errores posibles**:
+  - `400`: `HTTP.INVALID_REQUEST_BODY` (tipos inválidos; p. ej. `paymentMethodId` vacío o `note` que no es texto).
   - `404`: `AI_ASSISTANCE.SUGGESTION_NOT_FOUND`.
-  - `400`: `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` (la sugerencia ya fue confirmada o descartada previamente).
-  - `400`: `AI.SUGGESTION_EXPIRED` (la sugerencia venció).
-  - `400`: `AI.CATEGORY_REQUIRED` (ni la sugerencia ni las correcciones traen categoría).
+  - `400`: `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` (la sugerencia fue descartada, o se confirmó y su movimiento ya no existe).
+  - `400`: `AI_ASSISTANCE.SUGGESTION_EXPIRED` (la sugerencia venció).
+  - `400`: `AI_ASSISTANCE.CATEGORY_REQUIRED` (ni la sugerencia ni las correcciones traen categoría).
+  - `400`: `FINANCIAL_TRACKING.NO_DEFAULT_PAYMENT_METHOD_SET` (sin `paymentMethodId` y sin medio predeterminado); `404 FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND`; `400 FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE`; `400 FINANCIAL_TRACKING.INVALID_NOTE`.
 
 ---
 
@@ -1400,7 +1437,7 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 | `BUDGETING.BUDGET_PERIOD_NOT_EMPTY` | 409 | Copia a un mes que ya tiene presupuestos. | Actualizar la lista y no ofrecer copiar. |
 | `BUDGETING.NO_BUDGETS_TO_COPY` | 400 | El mes anterior no tiene presupuestos. | Actualizar y no ofrecer copiar. |
 | `AI_ASSISTANCE.SUGGESTION_NOT_FOUND` | 404 | La sugerencia de IA no existe. | Descartar de la cola visual de sugerencias. |
-| `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` | 400 | La sugerencia ya fue resuelta (confirmada o descartada). | Descartar de la cola visual de sugerencias. |
+| `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` | 400 | La sugerencia fue descartada, o se confirmó y su movimiento ya no existe (un reintento de confirmación de una sugerencia confirmada devuelve el movimiento, no este error). | Descartar de la cola visual de sugerencias. |
 | `AI_ASSISTANCE.UNREADABLE_RECEIPT` | 400 | No se pudo extraer información del recibo. | Sugerir tomar una fotografía con mejor iluminación y encuadre. |
 
 ---
@@ -1471,7 +1508,7 @@ documentadas en la sección 3. La confirmación de sugerencias de IA reutiliza l
 
 | ID | Brecha | Propuesta |
 | :--: | --- | --- |
-| S3 | La sugerencia y `confirm` no incluyen `paymentMethodId` ni `note` | Añadirlos; si falta `paymentMethodId` se usa el predeterminado del usuario (y falla con `NO_DEFAULT_PAYMENT_METHOD_SET` si no existe) |
+| S3 | ~~La sugerencia y `confirm` no incluyen `paymentMethodId` ni `note`~~ | **Resuelta en el backend** (`c1e5611`, PR 172): `confirm` acepta `paymentMethodId` y `note` (ver §3.7) |
 | S4 | No se sabe **de dónde salió la categoría** (historial de comercios o modelo) | Campo `classificationOrigin`: `HISTORY` \| `AI` \| `NONE` |
 | S10 | No existen `POST /assistant/ask` ni `GET /insights` (estaban en el plan original) | Fuera de este alcance; se abordan después (pantalla Asistente) |
 
@@ -1525,7 +1562,7 @@ se mantienen en la tabla de brechas de la sección 6 y en el plan de implementac
 | Reportes | `breakdown`, `comparison`, `trend`, `drilldown`, `by-payment-method` | B4–B8 |
 | Presupuestos | `GET/POST /families/:id/budgets`, `PATCH/DELETE .../budgets/:budgetId`, `POST .../budgets/copy-previous` | — |
 | Asistente / Insights | — (no existe todavía) | S10 |
-| Perfil y ajustes | `GET /me/profile`, `PATCH /me/display-name`, `PATCH /me/password`, `PUT .../me/default-payment-method`, `GET /families/:id/settings`, `PATCH .../settings/currency` | — |
+| Perfil y ajustes | `GET /me/profile`, `PATCH /me/display-name`, `PATCH /me/password`, `GET`/`PUT .../me/default-payment-method`, `GET /families/:id/settings`, `PATCH .../settings/currency` | — |
 
 ---
 
@@ -1554,11 +1591,11 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 | `REPORTING.INVALID_PERIOD_RANGE` | 400 | Rango de meses inválido o mayor a 24 | "Elige un rango de hasta 24 meses." |
 | `FAMILY.INVITATION_NOT_FOR_USER` | 403 | Aceptar o rechazar una invitación de otro email | "Esta invitación no es para tu cuenta." |
 | `AI_ASSISTANCE.UNPARSEABLE_TEXT` | 400 | Texto sin monto interpretable | "No pude entender el texto. Incluye un monto." |
-| `AI.CATEGORY_REQUIRED` | 400 | Confirmar sin categoría | "Elige una categoría." |
-| `AI.SUGGESTION_EXPIRED` | 400 | Sugerencia vencida (24 h) | "La sugerencia expiró. Genera otra." |
-| `AI.UNSUPPORTED_IMAGE_TYPE` | 400 | Imagen en formato no admitido | "Usa una imagen JPEG, PNG o WebP." |
-| `AI.USAGE_LIMIT_EXCEEDED` | 429 | Cupo diario de IA agotado (`details.limit/used/resetsAt`) | "Llegaste al límite diario de IA." |
-| `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` | 400 | El proveedor de IA no está disponible | "El asistente no está disponible. Inténtalo más tarde." |
+| `AI_ASSISTANCE.CATEGORY_REQUIRED` | 400 | Confirmar sin categoría | "Elige una categoría." |
+| `AI_ASSISTANCE.SUGGESTION_EXPIRED` | 400 | Sugerencia vencida (24 h) | "La sugerencia expiró. Genera otra." |
+| `AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE` | 400 | Imagen en formato no admitido | "Usa una imagen JPEG, PNG o WebP." |
+| `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` | 429 | Cupo diario de IA agotado (`details.limit/used/resetsAt`) | "Llegaste al límite diario de IA." |
+| `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` | 503 | El proveedor de IA no está disponible (reintentable) | "El asistente no está disponible. Inténtalo más tarde." |
 | `AI_ASSISTANCE.INVALID_CONFIDENCE_SCORE` / `INVALID_MERCHANT_NAME` / `INVALID_RECEIPT_IMAGE_REF` | 400 | Valor inválido en una sugerencia generada | "No se pudo procesar la sugerencia." |
 | `FAMILY_ACCESS.FAMILY_NOT_FOUND` | 404 | La familia no existe | "Esta familia ya no existe." |
 | `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` | 404 | Notificación inexistente o de otra persona | "Esta notificación ya no está disponible." |
@@ -1580,10 +1617,10 @@ Los códigos de error deben mantenerse alineados con `resolveHttpStatus` y los e
 
 > **Prefijos reales**: el cuerpo de error expone `error.code` tal como lo define cada error de
 > dominio. Los contextos usan los prefijos `FAMILY_ACCESS.*`, `FINANCIAL_TRACKING.*` y
-> `AI_ASSISTANCE.*`; los códigos transversales conservan `FAMILY.*` (`NOT_A_MEMBER`,
-> `INSUFFICIENT_ROLE`, `CURRENCY_LOCKED`, `INVITATION_NOT_FOR_USER`), `AI.*`
-> (`CATEGORY_REQUIRED`, `SUGGESTION_EXPIRED`, `USAGE_LIMIT_EXCEEDED`, `UNSUPPORTED_IMAGE_TYPE`),
-> `AUTH.*` y `SHARED.*`.
+> `AI_ASSISTANCE.*` (todo el contexto de IA, incluidos `CATEGORY_REQUIRED`, `SUGGESTION_EXPIRED`,
+> `USAGE_LIMIT_EXCEEDED` y `UNSUPPORTED_IMAGE_TYPE`, que antes usaban `AI.*`); los códigos
+> transversales conservan `FAMILY.*` (`NOT_A_MEMBER`, `INSUFFICIENT_ROLE`, `CURRENCY_LOCKED`,
+> `INVITATION_NOT_FOR_USER`), `AUTH.*` y `SHARED.*`.
 
 ---
 

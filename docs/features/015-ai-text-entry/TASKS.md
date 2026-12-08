@@ -1,0 +1,165 @@
+# TASKS: Registro por texto con IA
+
+**SPEC:** `docs/features/015-ai-text-entry/SPEC.md` (Aprobada)
+**PLAN:** `docs/features/015-ai-text-entry/PLAN.md` (Aprobado)
+
+<!-- Tareas de máx. 20-30 min, en orden de dependencia. Marcar [x] solo tras
+ejecutar la validación y registrar en "Evidencia" el resultado real. Si una
+tarea queda bloqueada, anotar el motivo en "Evidencia". -->
+
+Rutas relativas a `app/src/main/java/com/rocioplata/familyfinaiapp/` salvo
+indicación. Los tests JVM van en `app/src/test/…` y los de UI en
+`app/src/androidTest/…`, en el mismo paquete que lo que prueban. «Tests de X»
+significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los de UI, con
+`:app:connectedDebugAndroidTest` filtrado por clase.
+
+**Dependencia externa:** backend `familyFinAI-backend` en `main` (`87fa7ef` o
+posterior), con las migraciones aplicadas y `AI_PROVIDER=groq` o `gemini` en su `.env`
+para las pruebas con IA real (T-06, T-17). Lo que no coincida se anota en
+`BACKEND_GAPS.md` y se consulta antes de adaptar la app. Las contraseñas de las
+cuentas de prueba y las claves de IA nunca se escriben aquí.
+
+**Estado (2026-12-08):** derivado del PLAN aprobado y ajustado al cambio de RF-01
+(pestaña «IA» con su «+» en lugar de la hoja inferior). SPEC y PLAN aprobados de nuevo
+el mismo día con ese cambio.
+
+**Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
+la persona lo pide.
+
+## Contrato y dominio
+
+- [x] **T-01 · Copiar el contrato del backend a la app**
+  - **Cubre:** base de todos los RF · **Depende de:** —
+  - **Alcance:** en `docs/backend/api-contract.md`, las secciones de IA (§3.7, introducción, errores y diccionario) y `GET …/me/default-payment-method`; en `openapi.yaml`, el cambio del backend entre `15f938a` y `87fa7ef`. Sin código.
+  - **Validación:** `openapi.yaml` carga como YAML con las rutas de IA y del medio predeterminado; no quedan códigos `AI.*` vigentes; coincide con «Datos y contratos» del PLAN.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:** 2026-12-08. `api-contract.md`: se trasladaron desde el backend (`87fa7ef`) el párrafo de IA de §3, el `GET …/me/default-payment-method`, §3.7 completa, las filas `AI_ASSISTANCE.*` de los dos diccionarios, la fila «Perfil y ajustes», la nota de prefijos y S3 marcada como resuelta; el resto de anotaciones propias de la app no se tocó. `openapi.yaml`: el diff del backend `15f938a..87fa7ef` se aplicó con `git apply` sin conflictos. `ruby -ryaml` carga el archivo y lista las 7 rutas (`ai-usage`, `suggestions`, `text`, `receipt`, `confirm`, descarte y medio predeterminado). `grep` de `` `AI\. `` solo encuentra la nota histórica «antes usaban `AI.*`». Coincide con «Datos y contratos» del PLAN. Nada ejecutado contra el backend (T-06).
+
+- [ ] **T-02 · Modelos, fallos y contrato del repositorio**
+  - **Cubre:** RF-02 a RF-11 · **Depende de:** T-01
+  - **Alcance:** `domain/ai/`: `AiSuggestion` (sin el texto en `toString()`), `AiUsage`, `AiSuggestionFailure` (con `Movement(MovementFailure)` y `UsageLimit(resetsAt)`), resultado tipado y `AiSuggestionsRepository` (cuota, pendientes, sugerir, confirmar, descartar, `clear`).
+  - **Validación:** `./gradlew :app:assembleDebug`; el dominio solo importa dominio, `java.*` y `Flow`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-03 · Reglas de la revisión**
+  - **Cubre:** RF-02, RF-04 a RF-06 (CA-02, CA-05, CA-06, CA-19) · **Depende de:** T-02
+  - **Alcance:** `domain/ai/AiReview.kt`: texto válido (1 a 500 tras recortar), confianza baja (< 0,7), monto en otra moneda, fecha futura → hoy, sugerencia vencida (`expiresAt` ≤ ahora) y orden de pendientes (`expiresAt` descendente).
+  - **Validación:** tests de `AiReviewTest`: 0, solo espacios, 1, 500 y 501 caracteres; 0,69 y 0,7; misma y otra moneda; hoy, ayer y mañana; vencida justo en `expiresAt`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+## Datos
+
+- [ ] **T-04 · Fuente remota de sugerencias**
+  - **Cubre:** RF-02, RF-03, RF-07 a RF-09 (CA-07, CA-13, CA-14) · **Depende de:** T-02
+  - **Alcance:** `data/ai/AiSuggestionsRemoteDataSource.kt`: las cinco rutas de §3.7; cuerpo completo de `confirm` (`tagId` nulo explícito, `note` solo si hay, `occurredOn` con `MovementDates`); respuesta de `confirm` convertida con el mapeo de movimientos (expuesto desde `MovementsRemoteDataSource`); errores `AI_ASSISTANCE.*` y los de movimientos; 429 con `details.resetsAt`; sugerencias de recibo y mal formadas omitidas; `DELETE` sin `Content-Type`; relanza `CancellationException`.
+  - **Validación:** tests de `AiSuggestionsRemoteDataSourceTest` con `ktor-client-mock`: petición y respuesta de cada ruta, cada código, red, tiempo agotado y datos mal formados; `MovementsRemoteDataSourceTest` sigue en verde.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-05 · Medio de pago predeterminado**
+  - **Cubre:** RF-05 (CA-18) · **Depende de:** T-01
+  - **Alcance:** `defaultPaymentMethodId(familyId)` en `PaymentMethodsRepository`, su implementación y `PaymentMethodsRemoteDataSource` (`GET …/me/default-payment-method`, `null` sin predeterminado; sin conexión, `Offline` sin llamar; sin caché).
+  - **Validación:** tests del data source y del repositorio: con predeterminado, sin él, offline, 403 y red; regresión de medios de pago en verde.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-06 · Comprobar el contrato contra el backend local**
+  - **Cubre:** riesgo del PLAN · **Depende de:** T-04, T-05
+  - **Alcance:** por peticiones al backend local con IA real: cuota, sugerir (gasto e ingreso, con y sin categoría), pendientes, confirmar con medio y observaciones, reintentar la confirmación, descartar, vencida o ya resuelta, y medio predeterminado. Sin código.
+  - **Validación:** cada respuesta coincide con lo que esperan T-04 y T-05; las diferencias se anotan en `BACKEND_GAPS.md`.
+  - **Hecho cuando:** la validación pasa o las diferencias quedan registradas y consultadas.
+  - **Evidencia:**
+
+- [ ] **T-07 · `recordCreated` en movimientos**
+  - **Cubre:** RF-07 (CA-07, CA-15) · **Depende de:** T-02
+  - **Alcance:** `MovementsRepository.recordCreated(familyId, movement)`: añade (o reemplaza por id) el movimiento en el mes cargado, guarda en caché con su `savedAt` y recuerda su medio como último usado; `createMovement` pasa a usar lo mismo tras la red.
+  - **Validación:** tests de `MovementsRepositoryImplTest`: mes cargado y no cargado, mismo id dos veces (un solo movimiento), último usado guardado, época tras `clear()`; el resto del archivo sigue en verde.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-08 · Repositorio de sugerencias y `AppContainer`**
+  - **Cubre:** RF-07, RF-09 a RF-11 (CA-10, CA-11, CA-13, CA-14) · **Depende de:** T-04, T-07
+  - **Alcance:** `data/ai/AiSuggestionsRepositoryImpl.kt`: pendientes en memoria (lista del backend más las creadas; quita confirmadas, descartadas y `Gone`), `Offline` sin llamar, `confirm` → `recordCreated`, `clear()`; alta en `AppContainer` con `clear()` en `onSessionEnded`.
+  - **Validación:** tests de `AiSuggestionsRepositoryImplTest` y un `SessionEnd…` del repositorio; `./gradlew :app:assembleDebug :app:testDebugUnitTest`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+## Formulario de revisión
+
+- [ ] **T-09 · `prefill` y `submit` en el ViewModel del formulario**
+  - **Cubre:** RF-04, RF-05, RF-07 (CA-04, CA-05, CA-07, CA-08, CA-18, CA-19) · **Depende de:** T-03, T-05, T-08
+  - **Alcance:** `MovementFormViewModel` con `prefill` (tipo, monto o vacío por otra moneda, concepto, categoría, etiqueta, fecha recortada) y `submit` opcionales; medio propuesto: último usado activo → predeterminado activo → vacío; «sin cambios» respecto a lo propuesto; resultado `Gone` que cierra la revisión. Sin parámetros, comportamiento actual.
+  - **Validación:** tests nuevos en `MovementFormViewModelTest` (o `MovementFormSuggestionTest`): valores propuestos, ingreso sin categoría, categoría archivada, fecha futura, las tres opciones de medio, otra moneda, doble «Confirmar» con una sola llamada, `Gone` y fallo de movimiento; todos los tests existentes del formulario en verde.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-10 · Badge, texto original y avisos en el formulario**
+  - **Cubre:** RF-04, RF-06 (CA-04, CA-06, CA-17, CA-19) · **Depende de:** T-09
+  - **Alcance:** `MovementFormUiState`/`MovementFormContent`: título «Revisar sugerencia», botón «Confirmar», badge «Sugerido por IA», texto original y avisos de confianza baja y de otra moneda como texto con `liveRegion`; textos en `strings.xml`.
+  - **Validación:** test de UI del formulario en modo sugerencia (badge, texto, avisos visibles solo cuando tocan, descripciones para TalkBack) y regresión de los tests de UI de movimientos.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+## Pantalla del texto
+
+- [ ] **T-11 · ViewModel del texto**
+  - **Cubre:** RF-02, RF-03, RF-08, RF-10 (CA-02, CA-03, CA-09, CA-10, CA-13, CA-14) · **Depende de:** T-08
+  - **Alcance:** `ui/ai/AiTextViewModel.kt` y `AiTextUiState.kt`: texto, cuota, `isSuggesting`, `reviewing` con su origen («texto» o «lista») y n.º de apertura, confirmación de salir con texto, aviso de una sola vez; arranque con una sugerencia ya en revisión (origen «lista»); resultado de la revisión (cerrada, descartada, `Gone`): con origen «texto» vuelve al texto, con origen «lista» pide cerrar la ruta.
+  - **Validación:** tests de `AiTextViewModelTest`: cuota disponible y agotada (también por 429), sugerir correcto y cada fallo conservando el texto, sin conexión sin llamar, una operación a la vez, cerrar, descartar y `Gone` con cada origen.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-12 · Pantalla del texto**
+  - **Cubre:** RF-02, RF-03 (CA-02, CA-03, CA-16, CA-17) · **Depende de:** T-10, T-11
+  - **Alcance:** `ui/ai/AiTextScreen.kt` (entrada con estado, clave por apertura) y `AiTextContent.kt` stateless: campo con contador y foco inicial, ejemplo, aviso de privacidad, cuota, «Registrar a mano», `imePadding`; la revisión monta `MovementFormScreen` en modo sugerencia; `AiTexts.kt` traduce los fallos.
+  - **Validación:** tests de `AiTextContentTest` (contador, «Sugerir» activo solo con 1 a 500, cuota agotada, avisos) y uno con `activityRule.scenario.recreate()` que conserve texto y revisión.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+## Pestaña «IA» y navegación
+
+- [ ] **T-13 · Pestaña «IA»: ViewModel y contenido**
+  - **Cubre:** RF-01, RF-03, RF-09 (CA-03, CA-10, CA-11, CA-17) · **Depende de:** T-08
+  - **Alcance:** `ui/ai/AiTabViewModel.kt`, `AiTabUiState.kt`, `AiTabScreen.kt` y `AiTabContent.kt` stateless: cuota, lista de pendientes (texto, monto, tiempo restante; vencidas ocultas, `expiresAt` descendente), descartar con confirmación y `busyId`, estado vacío con invitación al «+», error con «Reintentar»; recarga en `ON_START` y al recuperar conexión (primera emisión ignorada).
+  - **Validación:** tests de `AiTabViewModelTest` (carga, vacío, error, descartar, `Gone`, una operación a la vez, recargas) y de `AiTabContentTest` (estados, confirmación, descripciones para TalkBack).
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-14 · Etiqueta «IA», «+» de la pestaña y ruta**
+  - **Cubre:** RF-01, RF-07 (CA-01, CA-10) · **Depende de:** T-12, T-13
+  - **Alcance:** `tab_assistant` = «IA» (el enum `Assistant` no cambia); hueco `assistantContent` en `MainScreen`; «+» también en la pestaña «IA», que llama a `openAiText()`; tocar una pendiente llama a `openAiText(id)`; `MovementRoute.AiText(suggestionId)` en `openRoute`/`managementBack`; `MainNotice.AiMovementSaved` y `closeManagement` tras confirmar. El «+» de Inicio y Movimientos y el alta desde el dashboard no cambian.
+  - **Validación:** tests de `MainViewModelTest` (ruta con y sin sugerencia, atrás, aviso), `MainBottomBarTest` (etiqueta «IA» y tamaño con fuente grande) y `MainScreenBehaviorTest` («+» de la pestaña «IA» abre la IA; el de Inicio y Movimientos, el alta manual; el dashboard sigue abriendo el alta); regresión de `MainScreenTest`.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+## Cierre
+
+- [ ] **T-15 · Suite completa**
+  - **Cubre:** regresión · **Depende de:** T-14
+  - **Alcance:** compilar, tests JVM, lint y tests de UI.
+  - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest` con emulador.
+  - **Hecho cuando:** todo pasa o los fallos ajenos quedan identificados con evidencia.
+  - **Evidencia:**
+
+- [ ] **T-16 · Documentación**
+  - **Cubre:** documentación del proyecto · **Depende de:** T-15
+  - **Alcance:** `AGENTS.md` (arquitectura de IA, cambio del formulario, pestaña «IA» y su «+»), `docs/ROADMAP.md` y `README.md` si corresponde.
+  - **Validación:** lectura contra el código implementado.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-17 · Prueba de extremo a extremo**
+  - **Cubre:** CA-01 a CA-19 · **Depende de:** T-15
+  - **Alcance:** recorrido en el emulador con el backend local e IA real: pestaña «IA» y su «+», el «+» de Inicio sin cambios, flujo completo, corrección y confirmación, descartar, retomar pendientes, cuota (bajando `AI_DAILY_LIMIT` en el backend local), modo avión, corte de red al confirmar, sugerencia vencida o resuelta en otra cuenta, dos cuentas en la misma familia (CA-12), cambio de moneda con una pendiente (CA-19), recreación, proceso terminado y fuente máxima.
+  - **Validación:** tabla por criterio con resultado y lo que quede sin verificar.
+  - **Hecho cuando:** la validación pasa.
+  - **Evidencia:**
+
+- [ ] **T-18 · TalkBack con voz**
+  - **Cubre:** CA-17 · **Depende de:** T-17
+  - **Alcance:** la persona recorre el flujo con TalkBack (el emulador no deja leer la voz).
+  - **Validación:** confirmación de la persona.
+  - **Hecho cuando:** la persona lo confirma.
+  - **Evidencia:**
