@@ -86,6 +86,14 @@
     <string name="movement_form_note_label">Observaciones (opcional)</string>
     <string name="movement_form_save">Guardar movimiento</string>
     <string name="movement_form_save_changes">Guardar cambios</string>
+    <!-- Revisión de una sugerencia de IA (015) -->
+    <string name="ai_review_title">Revisar sugerencia</string>
+    <string name="ai_review_confirm">Confirmar</string>
+    <string name="ai_review_badge">Sugerido por IA</string>
+    <string name="ai_review_raw_text_label">Lo que escribiste</string>
+    <string name="ai_review_low_confidence">Revisa los datos: la IA no está segura.</string>
+    <string name="ai_review_other_currency">La sugerencia está en otra moneda que la de la familia: escribe el monto en la moneda actual.</string>
+    <string name="ai_review_discard">Descartar sugerencia</string>
     <string name="movement_form_partial_saved">Se guardaron los datos del movimiento, pero no el cambio de categoría o etiqueta. Revísalo y vuelve a guardar.</string>
     <string name="movement_form_options_loading">Cargando categorías y medios de pago…</string>
     <string name="movement_form_options_error">No se pudieron cargar las categorías y los medios de pago.</string>

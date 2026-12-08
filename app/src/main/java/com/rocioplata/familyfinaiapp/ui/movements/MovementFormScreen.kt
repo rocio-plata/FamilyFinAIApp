@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 
 /**
  * Entrada con estado del formulario de [familyId]: "Nuevo movimiento" o, con [movementId], "Editar movimiento". [viewModelKey] debe incluir la sesión,
@@ -35,6 +36,12 @@ fun MovementFormScreen(
     movementId: String? = null,
     /** Se guardó una edición que movió el movimiento a otro mes: se vuelve al listado, no al detalle. */
     onMovedToAnotherMonth: () -> Unit = onClose,
+    /** Revisión de una sugerencia de IA (015): valores iniciales, cómo se guarda y qué pasa al terminar. */
+    prefill: MovementPrefill? = null,
+    submit: (suspend (NewMovement) -> MovementSubmitResult)? = null,
+    onSaved: () -> Unit = onClose,
+    onGone: () -> Unit = onClose,
+    onDiscardSuggestion: (() -> Unit)? = null,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: MovementFormViewModel = viewModel(
@@ -55,6 +62,10 @@ fun MovementFormScreen(
                     onMovedToAnotherMonth = onMovedToAnotherMonth,
                     initialType = initialType,
                     initialCategoryId = initialCategoryId,
+                    prefill = prefill,
+                    submit = submit,
+                    onSaved = onSaved,
+                    onGone = onGone,
                 )
             }
         },
@@ -83,5 +94,6 @@ fun MovementFormScreen(
         onDismissDiscard = viewModel::dismissDiscard,
         onNoticeConsumed = viewModel::consumeNotice,
         modifier = modifier,
+        onDiscardSuggestion = onDiscardSuggestion,
     )
 }

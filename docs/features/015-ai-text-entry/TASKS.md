@@ -88,19 +88,19 @@ la persona lo pide.
 
 ## Formulario de revisión
 
-- [ ] **T-09 · `prefill` y `submit` en el ViewModel del formulario**
+- [x] **T-09 · `prefill` y `submit` en el ViewModel del formulario**
   - **Cubre:** RF-04, RF-05, RF-07 (CA-04, CA-05, CA-07, CA-08, CA-18, CA-19) · **Depende de:** T-03, T-05, T-08
   - **Alcance:** `MovementFormViewModel` con `prefill` (tipo, monto o vacío por otra moneda, concepto, categoría, etiqueta, fecha recortada) y `submit` opcionales; medio propuesto: último usado activo → predeterminado activo → vacío; «sin cambios» respecto a lo propuesto; resultado `Gone` que cierra la revisión. Sin parámetros, comportamiento actual.
   - **Validación:** tests nuevos en `MovementFormViewModelTest` (o `MovementFormSuggestionTest`): valores propuestos, ingreso sin categoría, categoría archivada, fecha futura, las tres opciones de medio, otra moneda, doble «Confirmar» con una sola llamada, `Gone` y fallo de movimiento; todos los tests existentes del formulario en verde.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `ui/movements/MovementPrefill.kt`: `MovementPrefill.fromSuggestion` (tipo, monto formateado o vacío si la moneda no es la de la familia, concepto, categoría, etiqueta, fecha con `AiReview.reviewDate`), `SuggestionReview` (texto original, confianza baja, otra moneda; sin el texto en `toString()`) y `MovementSubmitResult` (`Success`, `Failure(MovementFailure)`, `Gone`). `MovementFormViewModel` gana `prefill`, `submit`, `onSaved` y `onGone` opcionales (por defecto, `onClose` y el alta de siempre): el descarte compara con los valores con los que empezó el alta (ahora también la etiqueta, también en el alta normal); en la revisión, si el último usado no es un medio activo, pide una vez `defaultPaymentMethodId` y lo propone si está activo; `MovementFormScreen` pasa los mismos parámetros. `./gradlew :app:testDebugUnitTest --tests "…ui.movements.*"`: `MovementFormSuggestionTest` 15 tests (valores propuestos y cerrar sin cambios, cambio que pide confirmar, ingreso sin categoría, categoría y etiqueta archivadas, fecha futura, las tres opciones de medio y un fallo al pedir el predeterminado, otra moneda, confianza 0,6 y 0,7, confirmar con los valores del formulario, doble «Confirmar» con una sola llamada, `Gone`, fallo de movimiento, alta normal sin predeterminado) y los 120 de `MovementFormViewModelTest` en verde.
 
-- [ ] **T-10 · Badge, texto original y avisos en el formulario**
+- [x] **T-10 · Badge, texto original y avisos en el formulario**
   - **Cubre:** RF-04, RF-06 (CA-04, CA-06, CA-17, CA-19) · **Depende de:** T-09
   - **Alcance:** `MovementFormUiState`/`MovementFormContent`: título «Revisar sugerencia», botón «Confirmar», badge «Sugerido por IA», texto original y avisos de confianza baja y de otra moneda como texto con `liveRegion`; textos en `strings.xml`.
   - **Validación:** test de UI del formulario en modo sugerencia (badge, texto, avisos visibles solo cuando tocan, descripciones para TalkBack) y regresión de los tests de UI de movimientos.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `MovementFormContent` en modo sugerencia (`state.suggestion`): título «Revisar sugerencia», botón «Confirmar», badge «Sugerido por IA» (icono decorativo y texto), «Lo que escribiste» con el texto original, avisos de confianza baja y de otra moneda como texto con `liveRegion` educado, y «Descartar sugerencia» si se pasa `onDiscardSuggestion` (la confirmación la pide la pantalla del texto, T-12). Textos `ai_review_*` en `strings.xml`. `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=…ui.movements` en el emulador Pixel 9 (API 37): 92 tests, 0 fallos, con 4 nuevos en `MovementFormContentTest` (título, badge, texto y «Confirmar»; avisos solo cuando tocan y con `LiveRegion`; «Descartar sugerencia»; el alta normal sin nada de esto). Cierre de sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (87 clases, 1960 tests, 0 fallos; lint sin errores y sin avisos en los archivos tocados).
 
 ## Pantalla del texto
 

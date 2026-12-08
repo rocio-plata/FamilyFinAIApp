@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
@@ -67,7 +68,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
@@ -136,6 +139,8 @@ fun MovementFormContent(
     onDismissDiscard: () -> Unit,
     onNoticeConsumed: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Solo al revisar una sugerencia de IA: «Descartar sugerencia» (la confirmación la pide quien la recibe). */
+    onDiscardSuggestion: (() -> Unit)? = null,
 ) {
     // Siempre activo: mientras se guarda, el ViewModel ignora el cierre y atrás no debe llegar a la pantalla de abajo.
     BackHandler(onBack = onClose)
@@ -164,7 +169,15 @@ fun MovementFormContent(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(if (state.isEditing) R.string.movement_edit_title else R.string.movement_create_title))
+                    Text(
+                        stringResource(
+                            when {
+                                state.isEditing -> R.string.movement_edit_title
+                                state.suggestion != null -> R.string.ai_review_title
+                                else -> R.string.movement_create_title
+                            },
+                        ),
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onClose, enabled = !state.isSaving, modifier = Modifier.testTag("movement_form_close")) {
@@ -185,6 +198,7 @@ fun MovementFormContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             FamilyLine(familyName, state.currency)
+            state.suggestion?.let { SuggestionHeader(it) }
             if (state.isLoadingMovement) {
                 LoadingMovement()
             } else {
@@ -200,6 +214,13 @@ fun MovementFormContent(
                 DateSection(state, onToday, onYesterday, onDateSelect)
                 NoteField(state, onNoteChange)
                 SaveSection(state, onSave)
+                if (state.suggestion != null && onDiscardSuggestion != null) {
+                    TextButton(
+                        onClick = onDiscardSuggestion,
+                        enabled = !state.isSaving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ai_review_discard"),
+                    ) { Text(stringResource(R.string.ai_review_discard)) }
+                }
             }
         }
     }
@@ -616,10 +637,58 @@ private fun SaveSection(state: MovementFormUiState, onSave: () -> Unit) {
             Icon(Icons.Filled.Check, contentDescription = null)
         }
         Text(
-            text = stringResource(if (state.isEditing) R.string.movement_form_save_changes else R.string.movement_form_save),
+            text = stringResource(
+                when {
+                    state.isEditing -> R.string.movement_form_save_changes
+                    state.suggestion != null -> R.string.ai_review_confirm
+                    else -> R.string.movement_form_save
+                },
+            ),
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 8.dp),
         )
+    }
+}
+
+/**
+ * Badge «Sugerido por IA», el texto que escribió la persona y los avisos de la revisión (RF-04, RF-06, CA-19). Todo es
+ * texto que lee TalkBack, no solo color o icono, y los avisos se anuncian al aparecer (CA-17).
+ */
+@Composable
+private fun SuggestionHeader(review: SuggestionReview) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("ai_review_header")) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.semantics(mergeDescendants = true) {}.testTag("ai_review_badge"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(
+                    text = stringResource(R.string.ai_review_badge),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+        Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("ai_review_raw_text")) {
+            Text(
+                text = stringResource(R.string.ai_review_raw_text_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(text = review.rawText, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (review.lowConfidence) {
+            Hint(stringResource(R.string.ai_review_low_confidence), "ai_review_low_confidence", announce = true)
+        }
+        if (review.otherCurrency) {
+            Hint(stringResource(R.string.ai_review_other_currency), "ai_review_other_currency", announce = true)
+        }
     }
 }
 
@@ -678,12 +747,15 @@ private fun OptionsError(onRetry: () -> Unit) {
 
 /** Explica qué falta y dónde crearlo (CA-23). */
 @Composable
-private fun Hint(text: String, tag: String) {
+private fun Hint(text: String, tag: String, announce: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag(tag),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { if (announce) liveRegion = LiveRegionMode.Polite }
+            .testTag(tag),
     ) {
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
     }

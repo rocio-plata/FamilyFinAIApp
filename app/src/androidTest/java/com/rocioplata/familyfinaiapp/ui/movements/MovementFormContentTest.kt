@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -97,10 +100,11 @@ class MovementFormContentTest {
         isLoadingMovement: Boolean = false,
         savedPartially: Boolean = false,
         amountPreview: Money? = null,
+        suggestion: SuggestionReview? = null,
     ) = MovementFormUiState(
         type, amount, currency, title, categories, categoryId, tags, tagId, methods, methodId, date, today, note,
         errors, options, noCategories, noPaymentMethods, isSaving, confirmingDiscard, notice,
-        isEditing, isLoadingMovement, savedPartially, amountPreview,
+        isEditing, isLoadingMovement, savedPartially, amountPreview, suggestion,
     )
 
     private class Calls {
@@ -121,6 +125,7 @@ class MovementFormContentTest {
         var confirmDiscard = 0
         var dismissDiscard = 0
         var noticeConsumed = 0
+        var discardSuggestion = 0
     }
 
     private fun show(state: MovementFormUiState, calls: Calls = Calls(), family: String = "Familia Plata"): Calls {
@@ -146,6 +151,7 @@ class MovementFormContentTest {
                     onConfirmDiscard = { calls.confirmDiscard++ },
                     onDismissDiscard = { calls.dismissDiscard++ },
                     onNoticeConsumed = { calls.noticeConsumed++ },
+                    onDiscardSuggestion = { calls.discardSuggestion++ },
                 )
             }
         }
@@ -655,5 +661,52 @@ class MovementFormContentTest {
         assertTrue(tops[2] > tops[0])
         assertEquals(tops[2], tops[3])
         assertTrue(tops[4] > tops[2])
+    }
+
+    // --- Revisión de una sugerencia de IA (T-10 de la 015: CA-04, CA-06, CA-17, CA-19) ---
+
+    private val review = SuggestionReview("Gasté 18500 en farmacia hoy", lowConfidence = false, otherCurrency = false)
+
+    @Test
+    fun suggestionShowsItsTitleBadgeRawTextAndConfirm() {
+        show(state(amount = "18500", title = "Farmacia", categoryId = "c-food", suggestion = review))
+
+        composeTestRule.onNodeWithText("Revisar sugerencia").assertIsDisplayed()
+        tag("ai_review_badge").assertTextContains("Sugerido por IA")
+        tag("ai_review_raw_text").assertTextContains("Lo que escribiste", substring = true)
+        tag("ai_review_raw_text").assertTextContains("Gasté 18500 en farmacia hoy", substring = true)
+        tag("movement_form_save").assertTextContains("Confirmar")
+        composeTestRule.onNodeWithTag("ai_review_low_confidence").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ai_review_other_currency").assertDoesNotExist()
+    }
+
+    @Test
+    fun suggestionWarningsAppearOnlyWhenTheyApplyAndAreAnnounced() {
+        show(state(suggestion = review.copy(lowConfidence = true, otherCurrency = true)))
+
+        tag("ai_review_low_confidence")
+            .assertTextContains("Revisa los datos: la IA no está segura.")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        tag("ai_review_other_currency")
+            .assertTextContains("otra moneda", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun discardingTheSuggestionCallsItsCallback() {
+        val calls = show(state(suggestion = review))
+
+        tag("ai_review_discard").assertTextContains("Descartar sugerencia").performClick()
+
+        assertEquals(1, calls.discardSuggestion)
+        assertEquals(0, calls.close)
+    }
+
+    @Test
+    fun aNormalCreateHasNoSuggestionParts() {
+        show(state())
+
+        composeTestRule.onNodeWithTag("ai_review_header").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ai_review_discard").assertDoesNotExist()
     }
 }
