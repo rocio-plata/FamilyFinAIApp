@@ -35,19 +35,19 @@ la persona lo pide.
   - **Hecho cuando:** la validación pasa.
   - **Evidencia:** 2026-12-08. `api-contract.md`: se trasladaron desde el backend (`87fa7ef`) el párrafo de IA de §3, el `GET …/me/default-payment-method`, §3.7 completa, las filas `AI_ASSISTANCE.*` de los dos diccionarios, la fila «Perfil y ajustes», la nota de prefijos y S3 marcada como resuelta; el resto de anotaciones propias de la app no se tocó. `openapi.yaml`: el diff del backend `15f938a..87fa7ef` se aplicó con `git apply` sin conflictos. `ruby -ryaml` carga el archivo y lista las 7 rutas (`ai-usage`, `suggestions`, `text`, `receipt`, `confirm`, descarte y medio predeterminado). `grep` de `` `AI\. `` solo encuentra la nota histórica «antes usaban `AI.*`». Coincide con «Datos y contratos» del PLAN. Nada ejecutado contra el backend (T-06).
 
-- [ ] **T-02 · Modelos, fallos y contrato del repositorio**
+- [x] **T-02 · Modelos, fallos y contrato del repositorio**
   - **Cubre:** RF-02 a RF-11 · **Depende de:** T-01
   - **Alcance:** `domain/ai/`: `AiSuggestion` (sin el texto en `toString()`), `AiUsage`, `AiSuggestionFailure` (con `Movement(MovementFailure)` y `UsageLimit(resetsAt)`), resultado tipado y `AiSuggestionsRepository` (cuota, pendientes, sugerir, confirmar, descartar, `clear`).
   - **Validación:** `./gradlew :app:assembleDebug`; el dominio solo importa dominio, `java.*` y `Flow`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. Creados `domain/ai/AiSuggestion.kt` (`toString()` sin `rawText`), `AiUsage.kt`, `AiSuggestionFailure.kt` (`AiSuggestionFailure` con `UsageLimit(resetsAt)` y `Movement(MovementFailure)`, y `AiSuggestionResult`) y `AiSuggestionsRepository.kt` (`usage`, `pending`, `refreshUsage`, `refreshPending`, `suggest`, `confirm` con `NewMovement` y respuesta `Movement`, `discard`, `clear`). Los imports del paquete son solo `domain.money`, `domain.movements`, `java.time` y `kotlinx.coroutines.flow.Flow`. `./gradlew :app:assembleDebug` correcto. Sin tests propios: son tipos sin lógica (las reglas van en T-03).
 
-- [ ] **T-03 · Reglas de la revisión**
+- [x] **T-03 · Reglas de la revisión**
   - **Cubre:** RF-02, RF-04 a RF-06 (CA-02, CA-05, CA-06, CA-19) · **Depende de:** T-02
   - **Alcance:** `domain/ai/AiReview.kt`: texto válido (1 a 500 tras recortar), confianza baja (< 0,7), monto en otra moneda, fecha futura → hoy, sugerencia vencida (`expiresAt` ≤ ahora) y orden de pendientes (`expiresAt` descendente).
   - **Validación:** tests de `AiReviewTest`: 0, solo espacios, 1, 500 y 501 caracteres; 0,69 y 0,7; misma y otra moneda; hoy, ayer y mañana; vencida justo en `expiresAt`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `domain/ai/AiReview.kt`: `isValidText` (1 a 500 tras recortar), `isLowConfidence` (< `LOW_CONFIDENCE` = 0,7), `isOtherCurrency`, `reviewDate` (fecha futura → hoy), `isExpired` (`expiresAt` ≤ ahora) y `visiblePending` (sin vencidas, `expiresAt` descendente). `./gradlew :app:testDebugUnitTest --tests "…domain.ai.AiReviewTest"`: 9 tests, 0 fallos (0, solo espacios, 1, 500 y 501 caracteres; 0,69 y 0,7; misma y otra moneda; hoy, ayer y mañana; vencida justo en `expiresAt`; orden y omisión de vencidas; `toString()` sin el texto).
 
 ## Datos
 
