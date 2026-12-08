@@ -5,10 +5,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -48,7 +52,7 @@ class AiTextContentTest {
 
     private val calls = mutableListOf<String>()
 
-    private fun show(initial: AiTextUiState): (AiTextUiState) -> Unit {
+    private fun show(initial: AiTextUiState, dictationAvailable: Boolean = false): (AiTextUiState) -> Unit {
         var state by mutableStateOf(initial)
         rule.setContent {
             FamilyFinAIAppTheme {
@@ -61,8 +65,10 @@ class AiTextContentTest {
                         onClose = { calls += "close" },
                         onConfirmDiscard = { calls += "discard" },
                         onNoticeConsumed = { state = state.copy(notice = null) },
+                        onDictate = { calls += "dictate" },
                     ),
                     review = { Text("Revisión de ${it.suggestion.id}") },
+                    dictationAvailable = dictationAvailable,
                 )
             }
         }
@@ -83,6 +89,8 @@ class AiTextContentTest {
         tag("ai_text_field").performTextInput("a".repeat(497))
         tag("ai_text_counter").assertTextContains("500/500")
         tag("ai_text_counter").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("500 de 500 caracteres")))
+        // Con 500 caracteres el campo crece y el teclado tapa «Sugerir»: el toque llegaría al teclado.
+        Espresso.closeSoftKeyboard()
         tag("ai_text_suggest").assertIsEnabled().performClick()
         assertEquals(listOf("suggest"), calls)
 
@@ -167,5 +175,50 @@ class AiTextContentTest {
         show(AiTextUiState(text = "almuerzo", confirmingExit = true))
         rule.onNodeWithText("¿Descartar lo escrito?").assertIsDisplayed()
         rule.onNodeWithText("Seguir escribiendo").assertIsDisplayed()
+    }
+
+    // --- Dictado por voz (016) ---
+
+    @Test
+    fun conDictado_elBotonSeVe_llamaADictarYElAvisoHablaDeLaVoz() {
+        show(AiTextUiState(usage = AiUsageState.Known(usage(17))), dictationAvailable = true)
+        // La descripción está en el icono: se lee en el árbol combinado, como TalkBack.
+        rule.onNodeWithTag("ai_text_dictate").assert(hasContentDescription("Dictar"))
+        tag("ai_text_dictate")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(listOf("dictate"), calls)
+        tag("ai_text_privacy").assertTextContains("servicio de voz del dispositivo", substring = true)
+    }
+
+    @Test
+    fun sinDictado_noHayBotonYElAvisoEsElDeLa015() {
+        show(AiTextUiState(usage = AiUsageState.Known(usage(17))))
+        tag("ai_text_dictate").assertDoesNotExist()
+        tag("ai_text_privacy").assertTextContains(
+            "Lo que escribas se envía a un servicio externo de IA para proponer el movimiento. No se guarda en este dispositivo.",
+        )
+    }
+
+    @Test
+    fun duranteUnaSugerencia_dictarEstaDesactivado_conLaCuotaAgotadaNo() {
+        val update = show(AiTextUiState(text = "almuerzo", isSuggesting = true), dictationAvailable = true)
+        tag("ai_text_dictate").assertIsNotEnabled()
+        update(AiTextUiState(text = "almuerzo", usage = AiUsageState.Known(usage(0))))
+        tag("ai_text_dictate").assertIsEnabled()
+        tag("ai_text_suggest").assertIsNotEnabled()
+    }
+
+    @Test
+    fun avisosDelDictado() {
+        val update = show(AiTextUiState(), dictationAvailable = true)
+        update(AiTextUiState(text = "almuerzo", notice = AiTextNotice.DictationAdded))
+        rule.onNodeWithText("Se añadió lo dictado.").assertIsDisplayed()
+        // Un aviso nuevo sustituye al anterior.
+        update(AiTextUiState(text = "almuerzo", notice = AiTextNotice.DictationFailed))
+        rule.onNodeWithText("No se entendió. Intenta de nuevo o escríbelo.").assertIsDisplayed()
     }
 }

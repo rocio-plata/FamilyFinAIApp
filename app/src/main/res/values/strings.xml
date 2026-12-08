@@ -109,6 +109,9 @@
         <item quantity="other">Máximo %1$d caracteres.</item>
     </plurals>
     <string name="ai_text_privacy">Lo que escribas se envía a un servicio externo de IA para proponer el movimiento. No se guarda en este dispositivo.</string>
+    <string name="ai_text_privacy_with_voice">Lo que escribas o dictes se envía a un servicio externo de IA para proponer el movimiento. Tu voz la procesa el servicio de voz del dispositivo, no esta app; solo el texto se envía al tocar «Sugerir». No se guarda en este dispositivo.</string>
+    <string name="ai_text_dictate">Dictar</string>
+    <string name="ai_dictation_prompt">Di el gasto o el ingreso</string>
     <string name="ai_text_suggest">Sugerir</string>
     <string name="ai_text_suggesting">Preparando la sugerencia…</string>
     <string name="ai_text_manual">Registrar a mano</string>
