@@ -1,6 +1,15 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -35,7 +44,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Recrear la actividad con lo escrito y con una revisión abierta, con el ViewModel real (T-12 de la 015, CA-16). */
+/**
+ * Recrear la actividad con lo escrito y con una revisión abierta, con el ViewModel real (T-12 de la 015, CA-16), y con el
+ * diálogo de voz abierto (T-06 de la 016, CA-09).
+ */
 @RunWith(AndroidJUnit4::class)
 class AiTextLifecycleTest {
     @get:Rule
@@ -67,6 +79,24 @@ class AiTextLifecycleTest {
         override val isOnline = emptyFlow<Boolean>()
     }
 
+    /** Como el registro de la actividad: recuerda lo lanzado y entrega el resultado cuando se le pide. */
+    private class TestRegistry : ActivityResultRegistry() {
+        val launched = mutableListOf<Int>()
+        override fun <I, O> onLaunch(
+            requestCode: Int,
+            contract: ActivityResultContract<I, O>,
+            input: I,
+            options: ActivityOptionsCompat?,
+        ) {
+            launched += requestCode
+        }
+    }
+
+    private val registry = TestRegistry()
+    private val registryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = registry
+    }
+
     private val repository = FakeAi()
     private lateinit var viewModel: AiTextViewModel
 
@@ -79,14 +109,59 @@ class AiTextLifecycleTest {
 
     // El ViewModel vive fuera de la composición, como en la app: sobrevive a recrear la actividad.
     private fun setContent() = rule.setContent {
-        FamilyFinAIAppTheme {
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
-            AiTextContent(
-                state = state,
-                actions = AiTextActions(onTextChange = viewModel::onTextChange, onSuggest = viewModel::suggest),
-                review = { Text("Revisión de ${it.suggestion.id} n.º ${it.opening}") },
+        CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+            FamilyFinAIAppTheme {
+                val state by viewModel.uiState.collectAsStateWithLifecycle()
+                AiTextContent(
+                    state = state,
+                    actions = AiTextActions(
+                        onTextChange = viewModel::onTextChange,
+                        onSuggest = viewModel::suggest,
+                        onDictate = rememberDictateAction(onResult = viewModel::onDictationResult, onUnavailable = {}),
+                    ),
+                    review = { Text("Revisión de ${it.suggestion.id} n.º ${it.opening}") },
+                    dictationAvailable = true,
+                )
+            }
+        }
+    }
+
+    private fun dispatchDictation(requestCode: Int, text: String) =
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            registry.dispatchResult(
+                requestCode,
+                Activity.RESULT_OK,
+                Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(text)),
             )
         }
+
+    @Test
+    fun loDictadoSeAnadeAlCampo() {
+        show()
+        tag("ai_text_field").performTextInput("almuerzo")
+        Espresso.closeSoftKeyboard()
+        tag("ai_text_dictate").performClick()
+        assertEquals(1, registry.launched.size)
+
+        dispatchDictation(registry.launched.single(), "12500 con tarjeta")
+        tag("ai_text_field").assertTextContains("almuerzo 12500 con tarjeta")
+        tag("ai_text_counter").assertTextContains("26/500")
+        assertEquals(0, repository.suggestions)
+    }
+
+    @Test
+    fun conElDialogoAbierto_recrearYTerminarDeDictar_anadeElTexto() {
+        show()
+        tag("ai_text_field").performTextInput("almuerzo")
+        Espresso.closeSoftKeyboard()
+        tag("ai_text_dictate").performClick()
+        val requestCode = registry.launched.single()
+
+        rule.activityRule.scenario.recreate()
+        setContent()
+        dispatchDictation(requestCode, "12500")
+        tag("ai_text_field").assertTextContains("almuerzo 12500")
+        assertEquals("almuerzo 12500", viewModel.uiState.value.text)
     }
 
     private fun tag(value: String) = rule.onNodeWithTag(value, useUnmergedTree = true)

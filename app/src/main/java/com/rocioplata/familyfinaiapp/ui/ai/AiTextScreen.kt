@@ -2,6 +2,9 @@ package com.rocioplata.familyfinaiapp.ui.ai
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -31,7 +34,8 @@ fun AiTextScreen(
     modifier: Modifier = Modifier,
     initialSuggestionId: String? = null,
 ) {
-    val container = (LocalContext.current.applicationContext as FamilyFinApp).container
+    val context = LocalContext.current
+    val container = (context.applicationContext as FamilyFinApp).container
     val viewModel: AiTextViewModel = viewModel(
         key = viewModelKey,
         factory = viewModelFactory {
@@ -50,7 +54,16 @@ fun AiTextScreen(
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
+    // Capacidad del dispositivo, no estado de la pantalla: se vuelve a consultar al volver a primer plano (RF-02).
+    var dictationAvailable by remember { mutableStateOf(isSpeechRecognitionAvailable(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        viewModel.onStart()
+        dictationAvailable = isSpeechRecognitionAvailable(context)
+    }
+    val dictate = rememberDictateAction(
+        onResult = viewModel::onDictationResult,
+        onUnavailable = { dictationAvailable = isSpeechRecognitionAvailable(context) },
+    )
 
     AiTextContent(
         state = state,
@@ -64,6 +77,7 @@ fun AiTextScreen(
             onConfirmDiscard = viewModel::confirmDiscardSuggestion,
             onDismissDiscard = viewModel::dismissDiscardSuggestion,
             onNoticeConsumed = viewModel::consumeNotice,
+            onDictate = dictate,
         ),
         review = { reviewing ->
             MovementFormScreen(
@@ -83,5 +97,6 @@ fun AiTextScreen(
             )
         },
         modifier = modifier,
+        dictationAvailable = dictationAvailable,
     )
 }

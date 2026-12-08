@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,12 +63,14 @@ data class AiTextActions(
     val onConfirmDiscard: () -> Unit = {},
     val onDismissDiscard: () -> Unit = {},
     val onNoticeConsumed: () -> Unit = {},
+    /** Abre el diálogo de voz del sistema (016). */
+    val onDictate: () -> Unit = {},
 )
 
 /**
  * «Escribir con IA» sin estado propio (RF-02, RF-03). Con una revisión abierta muestra [review] (el formulario de la 007
  * en modo sugerencia), que gestiona su propio atrás; la confirmación de descartar la sugerencia y los avisos son de esta
- * pantalla.
+ * pantalla. Con [dictationAvailable] el campo tiene el botón «Dictar» y el aviso de privacidad habla de la voz (016).
  */
 @Composable
 fun AiTextContent(
@@ -74,6 +78,7 @@ fun AiTextContent(
     actions: AiTextActions,
     review: @Composable (AiReviewing) -> Unit,
     modifier: Modifier = Modifier,
+    dictationAvailable: Boolean = false,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val message = state.notice?.let { stringResource(it.messageRes()) }
@@ -92,7 +97,7 @@ fun AiTextContent(
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).imePadding())
         }
         state.isOpeningSuggestion -> Opening(modifier)
-        else -> TextScreen(state, actions, snackbar, modifier)
+        else -> TextScreen(state, actions, snackbar, dictationAvailable, modifier)
     }
 
     if (state.confirmingExit) {
@@ -125,6 +130,7 @@ private fun TextScreen(
     state: AiTextUiState,
     actions: AiTextActions,
     snackbar: SnackbarHostState,
+    dictationAvailable: Boolean,
     modifier: Modifier,
 ) {
     BackHandler(onBack = actions.onClose)
@@ -154,9 +160,9 @@ private fun TextScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             UsageLine(state.usage)
-            TextField(state, actions.onTextChange)
+            TextField(state, actions.onTextChange, onDictate = actions.onDictate.takeIf { dictationAvailable })
             Text(
-                text = stringResource(R.string.ai_text_privacy),
+                text = stringResource(if (dictationAvailable) R.string.ai_text_privacy_with_voice else R.string.ai_text_privacy),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("ai_text_privacy"),
@@ -185,7 +191,7 @@ private fun UsageLine(usage: AiUsageState) {
 }
 
 @Composable
-private fun TextField(state: AiTextUiState, onTextChange: (String) -> Unit) {
+private fun TextField(state: AiTextUiState, onTextChange: (String) -> Unit, onDictate: (() -> Unit)?) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val max = AiReview.MAX_TEXT_LENGTH
@@ -197,6 +203,16 @@ private fun TextField(state: AiTextUiState, onTextChange: (String) -> Unit) {
         label = { Text(stringResource(R.string.ai_text_field_label)) },
         isError = state.isTooLong,
         minLines = 4,
+        trailingIcon = onDictate?.let { dictate ->
+            {
+                // Área táctil de 48 dp (el IconButton de Material 3 mide 40); la descripción es lo que lee TalkBack (CA-10).
+                IconButton(
+                    onClick = dictate,
+                    enabled = state.canDictate,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("ai_text_dictate"),
+                ) { Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.ai_text_dictate)) }
+            }
+        },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         supportingText = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

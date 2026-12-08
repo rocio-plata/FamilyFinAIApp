@@ -36,6 +36,8 @@ fun AiTextNotice.messageRes(): Int = when (this) {
     is AiTextNotice.Failure -> failure.messageRes()
     AiTextNotice.Discarded -> R.string.ai_notice_discarded
     AiTextNotice.Gone -> R.string.ai_notice_gone
+    AiTextNotice.DictationAdded -> R.string.ai_notice_dictation_added
+    AiTextNotice.DictationFailed -> R.string.ai_notice_dictation_failed
 }
 
 /** Restantes y renovación de la cuota (RF-03); con la cuota agotada, el motivo de que «Sugerir» no esté disponible. */

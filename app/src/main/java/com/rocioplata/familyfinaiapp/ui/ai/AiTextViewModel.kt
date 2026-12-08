@@ -70,6 +70,23 @@ class AiTextViewModel(
 
     fun onTextChange(text: String) = state.update { it.copy(text = text) }
 
+    /**
+     * Resultado del diálogo de voz (RF-03, RF-07): lo reconocido se añade al final del texto, sin recortarlo (RF-04), y no
+     * pide ninguna sugerencia. Si llega durante una sugerencia o con una revisión abierta se ignora, para no cambiar un
+     * texto ya enviado.
+     */
+    fun onDictationResult(result: DictationResult) = state.update { current ->
+        if (!current.canDictate || current.reviewing != null || current.isOpeningSuggestion) return@update current
+        when (result) {
+            is DictationResult.Recognized -> current.copy(
+                text = AiReview.appendDictation(current.text, result.text),
+                notice = AiTextNotice.DictationAdded,
+            )
+            DictationResult.NotRecognized -> current.copy(notice = AiTextNotice.DictationFailed)
+            DictationResult.Cancelled -> current
+        }
+    }
+
     fun suggest() {
         val current = state.value
         if (!current.canSuggest || current.reviewing != null) return

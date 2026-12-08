@@ -41,6 +41,12 @@ sealed interface AiTextNotice {
 
     /** La sugerencia en revisión ya no está (vencida, descartada o resuelta) y se volvió al texto. */
     data object Gone : AiTextNotice
+
+    /** Se añadió lo dictado al campo; el aviso lo anuncia también TalkBack (RF-03, CA-10). */
+    data object DictationAdded : AiTextNotice
+
+    /** El servicio de voz no reconoció nada o falló; el campo no cambió (RF-07). */
+    data object DictationFailed : AiTextNotice
 }
 
 /** Cómo termina la ruta «Escribir con IA»; quien la abrió decide a dónde ir y qué avisar. */
@@ -81,6 +87,8 @@ data class AiTextUiState(
     val isTooLong: Boolean get() = text.length > AiReview.MAX_TEXT_LENGTH
     /** El contador cuenta lo escrito tal cual: pasado de 500 no se envía aunque recortado cupiera. */
     val canSuggest: Boolean get() = AiReview.isValidText(text) && !isTooLong && !isSuggesting && !usage.isExhausted
+    /** Dictar no consume cuota: solo se bloquea mientras se procesa una sugerencia (RF-06). */
+    val canDictate: Boolean get() = !isSuggesting
 
     override fun toString(): String =
         "AiTextUiState(length=$length, usage=$usage, isSuggesting=$isSuggesting, reviewing=${reviewing?.suggestion?.id}, " +

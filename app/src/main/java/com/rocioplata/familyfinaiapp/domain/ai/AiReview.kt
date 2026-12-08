@@ -14,6 +14,19 @@ object AiReview {
     /** El texto se puede enviar si, recortado, tiene de 1 a [MAX_TEXT_LENGTH] caracteres (RF-02). */
     fun isValidText(text: String): Boolean = text.trim().length in 1..MAX_TEXT_LENGTH
 
+    /**
+     * Añade lo dictado al final de [current], separado por un espacio si hace falta (RF-03). Nunca recorta por el tope de
+     * [MAX_TEXT_LENGTH]: si lo pasa, el campo lo marca y la persona recorta a mano (RF-04).
+     */
+    fun appendDictation(current: String, dictated: String): String {
+        val addition = dictated.trim()
+        return when {
+            addition.isEmpty() -> current
+            current.isEmpty() || current.last().isWhitespace() -> current + addition
+            else -> "$current $addition"
+        }
+    }
+
     fun isLowConfidence(suggestion: AiSuggestion): Boolean = suggestion.confidence < LOW_CONFIDENCE
 
     /** El monto propuesto no está en la moneda actual de la familia: el campo se deja vacío (CA-19). */

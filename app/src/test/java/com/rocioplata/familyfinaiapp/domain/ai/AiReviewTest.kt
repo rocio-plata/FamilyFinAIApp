@@ -32,6 +32,37 @@ class AiReviewTest {
     }
 
     @Test
+    fun loDictadoConElCampoVacioEsElTextoDelCampo() {
+        assertEquals("gasté 18500 en farmacia", AiReview.appendDictation("", "gasté 18500 en farmacia"))
+    }
+
+    @Test
+    fun loDictadoSeAnadeAlFinalSeparadoPorUnEspacio() {
+        assertEquals("almuerzo 12500 con tarjeta", AiReview.appendDictation("almuerzo", "12500 con tarjeta"))
+    }
+
+    @Test
+    fun siElCampoTerminaEnEspacioOSaltoDeLineaNoSeDuplicaElSeparador() {
+        assertEquals("almuerzo 12500", AiReview.appendDictation("almuerzo ", "12500"))
+        assertEquals("almuerzo\n12500", AiReview.appendDictation("almuerzo\n", "12500"))
+    }
+
+    @Test
+    fun loDictadoSeRecortaYSiQuedaVacioElCampoNoCambia() {
+        assertEquals("almuerzo 12500", AiReview.appendDictation("almuerzo", "  12500 \n"))
+        assertEquals("almuerzo", AiReview.appendDictation("almuerzo", "   "))
+    }
+
+    @Test
+    fun loDictadoQuePasaDe500SeAnadeEntero() {
+        val current = "a".repeat(495)
+        val result = AiReview.appendDictation(current, "farmacia")
+        assertEquals("$current farmacia", result)
+        assertEquals(504, result.length)
+        assertFalse(AiReview.isValidText(result))
+    }
+
+    @Test
     fun laConfianzaEsBajaPorDebajoDe07() {
         assertTrue(AiReview.isLowConfidence(suggestion(confidence = 0.69)))
         assertFalse(AiReview.isLowConfidence(suggestion(confidence = 0.7)))

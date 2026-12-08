@@ -273,6 +273,18 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   encima como estado (`reviewing` con origen `TEXT` o `LIST` y n.º de revisión en la clave del formulario). Con origen «texto»
   cerrar, descartar o `Gone` vuelven al texto; con origen «lista» terminan la ruta (`AiTextExit`). Límites del backend en
   `docs/features/015-ai-text-entry/BACKEND_GAPS.md`.
+  **Dictado por voz (016)**: el botón «Dictar» del campo de «Escribir con IA» abre el diálogo de voz del sistema
+  (`RecognizerIntent`, contrato `RecognizeSpeech` en `ui/ai/VoiceDictation.kt`): sin permiso `RECORD_AUDIO`, sin
+  dependencias y sin audio en la app; sin `EXTRA_LANGUAGE` (idioma del dispositivo) y con `EXTRA_PREFER_OFFLINE`. Solo se
+  muestra si alguna actividad atiende `RECOGNIZE_SPEECH` (`isSpeechRecognitionAvailable`, con `<queries>` en el manifiesto),
+  y se vuelve a consultar en `ON_START`; una `ActivityNotFoundException` al lanzar cuenta como fallo y oculta el botón.
+  `dictationResultOf` usa la primera alternativa; cancelar no hace nada y un error o una respuesta vacía avisan «No se
+  entendió…». `AiTextViewModel.onDictationResult` añade lo dictado con `AiReview.appendDictation` (al final, con un
+  espacio si hace falta y **sin recortar**: pasar de 500 lo marca el campo) y no pide sugerencia ni gasta cuota; se ignora
+  durante una sugerencia o con una revisión abierta (`canDictate`). El lanzador (`rememberDictateAction`) entrega el
+  resultado aunque la actividad se recree. Cuando el diálogo de Google muestra su propio error, devuelve `RESULT_CANCELED` y
+  la app no avisa (visto en el emulador). Los tests del lanzador usan un `ActivityResultRegistry` de prueba
+  (`AiTextLifecycleTest`).
 - **Color de categoría** (`ui/categories/CategoryColors.kt`, `ui/theme/Color.kt`): el backend guarda una clave de
   paleta en `color` (1 a 40 caracteres, `null` para quitarla; BG-01 de la 008). La paleta tiene 16 claves con valores
   claro/oscuro. Una clave nula o desconocida usa un color de respaldo estable por posición entre las categorías del
