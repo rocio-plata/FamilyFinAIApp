@@ -82,14 +82,37 @@ class MovementFormViewModel(
      */
     private val initialType: MovementType = MovementType.EXPENSE,
     private val initialCategoryId: String? = null,
+    /**
+     * Revisión de una sugerencia de IA (015): valores con los que empieza el alta, en lugar de [initialType] e
+     * [initialCategoryId]. El medio propuesto es el último usado si está activo y, si no, el predeterminado del backend.
+     */
+    private val prefill: MovementPrefill? = null,
+    /** Cómo se guarda el alta; nulo para el alta normal ([MovementsRepository.createMovement]). Se ignora al editar. */
+    private val submit: (suspend (NewMovement) -> MovementSubmitResult)? = null,
+    /** El alta se guardó. Por defecto, igual que [onClose]. */
+    private val onSaved: () -> Unit = onClose,
+    /** [submit] dijo que lo que se revisaba ya no existe ([MovementSubmitResult.Gone]). Por defecto, igual que [onClose]. */
+    private val onGone: () -> Unit = onClose,
 ) : ViewModel() {
     private val familyCurrency: String? = currency?.takeIf { Money.isKnown(it) }
     private val isEdit = movementId != null
     private val today: LocalDate = dates.today()
 
-    private val fields = MutableStateFlow(
-        if (isEdit) Fields(date = today) else Fields(type = initialType, categoryId = initialCategoryId, date = today),
-    )
+    // Con lo que empieza un alta: lo que el descarte da por «sin cambios».
+    private val initialFields: Fields = when {
+        isEdit -> Fields(date = today)
+        prefill != null -> Fields(
+            type = prefill.type,
+            amountText = prefill.amountText,
+            title = prefill.title,
+            categoryId = prefill.categoryId,
+            tagId = prefill.tagId,
+            date = prefill.date,
+        )
+        else -> Fields(type = initialType, categoryId = initialCategoryId, date = today)
+    }
+
+    private val fields = MutableStateFlow(initialFields)
 
     // Mes del movimiento al abrir la edición, para saber si el guardado lo mueve a otro mes.
     private var initialMonth: YearMonth? = null
@@ -99,20 +122,23 @@ class MovementFormViewModel(
     private val categoryData = MutableStateFlow(CategoriesData())
     private val paymentData = MutableStateFlow(PaymentMethodsData())
     private val lastUsedPaymentMethodId = MutableStateFlow<String?>(null)
+
+    // Solo en la revisión de una sugerencia, y solo si el último usado no sirve (RF-05 de la 015).
+    private val defaultPaymentMethodId = MutableStateFlow<String?>(null)
     private val optionsRefreshFailed = MutableStateFlow(false)
 
     val uiState: StateFlow<MovementFormUiState> = combine(
         fields,
         categoryData,
         paymentData,
-        lastUsedPaymentMethodId,
+        combine(lastUsedPaymentMethodId, defaultPaymentMethodId, ::ProposalSources),
         optionsRefreshFailed,
-    ) { fields, categoryData, paymentData, lastUsed, refreshFailed ->
-        buildState(fields, categoryData, paymentData, lastUsed, refreshFailed)
+    ) { fields, categoryData, paymentData, proposal, refreshFailed ->
+        buildState(fields, categoryData, paymentData, proposal, refreshFailed)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-        buildState(fields.value, CategoriesData(), PaymentMethodsData(), null, false),
+        buildState(fields.value, CategoriesData(), PaymentMethodsData(), ProposalSources(null, null), false),
     )
 
     init {
@@ -120,7 +146,11 @@ class MovementFormViewModel(
         viewModelScope.launch { paymentMethods.paymentMethods(familyId).collect { paymentData.value = it } }
         refreshOptions()
         if (movementId == null) {
-            viewModelScope.launch { lastUsedPaymentMethodId.value = movements.lastUsedPaymentMethodId(familyId) }
+            viewModelScope.launch {
+                val lastUsed = movements.lastUsedPaymentMethodId(familyId)
+                lastUsedPaymentMethodId.value = lastUsed
+                if (prefill != null) loadDefaultPaymentMethodUnless(lastUsed)
+            }
         } else {
             viewModelScope.launch { loadMovement(movementId) }
         }
@@ -209,7 +239,13 @@ class MovementFormViewModel(
         val original = current.original
         if (original == null) {
             val request = valid.toNewMovement()
-            if (fields.compareAndSetSaving(current)) launchSave { onCreateResult(movements.createMovement(familyId, request)) }
+            if (!fields.compareAndSetSaving(current)) return
+            val submit = submit
+            if (submit == null) {
+                launchSave { onCreateResult(movements.createMovement(familyId, request)) }
+            } else {
+                launchSave { onSubmitResult(submit(request)) }
+            }
             return
         }
         val changes = changesOf(valid, original)
@@ -237,6 +273,17 @@ class MovementFormViewModel(
     fun dismissDiscard() = fields.update { it.copy(confirmingDiscard = false) }
 
     fun consumeNotice() = fields.update { it.copy(notice = null) }
+
+    /**
+     * Si el último usado no es un medio activo, pide el predeterminado (no se pide en cada apertura). Espera a tener los
+     * medios de la familia para saberlo; un fallo deja el campo vacío, como sin predeterminado (CA-18 de la 015).
+     */
+    private suspend fun loadDefaultPaymentMethodUnless(lastUsed: String?) {
+        val methods = paymentData.first { it.paymentMethods != null }.paymentMethods.orEmpty()
+        if (lastUsed != null && methods.any { it.id == lastUsed && it.status == PaymentMethodStatus.ACTIVE }) return
+        val result = paymentMethods.defaultPaymentMethodId(familyId)
+        defaultPaymentMethodId.value = (result as? PaymentMethodResult.Success)?.value
+    }
 
     private suspend fun loadMovement(id: String) {
         val movement = movements.movement(familyId, id).first()
@@ -359,9 +406,23 @@ class MovementFormViewModel(
         when (result) {
             is MovementResult.Success -> {
                 fields.update { it.copy(isSaving = false) }
-                onClose()
+                onSaved()
             }
             is MovementResult.Failure -> onSaveFailed(result.failure)
+        }
+    }
+
+    private fun onSubmitResult(result: MovementSubmitResult) {
+        when (result) {
+            MovementSubmitResult.Success -> {
+                fields.update { it.copy(isSaving = false) }
+                onSaved()
+            }
+            is MovementSubmitResult.Failure -> onSaveFailed(result.failure)
+            MovementSubmitResult.Gone -> {
+                fields.update { it.copy(isSaving = false) }
+                onGone()
+            }
         }
     }
 
@@ -426,6 +487,7 @@ class MovementFormViewModel(
                 refreshCategories()
             MovementFailure.PaymentMethodUnavailable -> {
                 lastUsedPaymentMethodId.value = null
+                defaultPaymentMethodId.value = null
                 refreshPaymentMethods()
             }
             MovementFailure.CurrencyMismatch -> onCurrencyMismatch()
@@ -435,7 +497,11 @@ class MovementFormViewModel(
     }
 
     private fun currentState() = buildState(
-        fields.value, categoryData.value, paymentData.value, lastUsedPaymentMethodId.value, optionsRefreshFailed.value,
+        fields.value,
+        categoryData.value,
+        paymentData.value,
+        ProposalSources(lastUsedPaymentMethodId.value, defaultPaymentMethodId.value),
+        optionsRefreshFailed.value,
     )
 
     private fun hasChanges(current: Fields): Boolean {
@@ -449,9 +515,14 @@ class MovementFormViewModel(
                 current.date != original.date || current.categoryId != original.categoryId ||
                 current.tagId != original.tagId || current.paymentMethodId != original.paymentMethodId
         }
-        val proposal = proposedPaymentMethod(lastUsedPaymentMethodId.value, currentState().paymentMethods)
-        return current.amountText.isNotEmpty() || current.title.isNotBlank() || current.note.isNotBlank() ||
-            current.type != initialType || current.categoryId != initialCategoryId || current.date != today ||
+        val proposal = proposedPaymentMethod(
+            ProposalSources(lastUsedPaymentMethodId.value, defaultPaymentMethodId.value),
+            currentState().paymentMethods,
+        )
+        val start = initialFields
+        return current.amountText != start.amountText || current.title.trim() != start.title.trim() ||
+            current.note.isNotBlank() || current.type != start.type || current.categoryId != start.categoryId ||
+            current.tagId != start.tagId || current.date != start.date ||
             (current.paymentMethodId != null && current.paymentMethodId != proposal)
     }
 
@@ -473,14 +544,16 @@ class MovementFormViewModel(
         }
     }
 
-    private fun proposedPaymentMethod(lastUsed: String?, active: List<PaymentMethod>) =
-        lastUsed?.takeIf { id -> active.any { it.id == id } }
+    // El último usado si sigue activo (RF-07) y, en la revisión de una sugerencia, si no, el predeterminado.
+    private fun proposedPaymentMethod(sources: ProposalSources, active: List<PaymentMethod>) =
+        sources.lastUsed?.takeIf { id -> active.any { it.id == id } }
+            ?: sources.default?.takeIf { id -> prefill != null && active.any { it.id == id } }
 
     private fun buildState(
         fields: Fields,
         categoryData: CategoriesData,
         paymentData: PaymentMethodsData,
-        lastUsed: String?,
+        proposal: ProposalSources,
         refreshFailed: Boolean,
     ): MovementFormUiState {
         val original = fields.original
@@ -511,7 +584,7 @@ class MovementFormViewModel(
             paymentMethods = offeredMethods,
             // Lo elegido solo vale si se ofrece; en el alta, si no, se propone el último usado (RF-07).
             paymentMethodId = fields.paymentMethodId?.takeIf { id -> offeredMethods.any { it.id == id } }
-                ?: if (isEdit) null else proposedPaymentMethod(lastUsed, offeredMethods),
+                ?: if (isEdit) null else proposedPaymentMethod(proposal, offeredMethods),
             date = fields.date,
             today = today,
             note = fields.note,
@@ -530,6 +603,7 @@ class MovementFormViewModel(
             isEditing = isEdit,
             isLoadingMovement = isEdit && original == null,
             savedPartially = fields.savedPartially,
+            suggestion = prefill?.review,
         )
     }
 
@@ -544,6 +618,8 @@ class MovementFormViewModel(
     // Una etiqueta se ofrece si está activa o, al editar, si es la actual del movimiento en su categoría.
     private fun Tag.isOffered(original: Movement?, categoryId: String) =
         status == TagStatus.ACTIVE || (original != null && original.categoryId == categoryId && original.tagId == id)
+
+    private data class ProposalSources(val lastUsed: String?, val default: String?)
 
     /** Lo ya validado y normalizado del formulario, listo para convertirse en alta o en cambios. */
     private class Valid(

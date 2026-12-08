@@ -48,6 +48,7 @@ class PaymentMethodsViewModelTest {
             return onRefresh(this)
         }
 
+        override suspend fun defaultPaymentMethodId(familyId: String) = error("No se usa")
         override suspend fun clear() = Unit
     override suspend fun retainFamilies(familyIds: Set<String>) = Unit
 

@@ -22,6 +22,15 @@ sealed interface FamiliesState {
 sealed interface MainNotice {
     /** La familia de la gestión abierta ya no es del usuario (salió, lo quitaron o dejó de existir) (RF-22). */
     data class NoLongerMember(val familyName: String) : MainNotice
+
+    /** Se confirmó una sugerencia de IA y se guardó el movimiento (RF-07 de la 015). */
+    data object AiMovementSaved : MainNotice
+
+    /** Se descartó una sugerencia abierta desde la lista de la pestaña «IA» (RF-08 de la 015). */
+    data object AiSuggestionDiscarded : MainNotice
+
+    /** La sugerencia abierta desde la lista ya no está (CA-14 de la 015). */
+    data object AiSuggestionGone : MainNotice
 }
 
 data class MainUiState(

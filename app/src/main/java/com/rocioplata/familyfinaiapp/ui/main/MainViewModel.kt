@@ -12,6 +12,7 @@ import com.rocioplata.familyfinaiapp.domain.header.HeaderData
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRefreshResult
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRepository
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -167,6 +168,26 @@ class MainViewModel(
     /** "Editar" en el detalle (RF-09); solo del movimiento cuyo detalle está abierto. */
     fun openMovementEdit(movementId: String) = openRoute(MovementRoute.Edit(movementId))
 
+    /** «Escribir con IA» (RF-01 de la 015): vacía desde el «+» de la pestaña «IA», o en la revisión de una pendiente. */
+    fun openAiText(suggestionId: String? = null) = openRoute(MovementRoute.AiText(suggestionId))
+
+    /** Cómo terminó «Escribir con IA»: se vuelve a la pestaña con su aviso o, con «Registrar a mano», al alta de la 007. */
+    fun onAiTextExit(exit: AiTextExit) {
+        val open = managementRoute.value ?: return
+        if (open.route !is MovementRoute.AiText) return
+        if (exit == AiTextExit.ManualEntry) {
+            managementRoute.value = open.copy(route = MovementRoute.Create(), instance = nextRouteInstance++)
+            return
+        }
+        managementRoute.value = null
+        notice.value = when (exit) {
+            AiTextExit.Saved -> MainNotice.AiMovementSaved
+            AiTextExit.Discarded -> MainNotice.AiSuggestionDiscarded
+            AiTextExit.Gone -> MainNotice.AiSuggestionGone
+            AiTextExit.Closed, AiTextExit.ManualEntry -> null
+        }
+    }
+
     /** El icono de gestión de la familia activa en el selector (RF-03): abre «Mi familia». */
     fun openFamilyManagement() = openRoute(FamilyRoute.Manage)
 
@@ -224,7 +245,7 @@ class MainViewModel(
             CategoriesRoute.List, PaymentMethodsRoute -> null
             FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> null
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> open.copy(route = CategoriesRoute.List)
-            is MovementRoute.Create, is MovementRoute.Detail -> null
+            is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> null
             is MovementRoute.Edit -> open.copy(route = MovementRoute.Detail(open.route.movementId))
         }
     }
@@ -247,7 +268,7 @@ class MainViewModel(
             CategoriesRoute.List -> current == null || current is CategoriesRoute
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> current is CategoriesRoute
             PaymentMethodsRoute -> current == null || current == PaymentMethodsRoute
-            is MovementRoute.Create, is MovementRoute.Detail -> current == null
+            is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> current == null
             is MovementRoute.Edit -> current == MovementRoute.Detail(route.movementId)
             FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> current == null
         }

@@ -1,12 +1,10 @@
 package com.rocioplata.familyfinaiapp.data.movements
 
-import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementChanges
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementResult
-import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.MonthBounds
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 import com.rocioplata.familyfinaiapp.domain.movements.NoteUpdate
@@ -35,7 +33,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.time.Instant
-import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
 /**
@@ -65,7 +62,7 @@ class MovementsRemoteDataSource(
             }
         }) { dtos: List<MovementDto> ->
             val movements = dtos.map {
-                it.toDomain() ?: return@send MovementResult.Failure(MovementFailure.InvalidData)
+                it.toDomain(dates) ?: return@send MovementResult.Failure(MovementFailure.InvalidData)
             }
             MovementResult.Success(movements)
         }
@@ -233,8 +230,7 @@ class MovementsRemoteDataSource(
         }
     }
 
-    // Solo se interpreta `error`; `message` no se lee ni se registra. El código manda sobre el estado porque
-    // un `404` puede ser una categoría o un medio de pago que ya no existen y no el movimiento.
+    // Solo se interpreta `error`; `message` no se lee ni se registra.
     private suspend fun failureOf(response: HttpResponse): MovementFailure {
         val code = try {
             response.body<ErrorDto>().error
@@ -243,69 +239,11 @@ class MovementsRemoteDataSource(
         } catch (e: Exception) {
             null
         }
-        return when {
-            response.status == HttpStatusCode.Forbidden -> MovementFailure.NotAllowed
-            code in FUTURE_DATE_CODES -> MovementFailure.FutureDate
-            code in CATEGORY_UNAVAILABLE_CODES -> MovementFailure.CategoryUnavailable
-            code in TAG_UNAVAILABLE_CODES -> MovementFailure.TagUnavailable
-            code in PAYMENT_METHOD_UNAVAILABLE_CODES -> MovementFailure.PaymentMethodUnavailable
-            code in TYPE_MISMATCH_CODES -> MovementFailure.TypeMismatch
-            code == CURRENCY_MISMATCH_CODE -> MovementFailure.CurrencyMismatch
-            code in NOT_FOUND_CODES || response.status == HttpStatusCode.NotFound -> MovementFailure.NotFound
-            response.status == HttpStatusCode.Unauthorized -> MovementFailure.Unauthorized
-            response.status == HttpStatusCode.BadRequest -> MovementFailure.InvalidData
-            else -> MovementFailure.Unknown
-        }
-    }
-
-    private fun MovementDto.toDomain(): Movement? {
-        val movementType = movementTypeOf(type) ?: return null
-        if (amount.amount < 0 || !Money.isKnown(amount.currency)) return null
-        val occurred = parseInstant(occurredOn) ?: return null
-        val created = parseInstant(createdAt) ?: return null
-        return Movement(
-            id = id,
-            type = movementType,
-            amount = Money(amount.amount, amount.currency),
-            categoryId = categoryId,
-            tagId = tagId,
-            paymentMethodId = paymentMethodId,
-            title = title,
-            note = note,
-            date = dates.dayOf(occurred),
-            recordedBy = recordedBy,
-            createdAt = created,
-        )
-    }
-
-    private fun movementTypeOf(value: String): MovementType? = MovementType.entries.firstOrNull { it.name == value }
-
-    private fun parseInstant(value: String): Instant? = try {
-        Instant.parse(value)
-    } catch (_: DateTimeParseException) {
-        null
+        return movementFailureOf(response.status, code)
     }
 
     // El backend interpreta el instante con `new Date(...)`: milisegundos y `Z` bastan y evitan nanosegundos.
     private fun Instant.toIsoString(): String = truncatedTo(ChronoUnit.MILLIS).toString()
-
-    @Serializable
-    private data class MoneyDto(val amount: Long, val currency: String)
-
-    @Serializable
-    private data class MovementDto(
-        val id: String,
-        val recordedBy: String,
-        val type: String,
-        val amount: MoneyDto,
-        val categoryId: String,
-        val tagId: String? = null,
-        val paymentMethodId: String? = null,
-        val title: String,
-        val note: String? = null,
-        val occurredOn: String,
-        val createdAt: String,
-    )
 
     @Serializable
     private data class CreatedDto(val id: String, val type: String)
@@ -314,22 +252,6 @@ class MovementsRemoteDataSource(
     private data class ErrorDto(val error: String? = null)
 
     private companion object {
-        // El contrato documenta `FINANCIAL.*`, pero el backend emite `FINANCIAL_TRACKING.*` (BG-07). Se
-        // aceptan los dos prefijos para no depender de cuándo se alinee la documentación.
-        private fun financial(vararg codes: String) =
-            codes.flatMap { listOf("FINANCIAL_TRACKING.$it", "FINANCIAL.$it") }.toSet()
-
-        val FUTURE_DATE_CODES = financial("FUTURE_TRANSACTION_DATE")
-        val CATEGORY_UNAVAILABLE_CODES = financial("CATEGORY_NOT_ACTIVE", "CATEGORY_NOT_FOUND")
-        val TAG_UNAVAILABLE_CODES = financial("TAG_NOT_ACTIVE", "TAG_DOES_NOT_BELONG_TO_CATEGORY")
-        val PAYMENT_METHOD_UNAVAILABLE_CODES = financial(
-            "PAYMENT_METHOD_NOT_ACTIVE",
-            "PAYMENT_METHOD_NOT_FOUND",
-            "NO_DEFAULT_PAYMENT_METHOD_SET",
-        )
-        val TYPE_MISMATCH_CODES = financial("CANNOT_RECLASSIFY_ACROSS_TYPES")
-        val NOT_FOUND_CODES = financial("FINANCIAL_ITEM_NOT_FOUND")
-        const val CURRENCY_MISMATCH_CODE = "SHARED.CURRENCY_MISMATCH"
         const val CONNECT_TIMEOUT_MS = 10_000L
         const val REQUEST_TIMEOUT_MS = 15_000L
     }

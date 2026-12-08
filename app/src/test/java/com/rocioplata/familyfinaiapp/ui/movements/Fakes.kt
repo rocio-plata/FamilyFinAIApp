@@ -98,6 +98,10 @@ internal class FakeMovements : MovementsRepository {
         detail.tryEmit(null)
         return MovementResult.Success(Unit)
     }
+    val recorded = mutableListOf<Movement>()
+    override suspend fun recordCreated(familyId: String, movement: Movement) {
+        recorded += movement
+    }
     override suspend fun lastUsedPaymentMethodId(familyId: String): String? = lastUsedPaymentMethodId
     override suspend fun clear() = Unit
     override suspend fun retainFamilies(familyIds: Set<String>) = Unit
@@ -148,6 +152,12 @@ internal class FakePaymentMethods : PaymentMethodsRepository {
         error("No se usa")
     override suspend fun deprecatePaymentMethod(familyId: String, paymentMethodId: String) = error("No se usa")
     override suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String) = error("No se usa")
+    var defaultResult: PaymentMethodResult<String?> = PaymentMethodResult.Success(null)
+    var defaultRequests = 0
+    override suspend fun defaultPaymentMethodId(familyId: String): PaymentMethodResult<String?> {
+        defaultRequests++
+        return defaultResult
+    }
     override suspend fun clear() = Unit
     override suspend fun retainFamilies(familyIds: Set<String>) = Unit
 }

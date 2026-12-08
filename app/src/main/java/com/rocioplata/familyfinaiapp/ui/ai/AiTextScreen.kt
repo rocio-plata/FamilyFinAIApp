@@ -1,0 +1,87 @@
+package com.rocioplata.familyfinaiapp.ui.ai
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.rocioplata.familyfinaiapp.FamilyFinApp
+import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
+
+/**
+ * Entrada con estado de «Escribir con IA» (RF-02, RF-03) y de la revisión de una sugerencia encima. [viewModelKey] lleva
+ * la sesión, la familia y la apertura de la ruta (`main-<generación>-ai-text-<familia>-<apertura>`): cada apertura empieza
+ * con el campo vacío y el estado sobrevive a recrear la pantalla. Con [initialSuggestionId] empieza en la revisión de esa
+ * sugerencia (tocada en la lista de la pestaña «IA»).
+ */
+@Composable
+fun AiTextScreen(
+    familyId: String,
+    familyName: String,
+    currency: String?,
+    viewModelKey: String,
+    onExit: (AiTextExit) -> Unit,
+    onInsufficientRole: () -> Unit,
+    onCurrencyMismatch: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialSuggestionId: String? = null,
+) {
+    val container = (LocalContext.current.applicationContext as FamilyFinApp).container
+    val viewModel: AiTextViewModel = viewModel(
+        key = viewModelKey,
+        factory = viewModelFactory {
+            initializer {
+                AiTextViewModel(
+                    repository = container.aiSuggestionsRepository,
+                    familyId = familyId,
+                    familyCurrency = currency,
+                    dates = container.movementDates,
+                    connectivity = container.connectivityObserver,
+                    onExit = onExit,
+                    onInsufficientRole = onInsufficientRole,
+                    initialSuggestionId = initialSuggestionId,
+                )
+            }
+        },
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
+
+    AiTextContent(
+        state = state,
+        actions = AiTextActions(
+            onTextChange = viewModel::onTextChange,
+            onSuggest = viewModel::suggest,
+            onManualEntry = viewModel::manualEntry,
+            onClose = viewModel::requestClose,
+            onConfirmExit = viewModel::confirmExit,
+            onDismissExit = viewModel::dismissExit,
+            onConfirmDiscard = viewModel::confirmDiscardSuggestion,
+            onDismissDiscard = viewModel::dismissDiscardSuggestion,
+            onNoticeConsumed = viewModel::consumeNotice,
+        ),
+        review = { reviewing ->
+            MovementFormScreen(
+                familyId = familyId,
+                familyName = familyName,
+                currency = currency,
+                // Cada revisión empieza con lo propuesto: la clave cambia con la sugerencia y el n.º de revisión.
+                viewModelKey = "$viewModelKey-ai-review-${reviewing.suggestion.id}-${reviewing.opening}",
+                onClose = viewModel::onReviewClosed,
+                onInsufficientRole = onInsufficientRole,
+                onCurrencyMismatch = onCurrencyMismatch,
+                prefill = reviewing.prefill,
+                submit = viewModel::confirm,
+                onSaved = viewModel::onReviewSaved,
+                onGone = viewModel::onReviewGone,
+                onDiscardSuggestion = viewModel::requestDiscardSuggestion,
+            )
+        },
+        modifier = modifier,
+    )
+}

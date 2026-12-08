@@ -24,7 +24,7 @@ class MainBottomBarTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val labels = listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente")
+    private val labels = listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA")
 
     private fun show(width: Int, fontScale: Float) {
         rule.setContent {

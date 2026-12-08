@@ -883,4 +883,60 @@ class MovementsRepositoryImplTest {
         assertEquals("m-2", env.repository.lastUsedPaymentMethodId("f-2"))
         assertNotNull(env.local.read("f-2", november))
     }
+
+    // --- Movimiento creado fuera del alta: confirmación de una sugerencia de IA (015) ---
+
+    private val confirmed = movement("ai-1", "12", "2026-11-12T20:00:00Z").copy(paymentMethodId = "m-7")
+
+    @Test
+    fun registrarCreado_apareceEnSuMesOrdenadoYEnCacheConSuSavedAt() = runTest {
+        val env = loaded()
+
+        env.repository.recordCreated("f-1", confirmed)
+
+        assertEquals(listOf("c", "b", "ai-1", "a"), env.novemberList()?.map { it.id })
+        val cached = env.local.read("f-1", november)
+        assertEquals(listOf("c", "b", "ai-1", "a"), cached?.value?.map { it.id })
+        assertEquals(now - 2.hours.inWholeMilliseconds, cached?.savedAtMillis)
+        assertEquals("m-7", env.repository.lastUsedPaymentMethodId("f-1"))
+        assertEquals(0, env.backend.calls.get())
+    }
+
+    @Test
+    fun registrarCreado_dosVecesElMismoId_dejaUnSoloMovimiento() = runTest {
+        val env = loaded()
+
+        env.repository.recordCreated("f-1", confirmed)
+        env.repository.recordCreated("f-1", confirmed.copy(title = "repetido"))
+
+        val list = env.novemberList().orEmpty()
+        assertEquals(1, list.count { it.id == "ai-1" })
+        assertEquals("repetido", list.first { it.id == "ai-1" }.title)
+    }
+
+    @Test
+    fun registrarCreado_deUnMesNoCargado_soloRecuerdaElMedio() = runTest {
+        val env = loaded()
+        val september = YearMonth.of(2026, 9)
+
+        env.repository.recordCreated("f-1", confirmed.copy(date = LocalDate.of(2026, 9, 3)))
+
+        assertEquals(MovementsData(), env.repository.movements("f-1", september).first())
+        assertNull(env.local.read("f-1", september))
+        assertEquals(ordered, env.novemberList())
+        assertEquals("m-7", env.repository.lastUsedPaymentMethodId("f-1"))
+    }
+
+    @Test
+    fun registrarCreado_trasTerminarLaSesion_noGuardaNada() = runTest {
+        val env = loaded()
+        env.repository.clear()
+        env.session.failure = SessionFailure.NOT_SIGNED_IN
+
+        env.repository.recordCreated("f-1", confirmed)
+
+        env.session.failure = null
+        assertNull(env.local.read("f-1", november))
+        assertNull(env.repository.lastUsedPaymentMethodId("f-1"))
+    }
 }

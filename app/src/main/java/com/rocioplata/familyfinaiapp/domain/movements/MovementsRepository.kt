@@ -23,6 +23,13 @@ interface MovementsRepository {
     suspend fun createMovement(familyId: String, movement: NewMovement): MovementResult<Movement>
 
     /**
+     * Incorpora un movimiento que se creó fuera de [createMovement] (al confirmar una sugerencia de IA, 015) como si
+     * fuera un alta: lo añade al mes cargado de su fecha, o lo reemplaza si ya estaba por id, y recuerda su medio de
+     * pago como el último usado. Sin sesión, o si se borró todo mientras tanto, no hace nada.
+     */
+    suspend fun recordCreated(familyId: String, movement: Movement)
+
+    /**
      * Guarda solo lo modificado: primero los datos y después la categoría (RF-10). Una edición sin cambios no
      * llama al backend.
      */

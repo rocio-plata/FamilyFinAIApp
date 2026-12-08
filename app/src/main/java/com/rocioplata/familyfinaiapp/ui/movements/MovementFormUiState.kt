@@ -80,6 +80,8 @@ data class MovementFormUiState(
     val savedPartially: Boolean = false,
     /** Resultado del monto mientras [amountText] suma o resta varios montos (RF-18); nulo si es uno solo. */
     val amountPreview: Money? = null,
+    /** Revisión de una sugerencia de IA (015): título y botón propios, badge, texto original y avisos. */
+    val suggestion: SuggestionReview? = null,
 ) {
     val currencyMissing: Boolean get() = currency == null
 }

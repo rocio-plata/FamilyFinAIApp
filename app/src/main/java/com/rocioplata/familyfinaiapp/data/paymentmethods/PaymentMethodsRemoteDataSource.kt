@@ -83,6 +83,25 @@ class PaymentMethodsRemoteDataSource(
             client.delete { paymentMethodsUrl(familyId, paymentMethodId); applyTimeouts() }
         }
 
+    /** El predeterminado de quien consulta en la familia (015); nulo si no tiene. */
+    suspend fun defaultPaymentMethodId(familyId: String): PaymentMethodResult<String?> =
+        send(HttpStatusCode.OK, request = {
+            client.get {
+                url {
+                    takeFrom(baseUrl.trimEnd('/'))
+                    appendPathSegments("families", familyId, "me", "default-payment-method", encodeSlash = true)
+                }
+                applyTimeouts()
+            }
+        }) { dto: DefaultDto ->
+            val id = dto.paymentMethodId
+            if (id != null && id.isBlank()) {
+                PaymentMethodResult.Failure(PaymentMethodFailure.InvalidData)
+            } else {
+                PaymentMethodResult.Success(id)
+            }
+        }
+
     private fun HttpRequestBuilder.jsonBody(body: JsonObject) {
         contentType(ContentType.Application.Json)
         setBody(body)
@@ -161,7 +180,7 @@ class PaymentMethodsRemoteDataSource(
         }
         return when {
             response.status == HttpStatusCode.NotFound -> PaymentMethodFailure.NotFound
-            code in INSUFFICIENT_ROLE_CODES -> PaymentMethodFailure.InsufficientRole
+            code in INSUFFICIENT_ROLE_CODES || code == NOT_A_MEMBER_CODE -> PaymentMethodFailure.InsufficientRole
             code in DUPLICATE_NAME_CODES -> PaymentMethodFailure.DuplicateName
             code in INVALID_NAME_CODES -> PaymentMethodFailure.InvalidName
             code in IS_SOMEONES_DEFAULT_CODES -> PaymentMethodFailure.IsSomeonesDefault
@@ -183,6 +202,10 @@ class PaymentMethodsRemoteDataSource(
         val status: String,
     )
 
+    // `paymentMethodId` es obligatorio en la respuesta (nulo sin predeterminado); `paymentMethod` no se lee.
+    @Serializable
+    private data class DefaultDto(val paymentMethodId: String?)
+
     @Serializable
     private data class ErrorDto(val error: String? = null)
 
@@ -193,6 +216,7 @@ class PaymentMethodsRemoteDataSource(
         private fun financial(code: String) = setOf("FINANCIAL_TRACKING.$code", "FINANCIAL.$code")
 
         val INSUFFICIENT_ROLE_CODES = setOf("FAMILY.INSUFFICIENT_ROLE") + financial("INSUFFICIENT_ROLE")
+        const val NOT_A_MEMBER_CODE = "FAMILY.NOT_A_MEMBER"
         val DUPLICATE_NAME_CODES = financial("DUPLICATE_PAYMENT_METHOD_NAME")
         val INVALID_NAME_CODES = financial("INVALID_PAYMENT_METHOD_NAME")
         val IS_SOMEONES_DEFAULT_CODES = financial("PAYMENT_METHOD_IS_SOMEONES_DEFAULT")

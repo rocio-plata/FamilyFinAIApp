@@ -656,4 +656,50 @@ class PaymentMethodsRepositoryImplTest {
 
         assertNotNull(env.local.read("f-1"))
     }
+
+    // --- Predeterminado (015) ---
+
+    @Test
+    fun predeterminado_conYSinPredeterminado_noTocaLaLista() = runTest {
+        val env = env()
+        env.backend.body = """{"paymentMethodId":"m-1","paymentMethod":null}"""
+
+        assertEquals(PaymentMethodResult.Success("m-1"), env.repository.defaultPaymentMethodId("f-1"))
+        assertEquals("/families/f-1/me/default-payment-method", env.backend.paths.single())
+
+        env.backend.body = """{"paymentMethodId":null,"paymentMethod":null}"""
+        assertEquals(PaymentMethodResult.Success(null), env.repository.defaultPaymentMethodId("f-1"))
+        assertEquals(PaymentMethodsData(), env.repository.paymentMethods("f-1").first())
+        assertNull(env.local.read("f-1"))
+    }
+
+    @Test
+    fun predeterminado_sinConexion_noLlamaAlBackend() = runTest {
+        val env = env()
+        env.connectivity.online = false
+
+        assertEquals(
+            PaymentMethodResult.Failure(PaymentMethodFailure.Offline),
+            env.repository.defaultPaymentMethodId("f-1"),
+        )
+        assertEquals(0, env.backend.calls.get())
+    }
+
+    @Test
+    fun predeterminado_rolYRed() = runTest {
+        val env = env()
+        env.backend.status = HttpStatusCode.Forbidden
+        env.backend.body = """{"error":"FAMILY.NOT_A_MEMBER"}"""
+
+        assertEquals(
+            PaymentMethodResult.Failure(PaymentMethodFailure.InsufficientRole),
+            env.repository.defaultPaymentMethodId("f-1"),
+        )
+
+        env.backend.offline = true
+        assertEquals(
+            PaymentMethodResult.Failure(PaymentMethodFailure.Network),
+            env.repository.defaultPaymentMethodId("f-1"),
+        )
+    }
 }
