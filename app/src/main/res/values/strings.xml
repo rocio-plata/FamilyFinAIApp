@@ -5,7 +5,7 @@
     <string name="tab_movements">Movimientos</string>
     <string name="tab_reports">Reportes</string>
     <string name="tab_budgets">Presupuestos</string>
-    <string name="tab_assistant">Asistente</string>
+    <string name="tab_assistant">IA</string>
 
     <string name="header_family_selector_description">Selector de familia: %1$s, %2$s</string>
     <string name="header_notifications_description">Notificaciones</string>
@@ -44,6 +44,7 @@
     <string name="tab_content_title_with_family">%1$s · %2$s</string>
 
     <string name="fab_add_description">Agregar</string>
+    <string name="fab_ai_description">Escribir con IA</string>
 
     <!-- Movimientos (007-financial-items): títulos de las pantallas provisionales de T-12. -->
     <string name="movement_create_title">Nuevo movimiento</string>
@@ -142,6 +143,22 @@
     <string name="ai_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="ai_notice_discarded">Sugerencia descartada.</string>
     <string name="ai_notice_gone">Esa sugerencia ya no está disponible.</string>
+    <string name="ai_tab_pending_title">Sugerencias pendientes</string>
+    <string name="ai_tab_empty">No tienes sugerencias pendientes. Toca «+» para registrar un movimiento escribiéndolo con tus palabras.</string>
+    <string name="ai_tab_loading">Cargando sugerencias…</string>
+    <string name="ai_tab_error_offline">Necesitas conexión para ver tus sugerencias pendientes.</string>
+    <string name="ai_tab_error_generic">No se pudieron cargar tus sugerencias pendientes.</string>
+    <string name="ai_tab_retry">Reintentar</string>
+    <string name="ai_tab_open_label">Revisar</string>
+    <string name="ai_tab_discard_description">Descartar la sugerencia «%1$s»</string>
+    <plurals name="ai_tab_expires_hours">
+        <item quantity="one">Vence en %1$d hora</item>
+        <item quantity="other">Vence en %1$d horas</item>
+    </plurals>
+    <plurals name="ai_tab_expires_minutes">
+        <item quantity="one">Vence en %1$d minuto</item>
+        <item quantity="other">Vence en %1$d minutos</item>
+    </plurals>
     <string name="movement_form_partial_saved">Se guardaron los datos del movimiento, pero no el cambio de categoría o etiqueta. Revísalo y vuelve a guardar.</string>
     <string name="movement_form_options_loading">Cargando categorías y medios de pago…</string>
     <string name="movement_form_options_error">No se pudieron cargar las categorías y los medios de pago.</string>
@@ -246,6 +263,7 @@
     <string name="no_families_notifications">Ver notificaciones</string>
     <string name="main_notice_no_longer_member">Ya no perteneces a %1$s</string>
     <string name="main_notice_no_longer_member_unnamed">Ya no perteneces a esa familia</string>
+    <string name="main_notice_ai_movement_saved">Movimiento guardado.</string>
 
     <string name="family_manage_title">Mi familia</string>
     <string name="family_create_title">Nueva familia</string>

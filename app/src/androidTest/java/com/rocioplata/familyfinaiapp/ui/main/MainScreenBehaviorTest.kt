@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertCountEquals
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import org.junit.Rule
@@ -81,7 +82,7 @@ class MainScreenBehaviorTest {
         ).forEach { description ->
             composeTestRule.onNodeWithContentDescription(description).assertIsDisplayed()
         }
-        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente")
+        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA")
             .forEach { label ->
                 composeTestRule.onNodeWithText(label).assertIsDisplayed()
             }
@@ -104,6 +105,30 @@ class MainScreenBehaviorTest {
 
         composeTestRule.onAllNodesWithTag("movement_create_screen").assertCountEquals(1)
         composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
+    }
+
+    @Test
+    fun theAiTabFabOpensWritingWithAiAndTheOthersStillOpenTheManualForm() {
+        composeTestRule.setContent {
+            FamilyFinAIAppTheme { TestMainHost(initial = MainUiState(families = contentState(), displayName = "rocío")) }
+        }
+
+        // Inicio y Movimientos: el «+» sigue abriendo el alta manual (RF-01 de la 015).
+        listOf("Inicio", "Movimientos").forEach { tab ->
+            composeTestRule.onNodeWithText(tab).performClick()
+            composeTestRule.onAllNodesWithContentDescription("Escribir con IA").assertCountEquals(0)
+            composeTestRule.onNodeWithContentDescription("Agregar").performClick()
+            composeTestRule.onNodeWithTag("movement_create_screen").assertIsDisplayed()
+            Espresso.pressBack()
+        }
+
+        // «IA»: su «+» abre «Escribir con IA» y atrás vuelve a la pestaña.
+        composeTestRule.onNodeWithText("IA").performClick()
+        composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription("Escribir con IA").performClick()
+        composeTestRule.onNodeWithTag("ai_text_route_screen").assertIsDisplayed()
+        Espresso.pressBack()
+        composeTestRule.onNodeWithText("IA").assertIsSelected()
     }
 
     @Test

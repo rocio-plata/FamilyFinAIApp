@@ -29,6 +29,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.R
+import com.rocioplata.familyfinaiapp.ui.ai.AiTabScreen
+import com.rocioplata.familyfinaiapp.ui.ai.AiTextScreen
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
@@ -80,6 +82,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
         onSelectTab = viewModel::selectTab,
         onManagePaymentMethods = viewModel::openPaymentMethods,
         onAddMovement = { viewModel.openMovementCreate() },
+        onAddWithAi = { viewModel.openAiText() },
         homeDashboardContent = { contentModifier ->
             val family = (uiState.families as? FamiliesState.Content)?.activeFamily
             if (family != null) {
@@ -144,6 +147,21 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     // Cambiar de familia (también volver a una) o de moneda empieza con la selección por defecto.
                     viewModelKey = "${viewModelKey ?: "main"}-reports-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
                     onMovementClick = viewModel::openMovementDetail,
+                    onInsufficientRole = viewModel::onInsufficientRole,
+                    modifier = contentModifier,
+                )
+            }
+        },
+        assistantContent = { contentModifier ->
+            val family = (uiState.families as? FamiliesState.Content)?.activeFamily
+            if (family == null) {
+                TabPlaceholder(MainDestination.Assistant, modifier = contentModifier)
+            } else {
+                AiTabScreen(
+                    familyId = family.id,
+                    // Como las demás pestañas: cambiar de familia (también volver a una) empieza de nuevo.
+                    viewModelKey = "${viewModelKey ?: "main"}-ai-tab-${family.id}-${uiState.activeFamilyInstance}",
+                    onOpenSuggestion = viewModel::openAiText,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
@@ -216,6 +234,17 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onMovedToAnotherMonth = viewModel::closeManagement,
                     modifier = modifier,
                 )
+                route is MovementRoute.AiText -> AiTextScreen(
+                    familyId = family.id,
+                    familyName = family.name,
+                    currency = family.currency,
+                    viewModelKey = "${viewModelKey ?: "main"}-ai-text-${family.id}-${uiState.managementRouteInstance}",
+                    onExit = viewModel::onAiTextExit,
+                    onInsufficientRole = viewModel::onInsufficientRole,
+                    onCurrencyMismatch = viewModel::onInsufficientRole,
+                    initialSuggestionId = route.suggestionId,
+                    modifier = modifier,
+                )
                 route is MovementRoute -> MovementRoutePlaceholder(route, onBack = viewModel::managementBack, modifier = modifier)
                 route == PaymentMethodsRoute -> PaymentMethodsScreen(
                     familyId = family.id,
@@ -270,12 +299,15 @@ fun MainScreen(
     onNoticeConsumed: () -> Unit = {},
     onManagePaymentMethods: () -> Unit = {},
     onAddMovement: () -> Unit = {},
+    /** El «+» de la pestaña «IA» abre «Escribir con IA» (RF-01 de la 015). */
+    onAddWithAi: () -> Unit = {},
     onManagementBack: () -> Unit = {},
     managementContent: (@Composable (ManagementRoute) -> Unit)? = null,
     movementsContent: (@Composable (Modifier) -> Unit)? = null,
     homeDashboardContent: (@Composable (Modifier) -> Unit)? = null,
     budgetsContent: (@Composable (Modifier) -> Unit)? = null,
     reportsContent: (@Composable (Modifier) -> Unit)? = null,
+    assistantContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val selected = uiState.selectedTab
     BackHandler(enabled = selected != MainDestination.Home && uiState.managementRoute == null) {
@@ -310,10 +342,12 @@ fun MainScreen(
         onNoticeConsumed = onNoticeConsumed,
         onManagePaymentMethods = onManagePaymentMethods,
         onAddMovement = onAddMovement,
+        onAddWithAi = onAddWithAi,
         movementsContent = movementsContent,
         homeDashboardContent = homeDashboardContent,
         budgetsContent = budgetsContent,
         reportsContent = reportsContent,
+        assistantContent = assistantContent,
         modifier = modifier,
     )
 }
@@ -348,10 +382,12 @@ fun MainScreenContent(
     onNoticeConsumed: () -> Unit = {},
     onManagePaymentMethods: () -> Unit = {},
     onAddMovement: () -> Unit = {},
+    onAddWithAi: () -> Unit = {},
     movementsContent: (@Composable (Modifier) -> Unit)? = null,
     homeDashboardContent: (@Composable (Modifier) -> Unit)? = null,
     budgetsContent: (@Composable (Modifier) -> Unit)? = null,
     reportsContent: (@Composable (Modifier) -> Unit)? = null,
+    assistantContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val content = uiState.families as? FamiliesState.Content
     val hasNoFamilies = uiState.families == FamiliesState.NoData
@@ -365,6 +401,9 @@ fun MainScreenContent(
             } else {
                 stringResource(R.string.main_notice_no_longer_member, notice.familyName)
             }
+        MainNotice.AiMovementSaved -> stringResource(R.string.main_notice_ai_movement_saved)
+        MainNotice.AiSuggestionDiscarded -> stringResource(R.string.ai_notice_discarded)
+        MainNotice.AiSuggestionGone -> stringResource(R.string.ai_notice_gone)
         null -> null
     }
     // Se confirma al recibirlo y se muestra aparte: confirmarlo limpia el estado y recompone, lo que cancelaría un efecto
@@ -404,8 +443,11 @@ fun MainScreenContent(
         bottomBar = { MainBottomBar(selected = selected, onSelect = onSelect) },
         floatingActionButton = {
             // Sin familia no hay nada que registrar (RF-24).
+            // El de Inicio y Movimientos es el alta manual; el de «IA», escribir con IA (RF-01 de la 015).
             if (!hasNoFamilies && (selected == MainDestination.Home || selected == MainDestination.Movements)) {
                 HomeFab(onClick = onAddMovement)
+            } else if (!hasNoFamilies && selected == MainDestination.Assistant) {
+                HomeFab(onClick = onAddWithAi, description = R.string.fab_ai_description)
             }
         },
     ) { innerPadding ->
@@ -427,6 +469,8 @@ fun MainScreenContent(
                 budgetsContent(contentModifier)
             } else if (selected == MainDestination.Reports && reportsContent != null) {
                 reportsContent(contentModifier)
+            } else if (selected == MainDestination.Assistant && assistantContent != null) {
+                assistantContent(contentModifier)
             } else {
                 TabPlaceholder(destination = selected, modifier = contentModifier, familyName = familyName)
             }

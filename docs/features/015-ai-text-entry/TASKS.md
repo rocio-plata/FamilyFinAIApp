@@ -120,19 +120,19 @@ la persona lo pide.
 
 ## Pestaña «IA» y navegación
 
-- [ ] **T-13 · Pestaña «IA»: ViewModel y contenido**
+- [x] **T-13 · Pestaña «IA»: ViewModel y contenido**
   - **Cubre:** RF-01, RF-03, RF-09 (CA-03, CA-10, CA-11, CA-17) · **Depende de:** T-08
   - **Alcance:** `ui/ai/AiTabViewModel.kt`, `AiTabUiState.kt`, `AiTabScreen.kt` y `AiTabContent.kt` stateless: cuota, lista de pendientes (texto, monto, tiempo restante; vencidas ocultas, `expiresAt` descendente), descartar con confirmación y `busyId`, estado vacío con invitación al «+», error con «Reintentar»; recarga en `ON_START` y al recuperar conexión (primera emisión ignorada).
   - **Validación:** tests de `AiTabViewModelTest` (carga, vacío, error, descartar, `Gone`, una operación a la vez, recargas) y de `AiTabContentTest` (estados, confirmación, descripciones para TalkBack).
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `AiTabViewModel` (combina la cuota y las pendientes del repositorio con el estado local en un `StateFlow`; recarga al iniciar, en `ON_START` y al recuperar la conexión, sin solapar recargas; descartar con confirmación y `busyId` fijado con `compareAndSet`; `Gone` avisa y la sugerencia sale de la lista; un rechazo por rol llama a `onInsufficientRole`), `AiTabScreen` (reloj de 30 s para el tiempo restante) y `AiTabContent` stateless (cuota con `liveRegion`, filas con texto, monto y «Vence en N horas/minutos», acción «Revisar» para TalkBack y descartar con descripción propia, vacío con invitación al «+», error con «Reintentar»). `AiTabViewModelTest`: 11 tests, 0 fallos. `AiTabContentTest`: 7 tests, 0 fallos en el emulador Pixel 9 (API 37).
 
-- [ ] **T-14 · Etiqueta «IA», «+» de la pestaña y ruta**
+- [x] **T-14 · Etiqueta «IA», «+» de la pestaña y ruta**
   - **Cubre:** RF-01, RF-07 (CA-01, CA-10) · **Depende de:** T-12, T-13
   - **Alcance:** `tab_assistant` = «IA» (el enum `Assistant` no cambia); hueco `assistantContent` en `MainScreen`; «+» también en la pestaña «IA», que llama a `openAiText()`; tocar una pendiente llama a `openAiText(id)`; `MovementRoute.AiText(suggestionId)` en `openRoute`/`managementBack`; `MainNotice.AiMovementSaved` y `closeManagement` tras confirmar. El «+» de Inicio y Movimientos y el alta desde el dashboard no cambian.
   - **Validación:** tests de `MainViewModelTest` (ruta con y sin sugerencia, atrás, aviso), `MainBottomBarTest` (etiqueta «IA» y tamaño con fuente grande) y `MainScreenBehaviorTest` («+» de la pestaña «IA» abre la IA; el de Inicio y Movimientos, el alta manual; el dashboard sigue abriendo el alta); regresión de `MainScreenTest`.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `tab_assistant` = «IA»; `MovementRoute.AiText(suggestionId)` en `openRoute`/`managementBack`; `MainViewModel.openAiText` y `onAiTextExit` (cerrar vuelve a la pestaña; guardar, descartar desde la lista y `Gone` con aviso `MainNotice.AiMovementSaved`/`AiSuggestionDiscarded`/`AiSuggestionGone`; «Registrar a mano» cambia al alta de la 007 con una instancia nueva); hueco `assistantContent`; el «+» de la pestaña «IA» se lee «Escribir con IA» y el de Inicio y Movimientos sigue siendo «Agregar». `MainViewModelTest`: 4 tests nuevos, 0 fallos. `./gradlew :app:connectedDebugAndroidTest` con los paquetes `ui.ai` y `ui.main` en el Pixel 9: 100 tests, 0 fallos (etiqueta «IA» en `MainBottomBarTest` con fuente máxima y pantalla estrecha, nuevo test del «+» por pestaña en `MainScreenBehaviorTest` y regresión de `MainScreenTest`; el alta desde el dashboard la cubren los tests existentes). Cierre de sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (89 clases, 2000 tests, 0 fallos; lint sin errores y sin avisos en los archivos tocados).
 
 ## Cierre
 

@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,11 +96,15 @@ private fun ManageSectionRow(
 
 // FAB sin acción (RF-04); el contenedor raíz decide cuándo mostrarlo.
 @Composable
-fun HomeFab(modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+fun HomeFab(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+    @StringRes description: Int = R.string.fab_add_description,
+) {
     FloatingActionButton(onClick = onClick, modifier = modifier) {
         Icon(
             imageVector = Icons.Filled.Add,
-            contentDescription = stringResource(R.string.fab_add_description),
+            contentDescription = stringResource(description),
         )
     }
 }

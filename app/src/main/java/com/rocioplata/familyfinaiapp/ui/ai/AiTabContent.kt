@@ -1,0 +1,205 @@
+package com.rocioplata.familyfinaiapp.ui.ai
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.rocioplata.familyfinaiapp.R
+import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
+import com.rocioplata.familyfinaiapp.ui.movements.formattedFor
+import java.time.Instant
+
+/** Acciones de la pestaña «IA». */
+data class AiTabActions(
+    val onOpen: (suggestionId: String) -> Unit = {},
+    val onDiscard: (AiSuggestion) -> Unit = {},
+    val onConfirmDiscard: () -> Unit = {},
+    val onDismissDiscard: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onNoticeConsumed: () -> Unit = {},
+)
+
+/**
+ * Pestaña «IA» sin estado propio (RF-01, RF-03, RF-09): la cuota y las pendientes. [now] marca el tiempo restante de cada
+ * una y oculta las que vencen mientras se mira. El «+» lo pone la pantalla principal.
+ */
+@Composable
+fun AiTabContent(
+    state: AiTabUiState,
+    now: Instant,
+    actions: AiTabActions,
+    modifier: Modifier = Modifier,
+) {
+    val snackbar = remember { SnackbarHostState() }
+    val message = state.notice?.let { stringResource(it.messageRes()) }
+    LaunchedEffect(state.notice) {
+        if (message != null) {
+            snackbar.showSnackbar(message)
+            actions.onNoticeConsumed()
+        }
+    }
+
+    Box(modifier.fillMaxSize().testTag("ai_tab")) {
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                text = usageText(state.usage),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (state.usage.isExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("ai_tab_usage"),
+            )
+            Text(
+                text = stringResource(R.string.ai_tab_pending_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
+            )
+            when (val pending = state.pending) {
+                AiPendingState.Loading -> Centered("ai_tab_loading") {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.ai_tab_loading), modifier = Modifier.padding(top = 12.dp))
+                }
+                is AiPendingState.Error -> Centered("ai_tab_error") {
+                    Text(
+                        stringResource(
+                            if (pending.failure == AiSuggestionFailure.Offline) R.string.ai_tab_error_offline
+                            else R.string.ai_tab_error_generic,
+                        ),
+                    )
+                    OutlinedButton(
+                        onClick = actions.onRetry,
+                        modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp).testTag("ai_tab_retry"),
+                    ) { Text(stringResource(R.string.ai_tab_retry)) }
+                }
+                AiPendingState.Empty -> Empty()
+                is AiPendingState.Content -> {
+                    val visible = pending.suggestions.filter { it.expiresAt.isAfter(now) }
+                    if (visible.isEmpty()) {
+                        Empty()
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().testTag("ai_tab_list"),
+                            // Deja libre el «+» de la pantalla principal.
+                            contentPadding = PaddingValues(bottom = 88.dp),
+                        ) {
+                            items(visible, key = { it.id }) { suggestion ->
+                                PendingRow(suggestion, now, busy = state.busyId != null, actions)
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+    }
+
+    state.confirmingDiscard?.let {
+        AlertDialog(
+            onDismissRequest = actions.onDismissDiscard,
+            title = { Text(stringResource(R.string.ai_discard_title)) },
+            text = { Text(stringResource(R.string.ai_discard_message)) },
+            confirmButton = {
+                TextButton(onClick = actions.onConfirmDiscard, modifier = Modifier.testTag("ai_tab_discard_confirm")) {
+                    Text(stringResource(R.string.ai_discard_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = actions.onDismissDiscard, modifier = Modifier.testTag("ai_tab_discard_dismiss")) {
+                    Text(stringResource(R.string.ai_discard_dismiss))
+                }
+            },
+            modifier = Modifier.testTag("ai_tab_discard_dialog"),
+        )
+    }
+}
+
+@Composable
+private fun PendingRow(suggestion: AiSuggestion, now: Instant, busy: Boolean, actions: AiTabActions) {
+    val openLabel = stringResource(R.string.ai_tab_open_label)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !busy, onClickLabel = openLabel) { actions.onOpen(suggestion.id) }
+            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+            .testTag("ai_tab_row_${suggestion.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = suggestion.rawText,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = suggestion.amount.formattedFor(suggestion.type),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = remainingText(suggestion.expiresAt, now),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(
+            onClick = { actions.onDiscard(suggestion) },
+            enabled = !busy,
+            modifier = Modifier.testTag("ai_tab_discard_${suggestion.id}"),
+        ) {
+            Icon(Icons.Filled.Close, stringResource(R.string.ai_tab_discard_description, suggestion.rawText))
+        }
+    }
+}
+
+@Composable
+private fun Empty() = Centered("ai_tab_empty") {
+    Text(stringResource(R.string.ai_tab_empty), style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun Centered(tag: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp).testTag(tag),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { content() }
+}
+

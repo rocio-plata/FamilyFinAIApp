@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
@@ -1078,6 +1079,78 @@ class MainViewModelTest {
         advanceUntilIdle()
 
         assertNull(vm.route())
+    }
+
+    // --- «Escribir con IA» (015, T-14) ---
+
+    @Test
+    fun ia_elMasAbreLaPantallaVaciaYDesdeLaListaLaRevision() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openAiText()
+        advanceUntilIdle()
+        assertEquals(MovementRoute.AiText(null), vm.route())
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+
+        vm.openAiText("s-1")
+        advanceUntilIdle()
+        assertEquals(MovementRoute.AiText("s-1"), vm.route())
+        vm.openMovementCreate()
+        advanceUntilIdle()
+        assertEquals("No se abre otra ruta encima", MovementRoute.AiText("s-1"), vm.route())
+    }
+
+    @Test
+    fun ia_cadaSalidaVuelveALaPestanaConSuAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        val expected = mapOf(
+            AiTextExit.Closed to null,
+            AiTextExit.Saved to MainNotice.AiMovementSaved,
+            AiTextExit.Discarded to MainNotice.AiSuggestionDiscarded,
+            AiTextExit.Gone to MainNotice.AiSuggestionGone,
+        )
+        expected.forEach { (exit, notice) ->
+            vm.openAiText()
+            advanceUntilIdle()
+            vm.onAiTextExit(exit)
+            advanceUntilIdle()
+            assertNull("$exit cierra la ruta", vm.route())
+            assertEquals("$exit", notice, vm.uiState.value.notice)
+            assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+            vm.consumeNotice()
+        }
+    }
+
+    @Test
+    fun ia_registrarAManoCambiaAlAltaYAtrasVuelveALaPestana() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openAiText()
+        advanceUntilIdle()
+        val before = vm.uiState.value.managementRouteInstance
+        vm.onAiTextExit(AiTextExit.ManualEntry)
+        advanceUntilIdle()
+        assertEquals(MovementRoute.Create(), vm.route())
+        assertTrue("El alta empieza con un formulario nuevo", vm.uiState.value.managementRouteInstance > before)
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun ia_unaSalidaSinLaRutaAbiertaNoHaceNada() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openMovementCreate()
+        advanceUntilIdle()
+        vm.onAiTextExit(AiTextExit.Saved)
+        advanceUntilIdle()
+        assertEquals(MovementRoute.Create(), vm.route())
+        assertNull(vm.uiState.value.notice)
     }
 
     // --- Gestión de familias (009, T-14) ---

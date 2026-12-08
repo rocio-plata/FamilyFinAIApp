@@ -134,6 +134,7 @@ fun TestMainHost(
         },
         onManagePaymentMethods = { state = state.copy(managementRoute = PaymentMethodsRoute) },
         onAddMovement = { state = state.copy(managementRoute = MovementRoute.Create()) },
+        onAddWithAi = { state = state.copy(managementRoute = MovementRoute.AiText()) },
         budgetsContent = budgetsContent,
         onManagementBack = back,
         managementContent = { route ->

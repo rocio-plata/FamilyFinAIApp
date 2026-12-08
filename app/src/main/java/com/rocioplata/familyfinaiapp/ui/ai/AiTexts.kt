@@ -78,3 +78,28 @@ fun resetDay(resetsAt: Instant, today: LocalDate, zone: ZoneId): ResetDay = when
     today.plusDays(1) -> ResetDay.TOMORROW
     else -> ResetDay.LATER
 }
+
+/** Cuánto le queda a una sugerencia para vencer (RF-09): horas completas o, en la última hora, minutos (al menos 1). */
+sealed interface Remaining {
+    data class Hours(val hours: Int) : Remaining
+
+    data class Minutes(val minutes: Int) : Remaining
+}
+
+fun remainingUntil(expiresAt: Instant, now: Instant): Remaining {
+    val minutes = java.time.Duration.between(now, expiresAt).toMinutes().coerceAtLeast(1)
+    return if (minutes >= 60) Remaining.Hours((minutes / 60).toInt()) else Remaining.Minutes(minutes.toInt())
+}
+
+@Composable
+fun remainingText(expiresAt: Instant, now: Instant): String = when (val remaining = remainingUntil(expiresAt, now)) {
+    is Remaining.Hours -> pluralStringResource(R.plurals.ai_tab_expires_hours, remaining.hours, remaining.hours)
+    is Remaining.Minutes -> pluralStringResource(R.plurals.ai_tab_expires_minutes, remaining.minutes, remaining.minutes)
+}
+
+@StringRes
+fun AiTabNotice.messageRes(): Int = when (this) {
+    AiTabNotice.Discarded -> R.string.ai_notice_discarded
+    AiTabNotice.Gone -> R.string.ai_notice_gone
+    is AiTabNotice.Failure -> failure.messageRes()
+}

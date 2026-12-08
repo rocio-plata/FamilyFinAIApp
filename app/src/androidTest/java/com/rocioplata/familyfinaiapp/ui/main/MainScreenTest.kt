@@ -65,7 +65,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithContentDescription("Abrir perfil, inicial R").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Agregar").assertIsDisplayed()
         composeTestRule.onNodeWithText("Inicio").assertIsSelected()
-        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach {
+        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA").forEach {
             composeTestRule.onNodeWithText(it).assertIsDisplayed()
         }
         composeTestRule.onNodeWithTag("test_dashboard_family").assertTextEquals("Familia Plata")
@@ -199,7 +199,7 @@ class MainScreenTest {
     fun withoutFamilies_everyTabShowsTheMessageWithCreateAndInvitations_andNoAddButton() {
         setHost(noFamilies)
 
-        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach { tab ->
+        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA").forEach { tab ->
             composeTestRule.onNodeWithText(tab).performClick()
             composeTestRule.onNodeWithTag("no_families_content").assertIsDisplayed()
             composeTestRule.onNodeWithText("Todavía no perteneces a ninguna familia").assertIsDisplayed()
@@ -449,7 +449,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithContentDescription("Volver").assertIsDisplayed()
         composeTestRule.onAllNodesWithContentDescription(OWNER_SELECTOR).assertCountEquals(0)
         composeTestRule.onAllNodesWithContentDescription("Abrir perfil, inicial R").assertCountEquals(0)
-        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach {
+        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA").forEach {
             composeTestRule.onAllNodesWithText(it).assertCountEquals(0)
         }
         composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
@@ -536,7 +536,7 @@ class MainScreenTest {
         composeTestRule.onNodeWithContentDescription("Volver").assertIsDisplayed()
         composeTestRule.onAllNodesWithContentDescription(OWNER_SELECTOR).assertCountEquals(0)
         composeTestRule.onAllNodesWithContentDescription("Abrir perfil, inicial R").assertCountEquals(0)
-        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente").forEach {
+        listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA").forEach {
             composeTestRule.onAllNodesWithText(it).assertCountEquals(0)
         }
         composeTestRule.onAllNodesWithContentDescription("Agregar").assertCountEquals(0)
@@ -589,7 +589,7 @@ class MainScreenTest {
 
     // --- Perfil (011, T-06) ---
 
-    private val tabs = listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "Asistente")
+    private val tabs = listOf("Inicio", "Movimientos", "Reportes", "Presupuestos", "IA")
 
     @Test
     fun avatarIsAButtonThatOpensTheProfile() {

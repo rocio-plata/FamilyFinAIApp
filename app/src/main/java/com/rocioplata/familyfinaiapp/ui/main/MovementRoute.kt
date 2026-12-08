@@ -19,4 +19,10 @@ sealed interface MovementRoute : ManagementRoute {
 
     /** Edición; solo se abre desde el detalle del mismo movimiento y atrás vuelve a él. */
     data class Edit(val movementId: String) : MovementRoute
+
+    /**
+     * «Escribir con IA» (015): el «+» de la pestaña «IA» la abre con el campo vacío; tocar una pendiente de la lista, ya en
+     * la revisión de [suggestionId]. La revisión es estado de la pantalla, no otra ruta.
+     */
+    data class AiText(val suggestionId: String? = null) : MovementRoute
 }

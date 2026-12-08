@@ -30,6 +30,7 @@ fun MovementRoutePlaceholder(route: MovementRoute, onBack: () -> Unit, modifier:
         is MovementRoute.Create -> "movement_create_screen" to R.string.movement_create_title
         is MovementRoute.Detail -> "movement_detail_screen" to R.string.movement_detail_title
         is MovementRoute.Edit -> "movement_edit_screen" to R.string.movement_edit_title
+        is MovementRoute.AiText -> "ai_text_route_screen" to R.string.ai_text_title
     }
     Scaffold(
         modifier = modifier.testTag(tag),
