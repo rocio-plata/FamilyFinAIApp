@@ -24,26 +24,26 @@ la persona lo pide.
 
 ## Lógica y estado
 
-- [ ] **T-01 · Unir lo dictado al texto**
+- [x] **T-01 · Unir lo dictado al texto**
   - **Cubre:** RF-03, RF-04 · CA-03, CA-05 · **Depende de:** —
   - **Alcance:** `domain/ai/AiReview.kt`: `appendDictation(actual, dictado)`: campo vacío o terminado en espacio o salto de línea → se concatena; si no, con un espacio; lo dictado se recorta y nunca se corta por el tope de 500.
   - **Validación:** tests de `AiReviewTest`: campo vacío, con texto, terminado en espacio y en salto de línea, dictado con espacios alrededor y resultado de más de 500 caracteres.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-08. `AiReview.appendDictation` en `domain/ai/AiReview.kt`. `AiReviewTest`: 14 tests, 0 fallos (5 nuevos: campo vacío, separador con espacio, campo terminado en espacio y en salto de línea, dictado con espacios alrededor o en blanco, y un resultado de 504 caracteres que se añade entero y deja de ser válido). `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2019 tests JVM, 0 fallos, 0 errores, 0 omitidos; lint con 24 avisos, todos anteriores (versiones de dependencias y AGP, `OldTargetApi`, `RedundantLabel`, `LockedOrientationActivity`, `DiscouragedApi`, `Typos` «momento» y `PluralsCandidate` de «meses»), ninguno en los archivos de la 016.
 
-- [ ] **T-02 · Resultado del reconocedor**
+- [x] **T-02 · Resultado del reconocedor**
   - **Cubre:** RF-03, RF-07 · CA-07 · **Depende de:** —
   - **Alcance:** `ui/ai/VoiceDictation.kt` (nuevo): `DictationResult` (`Recognized(text)`, `Cancelled`, `NotRecognized`) y la función pura `dictationResultOf(resultCode, results)` según el PLAN (primera alternativa recortada; vacía o códigos de error de `RecognizerIntent` → `NotRecognized`; `RESULT_CANCELED` → `Cancelled`). Sin `Intent` en esta tarea.
   - **Validación:** tests de `VoiceDictationTest`: `RESULT_OK` con una y varias alternativas, con lista vacía o nula y con texto en blanco; `RESULT_CANCELED`; cada código de error.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-08. `ui/ai/VoiceDictation.kt` con `DictationResult` (`Recognized` no muestra el texto en `toString`) y `dictationResultOf`. `VoiceDictationTest`: 6 tests, 0 fallos (una y varias alternativas, lista nula o vacía, primera en blanco, cancelado con y sin texto, los cinco códigos de error de `RecognizerIntent` y un código desconocido). `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2019 tests JVM, 0 fallos, 0 errores, 0 omitidos; lint con 24 avisos, todos anteriores (versiones de dependencias y AGP, `OldTargetApi`, `RedundantLabel`, `LockedOrientationActivity`, `DiscouragedApi`, `Typos` «momento» y `PluralsCandidate` de «meses»), ninguno en los archivos de la 016.
 
-- [ ] **T-03 · Dictado en el ViewModel**
+- [x] **T-03 · Dictado en el ViewModel**
   - **Cubre:** RF-03, RF-04, RF-06, RF-07 · CA-03 a CA-07 · **Depende de:** T-01, T-02
   - **Alcance:** `AiTextUiState.canDictate` (falso solo mientras `isSuggesting`), avisos `AiTextNotice.DictationAdded` y `DictationFailed` con sus textos en `AiTexts.kt` y `strings.xml`, y `AiTextViewModel.onDictationResult` (añade y avisa; `Cancelled` no hace nada; se ignora durante una sugerencia o con una revisión abierta).
   - **Validación:** tests de `AiTextViewModelTest`: dictar con campo vacío y con texto; no llama a `suggest` del repositorio ni cambia la cuota; texto de más de 500 añadido entero con `canSuggest` falso y verdadero tras recortar; `canDictate` durante la sugerencia y con la cuota agotada; aviso solo en `NotRecognized`; resultado ignorado durante una sugerencia. Regresión: el resto de `AiTextViewModelTest` sin cambios.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-08. `AiTextUiState.canDictate`, avisos `DictationAdded` («Se añadió lo dictado.») y `DictationFailed` («No se entendió. Intenta de nuevo o escríbelo.») en `AiTexts.kt` y `strings.xml`, y `AiTextViewModel.onDictationResult`. `AiTextViewModelTest`: 33 tests, 0 fallos (8 nuevos: campo vacío, texto escrito, sin sugerencia ni cambio de cuota, más de 500 añadido entero y «Sugerir» de nuevo activo al recortar, no reconocido con aviso y cancelado sin aviso, dictar con la cuota agotada, ignorado durante una sugerencia e ignorado con una revisión abierta); los 25 anteriores sin cambios. `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2019 tests JVM, 0 fallos, 0 errores, 0 omitidos; lint con 24 avisos, todos anteriores (versiones de dependencias y AGP, `OldTargetApi`, `RedundantLabel`, `LockedOrientationActivity`, `DiscouragedApi`, `Typos` «momento» y `PluralsCandidate` de «meses»), ninguno en los archivos de la 016.
 
 ## Pantalla y sistema
 

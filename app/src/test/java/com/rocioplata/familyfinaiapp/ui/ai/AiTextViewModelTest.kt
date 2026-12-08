@@ -270,6 +270,109 @@ class AiTextViewModelTest {
         assertFalse(vm.uiState.value.isSuggesting)
     }
 
+    // --- Dictado por voz (016) ---
+
+    @Test
+    fun dictarConElCampoVacio_rellenaElCampoYAvisa() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onDictationResult(DictationResult.Recognized("gasté 18500 en farmacia"))
+        assertEquals("gasté 18500 en farmacia", vm.uiState.value.text)
+        assertEquals(AiTextNotice.DictationAdded, vm.uiState.value.notice)
+    }
+
+    @Test
+    fun dictarConTextoEscrito_loAnadeAlFinalYConservaLoAnterior() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onTextChange("almuerzo")
+        vm.onDictationResult(DictationResult.Recognized("12500 con tarjeta"))
+        assertEquals("almuerzo 12500 con tarjeta", vm.uiState.value.text)
+    }
+
+    @Test
+    fun dictar_noPideSugerenciaNiCambiaLaCuota() = runTest {
+        ai.usageResult = { AiSuggestionResult.Success(available()) }
+        val vm = viewModel()
+        advanceUntilIdle()
+        val refreshes = ai.usageRefreshes
+        vm.onDictationResult(DictationResult.Recognized("almuerzo 12500"))
+        advanceUntilIdle()
+        assertTrue(ai.suggested.isEmpty())
+        assertNull(vm.uiState.value.reviewing)
+        assertEquals(AiUsageState.Known(available()), vm.uiState.value.usage)
+        assertEquals(refreshes, ai.usageRefreshes)
+    }
+
+    @Test
+    fun dictarPasandoDe500_seAnadeEnteroYNoSePuedeSugerirHastaRecortar() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onTextChange("a".repeat(495))
+        vm.onDictationResult(DictationResult.Recognized("farmacia"))
+        val state = vm.uiState.value
+        assertEquals(504, state.length)
+        assertTrue(state.text.endsWith(" farmacia"))
+        assertTrue(state.isTooLong)
+        assertFalse(state.canSuggest)
+        vm.onTextChange(state.text.take(500))
+        assertTrue(vm.uiState.value.canSuggest)
+    }
+
+    @Test
+    fun noReconocido_avisaYNoCambiaElCampo_cancelado_niAvisaNiCambia() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onTextChange("almuerzo")
+        vm.onDictationResult(DictationResult.NotRecognized)
+        assertEquals("almuerzo", vm.uiState.value.text)
+        assertEquals(AiTextNotice.DictationFailed, vm.uiState.value.notice)
+        vm.consumeNotice()
+        vm.onDictationResult(DictationResult.Cancelled)
+        assertEquals("almuerzo", vm.uiState.value.text)
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun conLaCuotaAgotadaSePuedeDictar() = runTest {
+        ai.usageResult = { AiSuggestionResult.Success(available().copy(used = 20, remaining = 0)) }
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canDictate)
+        vm.onDictationResult(DictationResult.Recognized("almuerzo"))
+        assertEquals("almuerzo", vm.uiState.value.text)
+    }
+
+    @Test
+    fun duranteUnaSugerencia_noSePuedeDictarYUnResultadoSeIgnora() = runTest {
+        ai.suggestGate = CompletableDeferred()
+        ai.suggestResult = AiSuggestionResult.Failure(AiSuggestionFailure.Unknown)
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onTextChange("almuerzo 12500")
+        vm.suggest()
+        assertFalse(vm.uiState.value.canDictate)
+        vm.onDictationResult(DictationResult.Recognized("con tarjeta"))
+        assertEquals("almuerzo 12500", vm.uiState.value.text)
+        ai.suggestGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canDictate)
+        assertEquals(listOf("almuerzo 12500"), ai.suggested)
+    }
+
+    @Test
+    fun conUnaRevisionAbierta_unResultadoSeIgnora() = runTest {
+        ai.suggestResult = AiSuggestionResult.Success(suggestion())
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onTextChange("almuerzo 12500 ayer")
+        vm.suggest()
+        advanceUntilIdle()
+        vm.onDictationResult(DictationResult.Recognized("con tarjeta"))
+        assertEquals("almuerzo 12500 ayer", vm.uiState.value.text)
+        assertNull(vm.uiState.value.notice)
+    }
+
     // --- Salir del texto ---
 
     @Test
