@@ -104,19 +104,19 @@ la persona lo pide.
 
 ## Pantalla del texto
 
-- [ ] **T-11 · ViewModel del texto**
+- [x] **T-11 · ViewModel del texto**
   - **Cubre:** RF-02, RF-03, RF-08, RF-10 (CA-02, CA-03, CA-09, CA-10, CA-13, CA-14) · **Depende de:** T-08
   - **Alcance:** `ui/ai/AiTextViewModel.kt` y `AiTextUiState.kt`: texto, cuota, `isSuggesting`, `reviewing` con su origen («texto» o «lista») y n.º de apertura, confirmación de salir con texto, aviso de una sola vez; arranque con una sugerencia ya en revisión (origen «lista»); resultado de la revisión (cerrada, descartada, `Gone`): con origen «texto» vuelve al texto, con origen «lista» pide cerrar la ruta.
   - **Validación:** tests de `AiTextViewModelTest`: cuota disponible y agotada (también por 429), sugerir correcto y cada fallo conservando el texto, sin conexión sin llamar, una operación a la vez, cerrar, descartar y `Gone` con cada origen.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `AiTextViewModel` (texto, cuota `Loading/Known/Unknown` recargada al iniciar, en `ON_START` y al recuperar la conexión, `isSuggesting` fijado con `compareAndSet` antes de lanzar, `reviewing` con origen `TEXT`/`LIST` y n.º de apertura, confirmación de salir con texto y de descartar la sugerencia, aviso de una sola vez) y `AiTextExit` (`Closed`, `Saved`, `Discarded`, `Gone`, `ManualEntry`) para quien abre la ruta. `confirm` traduce `AiSuggestionFailure` al resultado del formulario. «Sugerir» exige de 1 a 500 caracteres contados tal cual (pasado de 500 no se envía aunque recortado cupiera). `AiTextViewModelTest`: 25 tests, 0 fallos (cuota disponible, agotada, desconocida y agotada por 429; sugerir correcto con el texto recortado y cada fallo conservando el texto; `Offline` solo avisa, sin llamar lo comprueba el repositorio en T-06; una operación a la vez; cerrar, descartar, descartar con fallo, `Gone` y guardado con cada origen; arranque desde la lista con la sugerencia cargada, descargándola, vencida o ausente).
 
-- [ ] **T-12 · Pantalla del texto**
+- [x] **T-12 · Pantalla del texto**
   - **Cubre:** RF-02, RF-03 (CA-02, CA-03, CA-16, CA-17) · **Depende de:** T-10, T-11
   - **Alcance:** `ui/ai/AiTextScreen.kt` (entrada con estado, clave por apertura) y `AiTextContent.kt` stateless: campo con contador y foco inicial, ejemplo, aviso de privacidad, cuota, «Registrar a mano», `imePadding`; la revisión monta `MovementFormScreen` en modo sugerencia; `AiTexts.kt` traduce los fallos.
   - **Validación:** tests de `AiTextContentTest` (contador, «Sugerir» activo solo con 1 a 500, cuota agotada, avisos) y uno con `activityRule.scenario.recreate()` que conserve texto y revisión.
   - **Hecho cuando:** la validación pasa.
-  - **Evidencia:**
+  - **Evidencia:** 2026-12-08. `AiTextScreen` (clave del formulario de revisión `<clave>-ai-review-<sugerencia>-<n.º>`), `AiTextContent` stateless (campo con foco inicial, ejemplo, contador anunciado como «N de 500 caracteres», aviso de privacidad, cuota con renovación hoy/mañana/fecha y `liveRegion`, «Sugerir» con indicador, «Registrar a mano», `imePadding`, diálogos de salir y de descartar, avisos por snackbar) y `AiTexts.kt` (mensaje por fallo y texto de la cuota con plurales). `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=…ui.ai` en el emulador Pixel 9 (API 37): 10 tests, 0 fallos (9 en `AiTextContentTest` y `AiTextLifecycleTest`, que recrea la actividad con texto escrito y con la revisión abierta, con el ViewModel real). Cierre de sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (88 clases, 1985 tests, 0 fallos; lint sin errores y sin avisos en los archivos tocados).
 
 ## Pestaña «IA» y navegación
 
