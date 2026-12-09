@@ -9,6 +9,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -26,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -54,6 +61,8 @@ class FamilyManagementContentTest {
         val revokes = mutableListOf<String>()
         val removals = mutableListOf<String>()
         var invitationRetries = 0
+        val defaultSelections = mutableListOf<String>()
+        var defaultRetries = 0
     }
 
     private val valentina = MemberRow("u-1", "Valentina Plata", FamilyRole.OWNER, isYou = true, email = "valentina@example.com", newRole = FamilyRole.MEMBER, canChangeRole = true, canRemove = false)
@@ -119,6 +128,8 @@ class FamilyManagementContentTest {
                 onRemoveExpired = { holder.removals += it },
                 onRetry = { holder.invitationRetries++ },
             ),
+            onSelectDefaultPaymentMethod = { holder.defaultSelections += it },
+            onRetryDefaultPaymentMethod = { holder.defaultRetries++ },
         )
     }
 
@@ -717,5 +728,117 @@ class FamilyManagementContentTest {
         tag("invitation_reinvite_i-3").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsDisplayed()
         tag("invitation_remove_i-3").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsDisplayed()
         tag("family_invite_button").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsDisplayed()
+    }
+
+    // --- Medio de pago predeterminado (RF-26 a RF-29) ---
+
+    private val efectivo = PaymentMethod("m-1", "Efectivo", PaymentMethodStatus.ACTIVE)
+    private val debito = PaymentMethod("m-2", "Tarjeta de Débito", PaymentMethodStatus.ACTIVE)
+
+    private fun withDefault(
+        section: DefaultPaymentMethodSection = DefaultPaymentMethodSection.Content("m-1", "Efectivo", listOf(efectivo, debito)),
+        busy: Boolean = false,
+        event: FamilyManagementEvent? = null,
+    ) = owner(busy = busy, event = event).copy(defaultPaymentMethod = section)
+
+    private fun inRow(userId: String, tag: String) =
+        rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("member_row_$userId")), useUnmergedTree = true)
+
+    @Test
+    fun onlyTheOwnRowShowsTheDefaultPaymentMethod() {
+        show(withDefault())
+
+        rule.onAllNodesWithTag("default_payment_section", useUnmergedTree = true).assertCountEquals(1)
+        inRow("u-1", "default_payment_section").assertIsDisplayed()
+        rule.onNodeWithText("Medio de pago predeterminado").assertIsDisplayed()
+        rule.onNodeWithText("Efectivo").assertIsDisplayed()
+    }
+
+    @Test
+    fun aMemberAlsoSeesTheirDefaultPaymentMethod() {
+        show(member().copy(defaultPaymentMethod = DefaultPaymentMethodSection.Content("m-2", "Tarjeta de Débito", listOf(efectivo, debito))))
+
+        rule.onAllNodesWithTag("default_payment_section", useUnmergedTree = true).assertCountEquals(1)
+        inRow("u-3", "default_payment_section").assertIsDisplayed()
+        tag("default_payment_field").assertIsEnabled()
+    }
+
+    @Test
+    fun theMenuMarksTheCurrent_andChoosingAnotherCallsBack() {
+        val holder = show(withDefault())
+
+        tag("default_payment_field").performScrollTo().performClick()
+        tag("default_payment_option_m-1").assertIsDisplayed().assertIsSelected()
+        tag("default_payment_option_m-2").assertIsNotSelected().performClick()
+
+        assertEquals(listOf("m-2"), holder.defaultSelections)
+        rule.onAllNodesWithTag("default_payment_option_m-1", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun withoutADefaultOrWithAnUnknownOne_saysSo() {
+        val holder = show(withDefault(DefaultPaymentMethodSection.Content(null, null, listOf(efectivo, debito))))
+        rule.onNodeWithText("Sin medio predeterminado").assertIsDisplayed()
+
+        holder.state = withDefault(DefaultPaymentMethodSection.Content("m-9", null, listOf(efectivo, debito)))
+        rule.onNodeWithText("No disponible").assertIsDisplayed()
+    }
+
+    @Test
+    fun withoutActiveMethods_thereIsNothingToChoose_andTheReasonIsShown() {
+        show(withDefault(DefaultPaymentMethodSection.Content(null, null, emptyList())))
+
+        rule.onAllNodesWithTag("default_payment_field", useUnmergedTree = true).assertCountEquals(0)
+        tag("default_payment_no_options").assertIsDisplayed()
+        tag("default_payment_current").assertTextEquals("Sin medio predeterminado")
+    }
+
+    @Test
+    fun loadingOfflineAndErrorStates() {
+        val holder = show(withDefault(DefaultPaymentMethodSection.Loading))
+        tag("default_payment_loading").assertIsDisplayed()
+
+        holder.state = withDefault(DefaultPaymentMethodSection.RequiresConnection)
+        tag("default_payment_offline").assertIsDisplayed()
+        rule.onAllNodesWithTag("default_payment_field", useUnmergedTree = true).assertCountEquals(0)
+
+        holder.state = withDefault(DefaultPaymentMethodSection.Error(PaymentMethodFailure.Network))
+        tag("default_payment_error").assertIsDisplayed()
+        tag("default_payment_retry").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, holder.defaultRetries)
+    }
+
+    @Test
+    fun whileSavingOrBusy_theFieldIsDisabled() {
+        val holder = show(withDefault(DefaultPaymentMethodSection.Content("m-1", "Efectivo", listOf(efectivo, debito), isSaving = true)))
+        tag("default_payment_saving").assertIsDisplayed()
+        tag("default_payment_field").assertIsNotEnabled()
+
+        holder.state = withDefault(busy = true)
+        tag("default_payment_field").assertIsNotEnabled()
+        tag("default_payment_field").performClick()
+        rule.onAllNodesWithTag("default_payment_option_m-2", useUnmergedTree = true).assertCountEquals(0)
+        assertEquals(emptyList<String>(), holder.defaultSelections)
+    }
+
+    @Test
+    fun aChangedDefaultIsAnnounced() {
+        show(withDefault(event = FamilyManagementEvent.DefaultPaymentMethodChanged("Tarjeta de Débito")))
+
+        rule.onNodeWithText("Medio de pago predeterminado: Tarjeta de Débito").assertIsDisplayed()
+    }
+
+    @Test
+    fun withTheLargestText_theFieldAndItsOptionsAreReachable_andAtLeast48dp() {
+        val longName = PaymentMethod("m-3", "Tarjeta de crédito compartida de la familia para viajes", PaymentMethodStatus.ACTIVE)
+        val holder = show(
+            withDefault(DefaultPaymentMethodSection.Content("m-3", longName.name, listOf(efectivo, debito, longName))),
+            fontScale = 2f,
+        )
+
+        tag("default_payment_field").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        listOf("m-1", "m-2", "m-3").forEach { tag("default_payment_option_$it").assertIsDisplayed().assertHeightIsAtLeast(48.dp) }
+        tag("default_payment_option_m-1").performClick()
+        assertEquals(listOf("m-1"), holder.defaultSelections)
     }
 }

@@ -21,9 +21,16 @@ import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersData
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersFailure
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersResult
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodResult
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +53,8 @@ import java.text.Collator
  *
  * [onInsufficientRole] avisa de que el backend rechazó una acción por rol o por no ser ya miembro: la cabecera se vuelve a
  * consultar y, si la familia ya no es del usuario, la gestión se cierra sola (RF-22).
+ *
+ * El medio de pago predeterminado propio (RF-26 a RF-29) sale de [paymentMethods] y solo vive aquí, para cualquier rol.
  */
 class FamilyManagementViewModel(
     private val familyId: String,
@@ -53,7 +62,8 @@ class FamilyManagementViewModel(
     private val header: HeaderRepository,
     private val members: FamilyMembersRepository,
     private val management: FamilyManagementRepository,
-    connectivity: ConnectivityObserver,
+    private val paymentMethods: PaymentMethodsRepository,
+    private val connectivity: ConnectivityObserver,
     private val onInsufficientRole: () -> Unit = {},
     private val now: () -> Instant = Instant::now,
 ) : ViewModel() {
@@ -68,6 +78,8 @@ class FamilyManagementViewModel(
     private var invitationsJob: Job? = null
     private val sent = MutableStateFlow<SentLoad>(SentLoad.Idle)
     private val form = MutableStateFlow<InviteFormState?>(null)
+    private val defaultLoad = MutableStateFlow<DefaultLoad>(DefaultLoad.Idle)
+    private var defaultJob: Job? = null
 
     // Un intento de invitar terminó en un fallo de red: pudo llegar al backend. Antes de enviar otro se comprueba si la
     // invitación ya está, para no duplicarla (el correo y las invitaciones que había antes del intento).
@@ -77,7 +89,13 @@ class FamilyManagementViewModel(
         header.header,
         members.members(familyId),
         emails,
-        combine(refreshState, opState, online, ::Aux),
+        combine(
+            refreshState,
+            opState,
+            online,
+            combine(defaultLoad, paymentMethods.paymentMethods(familyId), ::DefaultInputs),
+            ::Aux,
+        ),
         combine(settings, sent, form, ::Owned),
     ) { headerData, membersData, emails, aux, owned -> buildState(headerData, membersData, emails, aux, owned) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), FamilyManagementUiState())
@@ -97,6 +115,8 @@ class FamilyManagementViewModel(
             var first = true
             connectivity.isOnline.collect { isOnline ->
                 online.value = isOnline
+                // Sin conexión se olvida el predeterminado: al volver se pide de nuevo, nunca se muestra uno viejo (P-10).
+                if (!isOnline) defaultLoad.value = DefaultLoad.Idle
                 // La primera emisión es el estado de partida: solo se refresca al recuperar la conexión.
                 if (isOnline && !first) refresh()
                 first = false
@@ -115,6 +135,48 @@ class FamilyManagementViewModel(
 
     /** «Reintentar» de la sección de la moneda. */
     fun retryCurrency() = loadSettings()
+
+    /**
+     * Elige [paymentMethodId] como predeterminado propio (RF-27). Sin confirmación; el actual o uno que no esté entre los
+     * activos no hace nada. Una sola operación a la vez: el indicador se fija antes de lanzar la corrutina (CA-30). No es
+     * optimista: la fila muestra progreso hasta la respuesta.
+     */
+    fun onDefaultPaymentMethodSelected(paymentMethodId: String) {
+        val section = uiState.value.defaultPaymentMethod as? DefaultPaymentMethodSection.Content ?: return
+        if (paymentMethodId == section.currentId) return
+        val option = section.options.firstOrNull { it.id == paymentMethodId } ?: return
+        if (opState.getAndUpdate { if (it.busy) it else it.copy(busy = true, savingDefault = true) }.busy) return
+        viewModelScope.launch {
+            val result = try {
+                paymentMethods.setDefaultPaymentMethod(familyId, paymentMethodId)
+            } finally {
+                opState.update { it.copy(busy = false, savingDefault = false) }
+            }
+            when (result) {
+                is PaymentMethodResult.Success -> {
+                    defaultLoad.update {
+                        if (it is DefaultLoad.Loaded) it.copy(id = paymentMethodId) else DefaultLoad.Loaded(paymentMethodId, null)
+                    }
+                    opState.update { it.copy(event = FamilyManagementEvent.DefaultPaymentMethodChanged(option.name)) }
+                }
+                is PaymentMethodResult.Failure -> onDefaultFailed(result.failure)
+            }
+        }
+    }
+
+    private fun onDefaultFailed(failure: PaymentMethodFailure) {
+        opState.update { it.copy(event = FamilyManagementEvent.DefaultPaymentMethodFailed(failure)) }
+        when (failure) {
+            // El medio se archivó o borró entretanto, o no se sabe si el cambio llegó (el `PUT` es idempotente): se vuelven
+            // a leer la lista y el predeterminado para mostrar lo que hay (RF-29).
+            PaymentMethodFailure.NotFound, PaymentMethodFailure.NotActive, PaymentMethodFailure.Network -> loadDefault()
+            PaymentMethodFailure.InsufficientRole -> onInsufficientRole()
+            else -> Unit
+        }
+    }
+
+    /** «Reintentar» del medio de pago predeterminado (RF-29). */
+    fun retryDefaultPaymentMethod() = loadDefault()
 
     /** «Reintentar» de la sección de invitaciones enviadas. */
     fun retryInvitations() = loadInvitations()
@@ -388,6 +450,7 @@ class FamilyManagementViewModel(
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             // Los ajustes se cargan aparte: un fallo de la lista de miembros no oculta la moneda ni al revés.
+            loadDefault()
             if (isOwnerNow()) {
                 loadSettings()
                 loadInvitations()
@@ -448,6 +511,30 @@ class FamilyManagementViewModel(
         }
     }
 
+    // Con conexión pide a la vez el predeterminado y la lista de medios (nombres y opciones). Mientras se vuelve a leer, o
+    // si la nueva lectura falla, se conserva lo que ya se sabía, como con la moneda.
+    private fun loadDefault() {
+        if (defaultJob?.isActive == true) return
+        defaultJob = viewModelScope.launch {
+            // Se consulta el observador y no `online`, que hasta su primera emisión vale `true` (P-10).
+            if (!connectivity.isOnline.first()) return@launch
+            defaultLoad.update { if (it is DefaultLoad.Loaded) it else DefaultLoad.Loading }
+            val (result, listResult) = coroutineScope {
+                val list = async { paymentMethods.refresh(familyId) }
+                paymentMethods.defaultPaymentMethodId(familyId) to list.await()
+            }
+            val listFailure = (listResult as? PaymentMethodResult.Failure)?.failure
+            when (result) {
+                is PaymentMethodResult.Success -> defaultLoad.value = DefaultLoad.Loaded(result.value, listFailure)
+                is PaymentMethodResult.Failure -> defaultLoad.update { if (it is DefaultLoad.Loaded) it else DefaultLoad.Failed(result.failure) }
+            }
+            if (result.isInsufficientRole() || listFailure == PaymentMethodFailure.InsufficientRole) onInsufficientRole()
+        }
+    }
+
+    private fun PaymentMethodResult<*>.isInsufficientRole(): Boolean =
+        (this as? PaymentMethodResult.Failure)?.failure == PaymentMethodFailure.InsufficientRole
+
     private suspend fun isOwnerNow(): Boolean =
         header.header.first().families?.value?.firstOrNull { it.id == familyId }?.role == FamilyRole.OWNER
 
@@ -497,6 +584,9 @@ class FamilyManagementViewModel(
             members = section,
             currency = currencySection(isOwner, owned.settings),
             invitations = invitationsSection(isOwner, owned.sent, if (showEmails) emails.values.toSet() else emptySet()),
+            defaultPaymentMethod = defaultSection(aux.default, aux.online).let { section ->
+                if (section is DefaultPaymentMethodSection.Content) section.copy(isSaving = aux.op.savingDefault) else section
+            },
             inviteForm = owned.form,
             leave = leaveState(families, isOwner, list, ownersCount),
             pendingAction = aux.op.pending,
@@ -524,6 +614,27 @@ class FamilyManagementViewModel(
         }
         load is SentLoad.Failed -> InvitationsSection.Error(load.failure)
         else -> InvitationsSection.Loading
+    }
+
+    private fun defaultSection(inputs: DefaultInputs, online: Boolean): DefaultPaymentMethodSection {
+        if (!online) return DefaultPaymentMethodSection.RequiresConnection
+        return when (val load = inputs.load) {
+            DefaultLoad.Idle, DefaultLoad.Loading -> DefaultPaymentMethodSection.Loading
+            is DefaultLoad.Failed -> DefaultPaymentMethodSection.Error(load.failure)
+            is DefaultLoad.Loaded -> {
+                // La lista de medios da el nombre y las opciones; con una copia previa basta aunque su refresco fallara.
+                val methods = inputs.methods.paymentMethods
+                when {
+                    methods == null && load.methodsFailure != null -> DefaultPaymentMethodSection.Error(load.methodsFailure)
+                    methods == null -> DefaultPaymentMethodSection.Loading
+                    else -> DefaultPaymentMethodSection.Content(
+                        currentId = load.id,
+                        currentName = load.id?.let { id -> methods.firstOrNull { it.id == id }?.name },
+                        options = methods.filter { it.status == PaymentMethodStatus.ACTIVE },
+                    )
+                }
+            }
+        }
     }
 
     private fun currencySection(isOwner: Boolean, load: SettingsLoad): CurrencySection = when {
@@ -562,6 +673,8 @@ class FamilyManagementViewModel(
         val busy: Boolean = false,
         val pending: FamilyPendingAction? = null,
         val event: FamilyManagementEvent? = null,
+        /** La operación en curso es guardar el predeterminado. */
+        val savingDefault: Boolean = false,
     )
 
     private sealed interface SettingsLoad {
@@ -578,6 +691,17 @@ class FamilyManagementViewModel(
         data class Loaded(val list: List<SentInvitation>) : SentLoad
     }
 
+    private sealed interface DefaultLoad {
+        data object Idle : DefaultLoad
+        data object Loading : DefaultLoad
+        data class Failed(val failure: PaymentMethodFailure) : DefaultLoad
+
+        /** [id] nulo: sin predeterminado. [methodsFailure]: el refresco de la lista falló (puede haber copia previa). */
+        data class Loaded(val id: String?, val methodsFailure: PaymentMethodFailure?) : DefaultLoad
+    }
+
+    private data class DefaultInputs(val load: DefaultLoad, val methods: PaymentMethodsData)
+
     private class UncertainInvite(val email: String, val idsBefore: Set<String>)
 
     private sealed interface InviteOutcome {
@@ -585,7 +709,12 @@ class FamilyManagementViewModel(
         data class Error(val error: InviteFormError) : InviteOutcome
     }
 
-    private data class Aux(val refresh: RefreshState, val op: OpState, val online: Boolean)
+    private data class Aux(
+        val refresh: RefreshState,
+        val op: OpState,
+        val online: Boolean,
+        val default: DefaultInputs,
+    )
 
     private data class Owned(val settings: SettingsLoad, val sent: SentLoad, val form: InviteFormState?)
 

@@ -37,7 +37,9 @@ duplicados. Es la base para registrar movimientos (spec futura), que necesitan
 un medio de pago.
 
 El medio predeterminado de cada miembro es una preferencia individual que
-pertenece al perfil del usuario y no forma parte de esta spec.
+pertenece al perfil del usuario y no forma parte de esta spec. *(Desde el
+2026-12-08 cada miembro ve y cambia el suyo en «Mi familia»: ampliación de la
+009, RF-26 a RF-29.)*
 
 ## Situación actual
 
@@ -109,6 +111,8 @@ criterios, decisiones del plan y tareas. -->
   usuario), la acción no se aplica y se informa de que ese miembro debe elegir
   antes otro predeterminado. La app no lo impide de antemano porque no conoce
   el predeterminado del usuario (BG-01); se revisará en la spec de Perfil.
+  *(Desde la ampliación de la 009 del 2026-12-08, el miembro puede elegir otro
+  en «Mi familia»; el aviso no cambia.)*
 
 **Datos sin conexión**
 
@@ -130,6 +134,8 @@ Acordado:
 - Medio de pago predeterminado del usuario: verlo, elegirlo o marcarlo en el
   listado. Es una preferencia del perfil del usuario y se especificará con
   "Perfil y ajustes" (ver `BACKEND_GAPS.md`, BG-01, para esa spec).
+  *(Verlo y elegirlo se hace en «Mi familia» desde la ampliación de la 009 del
+  2026-12-08; en este listado sigue sin marcarse.)*
 - Pantalla de Perfil (el acceso es desde Inicio).
 - Buscador en el listado.
 - Ver el predeterminado de otros miembros.

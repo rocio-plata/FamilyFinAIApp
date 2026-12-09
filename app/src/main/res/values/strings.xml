@@ -484,6 +484,17 @@
     <string name="payment_methods_error_is_someones_default">Este medio de pago es el predeterminado de un miembro de la familia. Esa persona debe elegir antes otro.</string>
     <string name="payment_methods_error_has_associated_items">Este medio de pago tiene movimientos asociados y no se puede eliminar.</string>
     <string name="payment_methods_error_not_found">Este medio de pago ya no existe. Actualizamos la lista.</string>
+    <string name="family_default_payment_label">Medio de pago predeterminado</string>
+    <string name="family_default_payment_none">Sin medio predeterminado</string>
+    <string name="family_default_payment_unavailable">No disponible</string>
+    <string name="family_default_payment_loading">Cargando tu medio predeterminado…</string>
+    <string name="family_default_payment_saving">Guardando tu medio predeterminado…</string>
+    <string name="family_default_payment_requires_connection">Necesitas conexión para ver y cambiar tu medio predeterminado.</string>
+    <string name="family_default_payment_error">No se pudo cargar tu medio predeterminado.</string>
+    <string name="family_default_payment_retry">Reintentar</string>
+    <string name="family_default_payment_no_options">No hay medios de pago activos para elegir. Crea uno en «Medios de pago».</string>
+    <string name="family_default_payment_changed">Medio de pago predeterminado: %1$s</string>
+    <string name="payment_methods_error_not_active">Este medio de pago está archivado. Actualizamos la lista.</string>
     <string name="payment_methods_error_invalid_data">Recibimos datos inesperados. Inténtalo de nuevo.</string>
     <string name="payment_methods_error_generic">No pudimos completar la operación. Inténtalo de nuevo.</string>
 

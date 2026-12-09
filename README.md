@@ -162,7 +162,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 6 | Medios de pago | `006-payment-methods` | ✅ | Financial Tracking |
 | 7 | Movimientos: alta, listado, detalle, edición y eliminación | `007-financial-items` | ✅ | Financial Tracking |
 | 8 | Dashboard | `008-dashboard` | ✅ | Financial Tracking |
-| 9 | Gestión de familias: miembros, roles, invitaciones | `009-family-management` | 🚧 | Family & Access |
+| 9 | Gestión de familias: miembros, roles, invitaciones | `009-family-management` | ✅ | Family & Access |
 | 10 | Categorías reversibles: reactivar categorías y tags, reordenar | `010-categories-reversible` | ✅ | Financial Tracking |
 | 11 | Perfil: nombre, contraseña y cerrar sesión | `011-profile` | ✅ | Identity |
 | 12 | Notificaciones: invitaciones recibidas y respuestas | `012-notifications` | ✅ | Family & Access |
@@ -321,8 +321,7 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | --- | --- |
 | Definición del producto y bounded contexts | ✅ |
 | Proyecto Android, arquitectura base, sesión y caché offline | ✅ |
-| Features 1 a 8, 10, 11 y 12 (andamiaje, cabecera, autenticación, identidad visual, categorías, medios de pago, movimientos, dashboard, categorías reversibles, perfil y notificaciones) | ✅ con SPEC, PLAN, TASKS y evidencia |
-| Feature 9 (gestión de familias) | 🚧 implementada; faltan pruebas manuales con dos cuentas y de accesibilidad |
+| Features 1 a 12 (andamiaje, cabecera, autenticación, identidad visual, categorías, medios de pago, movimientos, dashboard, gestión de familias, categorías reversibles, perfil y notificaciones) | ✅ con SPEC, PLAN, TASKS y evidencia |
 | Feature 13 (presupuestos) | ✅ probada de extremo a extremo contra el backend local, TalkBack incluido. El backend con presupuestos por mes ya está desplegado |
 | Feature 14 (reportes) | ✅ implementada y probada; sin verificar TalkBack con voz y el cambio de familia en el emulador |
 | Feature 15 (registro por texto con IA) | ✅ probada de extremo a extremo con IA real y TalkBack |

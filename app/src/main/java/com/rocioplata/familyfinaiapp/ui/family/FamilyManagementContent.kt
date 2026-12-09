@@ -113,12 +113,17 @@ fun FamilyManagementContent(
     onChangeCurrency: (code: String) -> Unit = {},
     onRetryCurrency: () -> Unit = {},
     invitations: InvitationActions = InvitationActions(),
+    onSelectDefaultPaymentMethod: (paymentMethodId: String) -> Unit = {},
+    onRetryDefaultPaymentMethod: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val event = state.event
     val eventText = when (event) {
         is FamilyManagementEvent.Failed -> stringResource(event.failure.messageRes())
         is FamilyManagementEvent.InvitationSent -> stringResource(R.string.family_invite_sent, event.email)
+        is FamilyManagementEvent.DefaultPaymentMethodChanged ->
+            stringResource(R.string.family_default_payment_changed, event.name)
+        is FamilyManagementEvent.DefaultPaymentMethodFailed -> stringResource(defaultPaymentMethodFailureRes(event.failure))
         null -> null
     }
     LaunchedEffect(event) {
@@ -167,7 +172,21 @@ fun FamilyManagementContent(
                 ) {
                     FamilyHeaderCard(family)
                     CurrencyCard(state.currency, enabled = !state.isBusy, onChange = onChangeCurrency, onRetry = onRetryCurrency)
-                    MembersSection(state, onRetry, onChangeRole, onRemove)
+                    MembersSection(
+                        state,
+                        onRetry,
+                        onChangeRole,
+                        onRemove,
+                        defaultPaymentMethod = { modifier ->
+                            DefaultPaymentMethodField(
+                                section = state.defaultPaymentMethod,
+                                enabled = !state.isBusy,
+                                onSelect = onSelectDefaultPaymentMethod,
+                                onRetry = onRetryDefaultPaymentMethod,
+                                modifier = modifier,
+                            )
+                        },
+                    )
                     InvitationsSection(state, invitations)
                     RolesInfoCard()
                     LeaveSection(state, onLeave)
@@ -352,6 +371,7 @@ private fun MembersSection(
     onRetry: () -> Unit,
     onChangeRole: (String) -> Unit,
     onRemove: (String) -> Unit,
+    defaultPaymentMethod: @Composable (Modifier) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -388,7 +408,14 @@ private fun MembersSection(
             is MembersSection.Content -> {
                 if (section.isStale) StaleDataBanner(modifier = Modifier.testTag("family_manage_stale"))
                 section.rows.forEach { row ->
-                    MemberCard(row, enabled = !state.isBusy, onChangeRole = { onChangeRole(row.userId) }, onRemove = { onRemove(row.userId) })
+                    MemberCard(
+                        row,
+                        enabled = !state.isBusy,
+                        onChangeRole = { onChangeRole(row.userId) },
+                        onRemove = { onRemove(row.userId) },
+                        // Solo la fila propia: el backend no da el predeterminado de otros miembros (RF-26).
+                        defaultPaymentMethod = if (row.isYou) defaultPaymentMethod else null,
+                    )
                 }
             }
         }
@@ -538,7 +565,13 @@ private fun inviteDateFormatter(): DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()).withZone(ZoneId.systemDefault())
 
 @Composable
-private fun MemberCard(row: MemberRow, enabled: Boolean, onChangeRole: () -> Unit, onRemove: () -> Unit) {
+private fun MemberCard(
+    row: MemberRow,
+    enabled: Boolean,
+    onChangeRole: () -> Unit,
+    onRemove: () -> Unit,
+    defaultPaymentMethod: (@Composable (Modifier) -> Unit)? = null,
+) {
     val name = row.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.movements_recorded_by_generic)
     val roleLabel = stringResource(if (row.role == FamilyRole.OWNER) R.string.role_owner else R.string.role_member)
     val you = stringResource(R.string.family_manage_you)
@@ -576,6 +609,10 @@ private fun MemberCard(row: MemberRow, enabled: Boolean, onChangeRole: () -> Uni
                         )
                     }
                 }
+            }
+            defaultPaymentMethod?.let {
+                HorizontalDivider()
+                it(Modifier)
             }
             if (row.canChangeRole || row.canRemove) {
                 HorizontalDivider()

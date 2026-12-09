@@ -2,6 +2,9 @@
 
 **Estado:** Aprobada <!-- Borrador | En revisión | Aprobada -->
 
+> **Ampliación del 2026-12-08, aprobada ese día:** medio de pago predeterminado
+> propio en «Mi familia» (RF-26 a RF-29, CA-33 a CA-37, P-08 a P-10).
+
 <!-- PARA LA PERSONA
 Copia esta plantilla como SPEC.md en una carpeta de la funcionalidad.
 Pide al agente que la complete contigo usando MOBILE_GUIDELINES.md.
@@ -34,7 +37,8 @@ otras personas. Esta funcionalidad le permite crear familias, ordenarlas y
 elegir cuál se abre primero, ver quién pertenece a la familia activa, responder
 a las invitaciones que recibe y salir de una familia. El Propietario puede
 además invitar, cambiar roles, quitar miembros y elegir la moneda. Completa lo
-que la cabecera (002) solo muestra.
+que la cabecera (002) solo muestra. Desde la ampliación del 2026-12-08, cada
+miembro ve y cambia también su medio de pago predeterminado en la familia.
 
 ## Situación actual
 
@@ -61,6 +65,17 @@ se entra por invitación. También amplía la 007: el Propietario ve el correo d
 los miembros en «Mi familia», sin que se guarde; el detalle de un movimiento
 sigue sin mostrarlo. Esos documentos se actualizaron al aprobarse esta spec
 (2026-11-22).
+
+**Medio de pago predeterminado (ampliación del 2026-12-08).** Cada miembro tiene
+como mucho un medio predeterminado por familia, que asigna el backend: «Efectivo»
+al crear la familia y al aceptar una invitación (u otro medio activo si no lo hay;
+ninguno si la familia no tiene medios activos). La app solo lo lee para
+proponerlo al revisar una sugerencia de IA (015); no se puede ver ni cambiar. Por
+eso un medio que es predeterminado no se puede archivar ni eliminar (006, RF-10) y
+la persona no tiene cómo elegir otro. Esta ampliación modifica RF-08 (el
+Integrante puede cambiar su propio predeterminado) y la exclusión de la 006 («ver,
+elegir o marcar el predeterminado»), y adelanta lo que la 006 y la 011 dejaban
+para «Perfil y ajustes».
 
 ## Dentro del alcance
 
@@ -101,7 +116,8 @@ criterios, decisiones del plan y tareas. -->
   guarda en el dispositivo: sin conexión no se muestra. El Integrante no lo ve
   nunca.
 - **RF-08:** El Integrante ve la pantalla en solo lectura: no se le muestran las
-  acciones sobre miembros, invitaciones ni moneda; solo «Salir de la familia».
+  acciones sobre miembros, invitaciones ni moneda; solo «Salir de la familia» y
+  el cambio de su propio medio predeterminado (RF-27).
 - **RF-09:** El Propietario puede cambiar el rol de cualquier miembro entre
   Propietario e Integrante, incluido el suyo, con confirmación. Si deja de ser
   Propietario, su pantalla pasa a solo lectura y su rol se actualiza en la
@@ -182,6 +198,26 @@ criterios, decisiones del plan y tareas. -->
   cambie datos requiere conexión: sin ella no se aplica, se informa y lo escrito
   se conserva.
 
+**Medio de pago predeterminado (ampliación del 2026-12-08)**
+
+- **RF-26:** En «Mi familia», la fila del propio usuario (Propietario o
+  Integrante) muestra «Medio de pago predeterminado» con el nombre de su medio
+  predeterminado en esa familia, o «Sin medio predeterminado» si no tiene. Las
+  filas de los demás miembros no lo muestran.
+- **RF-27:** Al tocarlo se despliegan los medios de pago activos de la familia,
+  con el actual marcado. Elegir uno distinto lo guarda al momento, sin
+  confirmación, y un aviso breve lo confirma; elegir el mismo o cerrar la lista
+  no cambia nada. Desde entonces es el medio que la app propone donde ya usaba el
+  predeterminado (revisión de una sugerencia de IA, 015).
+- **RF-28:** Si la familia no tiene medios activos, no se ofrece elegir y se
+  indica el motivo.
+- **RF-29:** El predeterminado no se guarda en el dispositivo: sin conexión, la
+  fila indica que requiere conexión y no se puede cambiar; al recuperarla se
+  muestra. Si no se puede cargar, la fila muestra el error con «Reintentar», sin
+  afectar al resto de la pantalla. Si al guardar el medio elegido ya fue
+  archivado o eliminado, se informa, se actualiza la lista de medios y se
+  conserva el predeterminado anterior.
+
 ## Fuera de alcance
 
 <!-- Exclusiones acordadas, no deducidas por el agente. Si no hay exclusiones
@@ -200,10 +236,16 @@ Acordado:
 - El conmutador «Vista Propietario / Vista Integrante» del mockup: la vista la
   determina el rol real.
 - Copia local de las invitaciones y de los correos.
+- Ver o cambiar el medio predeterminado de otros miembros, como muestra el
+  mockup `009-gestion-familia-method-payment.png`: el backend solo permite
+  consultar y cambiar el propio (BG-11). Tampoco se puede quitar el
+  predeterminado sin elegir otro (el backend no lo admite). Copia local del
+  predeterminado.
 
 Pertenecen a otras specs: aviso al Propietario cuando aceptan o rechazan su
 invitación, notificaciones push y lista general de notificaciones; datos
-personales, ajustes y medio de pago predeterminado («Perfil y ajustes»).
+personales y ajustes («Perfil y ajustes»). El medio de pago predeterminado, que
+estaba previsto allí, pasa a esta spec (ampliación del 2026-12-08).
 
 ## Flujo de usuario
 
@@ -221,6 +263,8 @@ Incluye pantallas afectadas, navegación y alternativas relevantes. -->
    familia desde el aviso.
 5. Salir: en «Mi familia» toca «Salir de la familia» y confirma; vuelve a Inicio
    con la favorita activa.
+6. Predeterminado: en «Mi familia» toca su medio predeterminado en su propia
+   fila, elige otro de la lista y ve el aviso de que se guardó.
 
 Atrás desde un formulario vuelve a la pantalla que lo abrió; desde «Mi familia»
 e «Invitaciones», a la pestaña de origen.
@@ -256,6 +300,10 @@ y comportamiento, sin diseñar tablas, DTO, DAO ni almacenamiento. -->
 - **Quien invita:** su nombre, o el texto genérico «Un miembro de la familia» si
   viene vacío.
 - **Moneda:** CLP, USD o EUR. El bloqueo lo determina el backend.
+- **Medio de pago predeterminado:** uno o ninguno por usuario y familia; solo
+  puede elegirse un medio activo de esa familia. Las opciones siguen el orden de
+  «Medios de pago» (el del backend). El backend es la autoridad: si rechaza el
+  medio elegido, se conserva el anterior.
 - Tras cada cambio con éxito, las pantallas, la cabecera y el contador reflejan
   el resultado sin actualizar a mano.
 - Mensajes de error según los códigos del contrato (§4 y §9), aceptando los que
@@ -269,19 +317,19 @@ ni conservación de todo el estado. Expresa resultados, no mecanismos técnicos.
 
 | Situación | Comportamiento esperado |
 | --- | --- |
-| Carga o acción en curso | Cada sección de «Mi familia» (miembros, invitaciones, moneda) e «Invitaciones» muestra su propio indicador en la primera carga. Durante una acción se muestra progreso y las acciones quedan deshabilitadas; pulsaciones repetidas no la duplican. |
+| Carga o acción en curso | Cada sección de «Mi familia» (miembros, invitaciones, moneda, medio predeterminado) e «Invitaciones» muestra su propio indicador en la primera carga. Durante una acción se muestra progreso y las acciones quedan deshabilitadas; pulsaciones repetidas no la duplican. |
 | Sin datos | Sin invitaciones enviadas o recibidas: mensaje de vacío. Sin familias: RF-24. |
 | Entrada inválida | Nombre vacío, con emojis o repetido; correo vacío, con formato inválido o ya invitado: al guardar se avisa junto al campo y no se envía. No se puede escribir más allá del límite. |
 | Error o espera excesiva | Carga sin datos: error con «Reintentar» solo en la sección afectada. Acción: mensaje, se conserva lo escrito y se puede reintentar. Si no se sabe si un alta llegó a aplicarse (espera agotada), se vuelven a consultar los datos antes de permitir reintentar, para no duplicar la familia o la invitación. |
-| Sin conexión o conexión interrumpida | RF-25. Al recuperar la conexión, los datos se actualizan. |
+| Sin conexión o conexión interrumpida | RF-25 y RF-29. Al recuperar la conexión, los datos se actualizan. Si se corta mientras se guarda el predeterminado, se vuelve a consultar cuál quedó antes de permitir otro cambio. |
 | Cancelar o volver atrás | Salir de un formulario con cambios sin guardar pide confirmación; sin cambios se cierra directamente. Cancelar una confirmación no cambia nada. Atrás con el selector abierto lo cierra. |
 | Pasar a segundo plano y regresar | Se conservan la pantalla y lo escrito; los datos se actualizan al volver. Una acción en curso no se repite. |
-| Recrear la pantalla | Se conservan la pantalla abierta, el formulario y lo escrito en él, y el diálogo de confirmación abierto. El selector abierto no es obligatorio conservarlo. |
+| Recrear la pantalla | Se conservan la pantalla abierta, el formulario y lo escrito en él, y el diálogo de confirmación abierto. El selector abierto y la lista desplegada de medios predeterminados no es obligatorio conservarlos. |
 | Reabrir después de terminarse el proceso | La app abre en Inicio con la favorita; no se conservan cambios sin guardar. |
 | Sesión terminada durante una acción | Se aplica la 003: se vuelve al acceso y se borran los datos guardados. |
 | Cambio de familia activa | No es posible dentro de «Mi familia». Si la familia deja de existir para el usuario mientras está abierta, se cierra y se informa (RF-22). |
-| Cambios hechos por otra persona | Se ven al abrir la pantalla, al volver a la app y al recuperar la conexión; no hay actualización en tiempo real. Si un miembro o una invitación ya no existe al actuar, se informa y se actualiza la lista. |
-| Otros puntos aplicables de la guía | Accesibilidad: roles, «Vencida», la familia activa y el motivo de una acción deshabilitada se anuncian y no dependen solo del color; las acciones de cada fila incluyen el nombre o correo al que se refieren; áreas táctiles de al menos 48 dp. Nombres y correos largos se truncan sin romper la fila, también con texto grande. El teclado no tapa el campo ni la acción. Listas desplazables. Textos traducibles. Privacidad: correos y nombres no aparecen en logs ni se guardan los correos. |
+| Cambios hechos por otra persona | Se ven al abrir la pantalla, al volver a la app y al recuperar la conexión; no hay actualización en tiempo real. Si un miembro o una invitación ya no existe al actuar, se informa y se actualiza la lista. Un predeterminado cambiado desde otro dispositivo o un medio archivado por otro miembro se ven al volver a cargar (RF-29). |
+| Otros puntos aplicables de la guía | Accesibilidad: roles, «Vencida», la familia activa y el motivo de una acción deshabilitada se anuncian y no dependen solo del color; las acciones de cada fila incluyen el nombre o correo al que se refieren; áreas táctiles de al menos 48 dp. El medio predeterminado se anuncia con su etiqueta y, en la lista, el actual como seleccionado (no solo con un icono). Nombres, correos y medios largos se truncan sin romper la fila, también con texto grande. El teclado no tapa el campo ni la acción. Listas desplazables. Textos traducibles. Privacidad: correos y nombres no aparecen en logs ni se guardan los correos. |
 
 **Puntos de la guía no aplicables y motivo:** permisos y capacidades del
 dispositivo (no se piden), trabajo en segundo plano (no hay tareas diferidas),
@@ -303,7 +351,11 @@ No conviertas una preferencia del agente en una restricción. -->
   `docs/ui/snapshots/009-selector-familia.png`, `009-nueva-familia.png`,
   `009-gestion-familia.png` y `009-notificaciones-familias.png`, junto con
   `docs/DESIGN.md`. Prevalece esta spec: los títulos «Add Expense» y la barra
-  inferior en inglés de los mockups no aplican.
+  inferior en inglés de los mockups no aplican. Para el medio predeterminado,
+  `009-gestion-familia-method-payment.png`, solo en la fila propia (RF-26).
+- El medio predeterminado usa `GET` y `PUT
+  /families/:familyId/me/default-payment-method` (contrato §3.4.1); no hay
+  operación para el de otro miembro (BG-11).
 
 ## Criterios de aceptación
 
@@ -340,9 +392,14 @@ Repite el formato según sea necesario. -->
 - **CA-27 · RF-23:** Dado un usuario que deja de pertenecer a una familia con datos guardados, entonces en el dispositivo no queda ningún dato de ella y los de las demás familias se conservan.
 - **CA-28 · RF-24:** Dado un usuario sin familias, entonces las pestañas muestran el mensaje con «Crear familia» y «Ver invitaciones», y al crear o aceptar una puede usar la app con ella.
 - **CA-29 · RF-25:** Dado el dispositivo sin conexión, entonces ve los miembros guardados con aviso si tienen más de 24 h, las invitaciones muestran error con «Reintentar», la moneda se ve sin poder cambiarla, y cada acción de cambio informa de que requiere conexión, no se aplica y conserva lo escrito.
-- **CA-30 · RF-02/RF-05/RF-09/RF-10/RF-12 a RF-16/RF-19/RF-20:** Dada una acción en curso, cuando pulsa repetidamente, entonces se realiza una sola vez.
+- **CA-30 · RF-02/RF-05/RF-09/RF-10/RF-12 a RF-16/RF-19/RF-20/RF-27:** Dada una acción en curso, cuando pulsa repetidamente, entonces se realiza una sola vez.
 - **CA-31 · Mobile:** Dado un formulario con datos escritos, cuando se recrea la pantalla o la app pasa a segundo plano y regresa, entonces sigue abierto con lo escrito; al salir con cambios se pide confirmación, y sin cambios se cierra directamente.
-- **CA-32 · Mobile:** Dado un lector de pantalla y el tamaño de texto máximo, cuando recorre el selector, «Mi familia», los formularios e «Invitaciones», entonces todo se anuncia con su etiqueta y nada queda cortado ni inaccesible.
+- **CA-32 · Mobile:** Dado un lector de pantalla y el tamaño de texto máximo, cuando recorre el selector, «Mi familia» (incluido el medio predeterminado y su lista), los formularios e «Invitaciones», entonces todo se anuncia con su etiqueta y nada queda cortado ni inaccesible.
+- **CA-33 · RF-26:** Dado un Propietario y, en otra cuenta, un Integrante, con conexión, cuando abren «Mi familia», entonces su propia fila muestra su medio predeterminado (o «Sin medio predeterminado» si no tiene) y las filas de los demás no lo muestran.
+- **CA-34 · RF-27:** Dado un usuario con conexión, cuando elige otro medio activo, entonces se confirma con un aviso, la fila lo muestra, sigue al volver a abrir «Mi familia» y es el que propone la revisión de una sugerencia de IA cuando no hay un último medio usado activo; si elige el mismo o cierra la lista, no cambia nada.
+- **CA-35 · RF-28:** Dada una familia sin medios activos, entonces la fila no ofrece elegir e indica el motivo.
+- **CA-36 · RF-29:** Dado el dispositivo sin conexión, entonces la fila indica que requiere conexión y no se puede cambiar, y al recuperarla muestra el predeterminado; dado un fallo de carga, muestra «Reintentar» solo en esa fila; dado un medio archivado o eliminado por otro miembro antes de guardarlo, se informa, la lista se actualiza y se conserva el anterior.
+- **CA-37 · RF-27:** Dado un medio que solo es predeterminado del usuario, cuando lo cambia por otro, entonces el anterior ya se puede archivar en «Medios de pago» (006).
 
 ## Cómo se comprueba el comportamiento
 
@@ -384,6 +441,11 @@ No marques los criterios como superados durante la especificación. -->
 | CA-30 | Pulsar repetidamente cada acción | Una sola operación |
 | CA-31 | Recrear, pasar a segundo plano y salir con y sin cambios | Se conserva lo escrito; confirmación solo con cambios |
 | CA-32 | TalkBack y fuente máxima en cada pantalla | Etiquetas anunciadas; sin cortes |
+| CA-33 | Propietario e Integrante; con y sin predeterminado | Solo en la fila propia |
+| CA-34 | Cambiar a otro medio; reabrir; revisar una sugerencia de IA; elegir el mismo y cerrar | Aviso y valor nuevo persistente; propuesto en la IA; sin cambios en los otros casos |
+| CA-35 | Familia sin medios activos | Sin elección y con motivo |
+| CA-36 | Modo avión y recuperación; fallo de carga; medio archivado desde otra sesión antes de guardar | Requiere conexión; «Reintentar» en la fila; aviso y anterior conservado |
+| CA-37 | Cambiar el predeterminado y archivar el anterior | Archivado sin el aviso de predeterminado |
 
 ## Decisiones pendientes
 
@@ -406,6 +468,15 @@ Ninguna. Confirmadas por la persona el 2026-11-22 e incorporadas al texto:
   poder gestionarla (RF-01; modifica RF-02 y CA-19 de la 002).
 - **P-07:** Un Integrante también puede salir de una familia (RF-12); el backend
   no lo permitía y se registró como BG-01 (resuelta en el backend el 2026-11-24).
+
+Ampliación del 2026-12-08, confirmadas por la persona ese día:
+
+- **P-08:** Solo se ve y se cambia el medio predeterminado propio (RF-26), porque
+  el backend no ofrece el de otros miembros; el mockup que lo muestra en todas
+  las filas no se sigue en eso (BG-11).
+- **P-09:** El Integrante también ve y cambia el suyo (RF-08, RF-27).
+- **P-10:** El predeterminado solo se muestra con conexión y no se guarda en el
+  dispositivo (RF-29).
 
 <!-- ANTES DE SOLICITAR APROBACIÓN
 Comprueba que el alcance está acordado, los flujos son coherentes, los puntos

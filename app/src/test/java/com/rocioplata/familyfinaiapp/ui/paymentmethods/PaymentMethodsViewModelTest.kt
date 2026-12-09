@@ -49,6 +49,7 @@ class PaymentMethodsViewModelTest {
         }
 
         override suspend fun defaultPaymentMethodId(familyId: String) = error("No se usa")
+        override suspend fun setDefaultPaymentMethod(familyId: String, paymentMethodId: String) = error("No se usa")
         override suspend fun clear() = Unit
     override suspend fun retainFamilies(familyIds: Set<String>) = Unit
 

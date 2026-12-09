@@ -1,8 +1,11 @@
 # PLAN: Gestión de familias
 
 **SPEC de referencia:** `docs/features/009-family-management/SPEC.md`
-**Versión de la spec revisada:** aprobada el 2026-11-22 (aún sin commit)
+**Versión de la spec revisada:** aprobada el 2026-11-22 (aún sin commit); ampliación del 2026-12-08 (RF-26 a RF-29), aprobada ese día
 **Estado:** Aprobado <!-- Borrador | En revisión | Aprobado -->
+
+> **Ampliación del 2026-12-08, aprobada ese día:** medio de pago predeterminado
+> propio (secciones marcadas «ampliación», etapas 11 a 14; tareas T-33 a T-38).
 
 <!-- PARA LA PERSONA
 Copia esta plantilla como PLAN.md junto a la SPEC.md aprobada.
@@ -48,6 +51,10 @@ Rutas relativas a `app/src/main/java/com/rocioplata/familyfinaiapp/` salvo indic
 | Plantillas de error | `data/*/…RemoteDataSource.kt` | Cada origen remoto traduce `error` a su fallo tipado, nunca lanza por red y relanza la cancelación. Mismo patrón. |
 | Dependencias | `gradle/libs.versions.toml` | Compose + Material 3, iconos extendidos, Ktor, serialization, DataStore. Sin librería de navegación. Basta con lo que hay. |
 | Tests de referencia | `app/src/test/…/ui/main/MainViewModelTest.kt`, `data/header/HeaderRepositoryImplTest.kt`, `data/members/*Test.kt`, `session/SessionEndDuring*Test.kt`, `ui/movements/Fakes.kt`; `app/src/androidTest/…/ui/main/{TestMainHost,MainScreenTest,MainScreenBehaviorTest}.kt` | Se amplían. `MainScreenTest.singleFamilyHasNoSelector` y el caso de `MainViewModelTest` que espera `hasSelector` falso comprueban la regla que la 009 cambia. |
+| `PaymentMethodsRepository.defaultPaymentMethodId` (015) | `domain/paymentmethods/PaymentMethodsRepository.kt`, `data/paymentmethods/PaymentMethodsRemoteDataSource.kt` | Ampliación. `GET …/me/default-payment-method`: devuelve solo el id (`null` sin predeterminado); sin conexión `Offline` sin llamar; sin caché ni memoria. `FAMILY.NOT_A_MEMBER` ya se traduce a `InsufficientRole`. Se reutiliza tal cual. |
+| `PaymentMethodsRepository.paymentMethods` / `refresh` (006) | Mismos archivos y `PaymentMethodsRepositoryImpl.kt` | Ampliación. `Flow` por familia con activos y archivados en el orden del backend, con caché `payment_methods_cache`. Da los nombres y las opciones. |
+| `FamilyManagementViewModel` | `ui/family/FamilyManagementViewModel.kt` | Ampliación. Ya combina cabecera, miembros, conectividad (`online`), secciones independientes con su propia carga (`loadSettings`, `loadInvitations`), `refresh()` al iniciar, en `ON_START` y al recuperar la conexión, una sola operación a la vez (`opState`) y `onInsufficientRole`. Se le añade el predeterminado como otra sección. |
+| `PaymentMethodTexts` | `ui/paymentmethods/PaymentMethodTexts.kt` | Ampliación. Traduce `PaymentMethodFailure`; se amplía con el fallo nuevo. |
 | Contrato y backend | `docs/backend/api-contract.md` §3.3, §4, §9; `familyFinAI-backend/src/contexts/family-access` (`main`, `5c1860d`, leído; no probado en ejecución) | Ver `BACKEND_GAPS.md`. `GET …/members` solo incluye `email` si quien pide es `OWNER`; `POST /invitations/:id/accept` responde `204` sin datos de la familia. |
 
 **Convenciones y patrón de referencia:** los de `AGENTS.md`; patrón de la 006
@@ -140,6 +147,49 @@ esto y no una época por familia porque esa no cubre la primera descarga de una
 familia sin nada guardado, que no estaba en memoria ni en disco cuando se
 olvidó.
 
+**Medio de pago predeterminado (ampliación, RF-26 a RF-29).** Es una sección
+más de «Mi familia», como la moneda: vive en el estado del ViewModel, no se
+guarda en disco (P-10) y no toca la cabecera ni la lista de miembros.
+
+```
+FamilyManagementViewModel ─┬─ PaymentMethodsRepository.defaultPaymentMethodId   (GET, existente)
+                           ├─ PaymentMethodsRepository.setDefaultPaymentMethod  (PUT, nuevo)
+                           └─ PaymentMethodsRepository.paymentMethods / refresh (nombres y opciones)
+```
+
+- *Carga.* En cada `refresh()` (al iniciar, `ON_START`, recuperar conexión,
+  «Reintentar»), para cualquier rol y solo con conexión, se piden en paralelo el
+  predeterminado y el refresco de los medios; el resultado se guarda como
+  `DefaultPaymentMethodSection` (`Loading`, `RequiresConnection`, `Error`,
+  `Content`). `Content` combina el id con el `Flow` de medios: nombre del actual
+  (o «Sin medio predeterminado» si es `null`; «No disponible» si el id no está en
+  la lista) y opciones = medios activos. Sin activos, `Content` sin opciones
+  (RF-28). Sin conexión, `RequiresConnection` y se descarta el valor anterior,
+  para no mostrar uno que quizá cambió (P-10). Un fallo del refresco de medios
+  con caché previa no impide mostrar el predeterminado.
+- *Cambio.* `onDefaultPaymentMethodSelected(id)`: si es el actual, no hace nada;
+  si no, fija `opState` ocupado antes de lanzar la corrutina (una sola operación
+  en la pantalla, CA-30) y llama al `PUT`. Con `204` actualiza el id en la
+  sección y emite un aviso «Medio predeterminado: <nombre>». No es optimista: la
+  fila muestra progreso hasta la respuesta.
+- *Errores.* `NotFound` / `NotActive` (medio borrado o archivado entretanto):
+  aviso, refresco de medios y del predeterminado; se conserva el anterior.
+  `Network`: aviso y nueva consulta del predeterminado (el `PUT` es idempotente,
+  así se muestra el que quedó). `Offline`: aviso «requiere conexión».
+  `InsufficientRole` (incluye `NOT_A_MEMBER`): `onInsufficientRole()`, como el
+  resto de la pantalla. `InvalidData` / `Unknown`: aviso genérico.
+- *Interfaz.* En la tarjeta propia (`MemberRow` con «Tú»), debajo de los datos:
+  etiqueta «Medio de pago predeterminado» y un campo de solo lectura con menú
+  desplegable (`ExposedDropdownMenuBox` de Material 3, ya usado en `ui/budgets/BudgetFormDialog.kt`) con los
+  activos y una marca en el actual. El lápiz del mockup no se añade: el propio
+  campo es la acción. Con `RequiresConnection`, `Error` o sin opciones, el campo
+  se sustituye por el texto del motivo (y «Reintentar» en el error). Elegir una
+  opción cierra el menú y dispara el cambio.
+- *Efecto en otras funcionalidades.* La revisión de IA (015) ya pide el
+  predeterminado cada vez, así que usa el nuevo sin cambios (CA-34). En la 006,
+  el medio anterior deja de dar `IS_SOMEONES_DEFAULT` si nadie más lo tiene
+  (CA-37); su texto de aviso no cambia.
+
 ## Módulos y componentes afectados
 
 <!-- Si el proyecto está modularizado, identifica los módulos afectados, sus
@@ -182,6 +232,13 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 | `ui/family/*` | Crear | Los tres ViewModels con su estado, entrada y contenido; diálogo de invitación; `FamilyTexts` (fallos, fechas, roles) | RF-04 a RF-21 |
 | `res/values/strings.xml` | Modificar | Textos y plurales | Todos |
 | `docs/backend/`, `AGENTS.md`, `docs/ROADMAP.md`, `README.md` | Modificar | Arquitectura, estado; el contrato solo si el backend publica BG-01 | — |
+| `domain/paymentmethods/PaymentMethodsRepository.kt`, `PaymentMethodFailure.kt` | Modificar (ampliación) | `setDefaultPaymentMethod(familyId, paymentMethodId): PaymentMethodResult<Unit>`; fallo nuevo `NotActive` | RF-27, RF-29 |
+| `data/paymentmethods/PaymentMethodsRemoteDataSource.kt`, `PaymentMethodsRepositoryImpl.kt` | Modificar (ampliación) | `PUT` con `{paymentMethodId}`; sin conexión `Offline` sin llamar; sin memoria ni caché | RF-27, RF-29 |
+| `ui/paymentmethods/PaymentMethodTexts.kt` | Modificar (ampliación) | Texto de `NotActive` (el `when` es exhaustivo) | RF-29 |
+| `ui/family/FamilyManagementUiState.kt`, `FamilyManagementViewModel.kt`, `FamilyManagementScreen.kt` | Modificar (ampliación) | `DefaultPaymentMethodSection`, carga en `refresh()`, `onDefaultPaymentMethodSelected`, `retryDefaultPaymentMethod`, eventos de éxito y fallo; la entrada pasa `container.paymentMethodsRepository` | RF-26 a RF-29 |
+| `ui/family/FamilyManagementContent.kt`, `DefaultPaymentMethodField.kt` (nuevo) | Modificar / crear (ampliación) | Campo con menú en la tarjeta propia, motivos y «Reintentar» | RF-26 a RF-29 |
+| `ui/movements/Fakes.kt`, `ui/family/FamilyManagementFakes.kt` (tests) | Modificar (ampliación) | El falso de medios de pago implementa el `PUT` | — |
+| `docs/features/006-payment-methods/SPEC.md`, `011-profile/SPEC.md`, sus `BACKEND_GAPS.md`, `docs/backend/api-contract.md` | Modificar (ampliación) | Notas de que el predeterminado ya se gestiona en la 009; `403 FAMILY.NOT_A_MEMBER` en el `PUT` (BG-11) | — |
 
 ## Datos y contratos
 
@@ -204,6 +261,8 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 | Revocar / quitar vencida | `DELETE /invitations/:id` | `204` |
 | Recibidas | `GET /me/invitations` | `200` lista |
 | Aceptar / rechazar | `POST /invitations/:id/accept` · `/decline` (sin cuerpo ni `Content-Type`) | `204` |
+| Predeterminado (ampliación) | `GET /families/:id/me/default-payment-method` | `200` `{paymentMethodId, paymentMethod}` (ambos `null` sin predeterminado); se lee solo el id |
+| Cambiar predeterminado (ampliación) | `PUT /families/:id/me/default-payment-method` `{paymentMethodId}` | `204` |
 
 - **Identificadores, relaciones y restricciones:** familias, miembros e
   invitaciones por su `id`. Un rol, fecha o motivo de bloqueo desconocido
@@ -215,7 +274,9 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
   cargada). Los órdenes de miembros e invitaciones y el ocultado de vencidas
   (RF-16) se calculan en el ViewModel con el reloj inyectado.
 - **Persistencia, consultas y actualizaciones:** sin almacenes nuevos. Se
-  persiste solo lo que ya se persistía, más `memberCount` en `header_cache`.
+  persiste solo lo que ya se persistía, más `memberCount` en `header_cache`. El
+  predeterminado (ampliación) tampoco se guarda: no hay nada que borrar al
+  terminar la sesión ni al perder una familia (RF-23).
 - **Convivencia entre datos locales y remotos:** el backend manda; un cambio se
   aplica tras su confirmación. Contador de la campana: se fija con la lista
   recibida al abrir «Invitaciones» y tras cada respuesta.
@@ -241,6 +302,19 @@ Traducción de errores (`error` del cuerpo; `message` no se lee):
 | `IOException`, incluida la espera excesiva | `Network` | Error con reintento |
 | Sin conexión antes de enviar | `Offline` | «Requiere conexión» (RF-25) |
 | Cuerpo inesperado / resto (incluido el `500` de BG-04) | `InvalidData` / `Unknown` | Error genérico; en invitaciones, además, refresco |
+
+Ampliación: el `PUT` del predeterminado devuelve `PaymentMethodFailure` (no
+`FamilyAccessFailure`), con los prefijos `FINANCIAL_TRACKING.*` y `FINANCIAL.*`
+como el resto de medios de pago:
+
+| Respuesta | `PaymentMethodFailure` | Efecto en la interfaz |
+| --- | --- | --- |
+| `404 PAYMENT_METHOD_NOT_FOUND` | `NotFound` | Aviso; refresco de medios y predeterminado; se conserva el anterior |
+| `400 PAYMENT_METHOD_NOT_ACTIVE` | `NotActive` (nuevo) | Igual que `NotFound` |
+| `403 FAMILY.NOT_A_MEMBER` / `INSUFFICIENT_ROLE` | `InsufficientRole` | `onInsufficientRole()` |
+| `IOException` | `Network` | Aviso y nueva consulta del predeterminado |
+| Sin conexión antes de enviar | `Offline` | «Requiere conexión» |
+| Resto | `InvalidData` / `Unknown` | Aviso genérico |
 
 ## Estado, operaciones y errores
 
@@ -335,9 +409,14 @@ invitaciones y selector (nuevos); **MV** `MainViewModelTest`, **HR**
 | CA-27 | Tests de los cuatro repositorios y orígenes locales (borra la perdida, conserva las demás, descarga en curso), HR (callback). Manual: inspeccionar DataStore | JVM; emulador | Tests + inspección |
 | CA-28 | MV (`NoData`, rutas sin familia), MS. Manual: quitar a una cuenta de su única familia | JVM / emulador; dos cuentas | Tests + captura |
 | CA-29 | FM, IV, FC, MV (`Offline`), FR/IR (sin llamar al backend). Manual: modo avión | JVM; emulador | Tests + pasos manuales |
-| CA-30 | FM, FC, IV, MV (dos pulsaciones, una llamada) | JVM | Tests |
+| CA-30 | FM, FC, IV, MV (dos pulsaciones, una llamada; ampliación: dos selecciones del predeterminado, un `PUT`) | JVM | Tests |
 | CA-31 | FC, FM (descarte); UI-C, UI-M con `StateRestorationTester`. Manual: segundo plano | JVM / emulador | Tests + pasos manuales |
-| CA-32 | UI (descripciones, 48 dp, fuente al 200 %). Manual: TalkBack | Emulador | Tests + pasos manuales |
+| CA-32 | UI (descripciones, 48 dp, fuente al 200 %; ampliación: campo y menú del predeterminado). Manual: TalkBack | Emulador | Tests + pasos manuales |
+| CA-33 | FM (solo la fila propia, Propietario e Integrante, `null`), UI-M. Manual con dos cuentas | JVM / emulador; dos cuentas | Tests + captura |
+| CA-34 | `PaymentMethodsRemoteDataSourceTest` (cuerpo del `PUT`, `204`), `PaymentMethodsRepositoryImplTest`, FM (éxito y aviso, mismo medio sin llamada), UI-M (menú). Manual: cambiar, reabrir y revisar una sugerencia de IA | JVM / emulador; backend local | Tests + captura |
+| CA-35 | FM (sin activos), UI-M | JVM / emulador | Tests |
+| CA-36 | FM (sin conexión sin llamar, recuperación, error y «Reintentar», `NotFound`/`NotActive` con ambos prefijos y `Network` con nueva consulta). Manual: modo avión y archivar desde otra sesión | JVM; emulador, dos sesiones | Tests + pasos manuales |
+| CA-37 | Manual: cambiar el predeterminado y archivar el anterior en «Medios de pago» | Emulador; backend local | Pasos manuales + captura |
 
 **Comprobaciones de regresión:** toda la suite JVM y la instrumentada de
 `ui/main`, `ui/categories` (reordenado de tags), `ui/paymentmethods`,
@@ -388,6 +467,19 @@ Incluye puntos de comprobación para avanzar con cambios pequeños. -->
 10. **Cierre:** sin conexión, accesibilidad, suite completa, `lintDebug`, pruebas
     manuales con dos cuentas (CA-26 a CA-32) y documentación.
 
+Ampliación del 2026-12-08 (no depende de T-30 a T-32, que siguen pendientes):
+
+11. **Datos del predeterminado:** `PUT`, `NotActive`, repositorio y falsos.
+    Comprobación: tests de origen remoto y repositorio; regresión de medios de
+    pago y de la 015.
+12. **ViewModel:** sección, carga, cambio y errores. Comprobación: FM para CA-30,
+    CA-33 a CA-36. Depende de 11.
+13. **Interfaz:** campo con menú en la tarjeta propia y textos. Comprobación:
+    UI-M, CA-32 con el campo. Depende de 12.
+14. **Cierre de la ampliación:** suite JVM, `lintDebug`, instrumentada de
+    `ui/family`, prueba en el emulador con el backend local (CA-33 a CA-37) y
+    documentación (`AGENTS.md`, `ROADMAP.md`, 006, 011, contrato).
+
 ## Riesgos y decisiones pendientes
 
 <!-- Riesgos concretos de esta solución y cómo se resolverán, sin listas genéricas.
@@ -416,6 +508,16 @@ Escribe Ninguna en las decisiones pendientes cuando estén resueltas. -->
   - *Contrato leído, no probado.* Los códigos y `settings` se leyeron en el
     código del backend. Medida: comprobarlos en la primera prueba manual de cada
     etapa y anotarlo en `BACKEND_GAPS.md`.
+  - *Ampliación: valor obsoleto.* El predeterminado puede cambiar desde otro
+    dispositivo o al aceptar una invitación. Medida: se vuelve a pedir en cada
+    `refresh()` y nunca se muestra sin conexión (P-10).
+  - *Ampliación: BG-11 sin probar.* El `PUT` y sus errores se leyeron en el
+    código del backend. Medida: probarlo en la etapa 14 y anotar diferencias en
+    `BACKEND_GAPS.md`.
+  - *Ampliación: menú en una lista desplazable.* Un `ExposedDropdownMenu` dentro
+    de la `LazyColumn` de «Mi familia» puede quedar mal colocado con texto
+    grande. Medida: comprobarlo al 200 % al inicio de la etapa 13; si falla, un
+    diálogo con opciones de radio cumple lo mismo (RF-27 no fija el control).
 - **Decisiones pendientes:** Ninguna.
 
 <!-- ANTES DE SOLICITAR APROBACIÓN

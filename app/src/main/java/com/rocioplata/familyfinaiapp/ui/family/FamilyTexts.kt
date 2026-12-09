@@ -3,6 +3,8 @@ package com.rocioplata.familyfinaiapp.ui.family
 import androidx.annotation.StringRes
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
+import com.rocioplata.familyfinaiapp.ui.paymentmethods.messageRes
 
 /** Mensaje de cada fallo de la gestión de familias, para las pantallas que no lo muestran de otra forma (BG-06). */
 @StringRes
@@ -26,6 +28,14 @@ fun FamilyAccessFailure.messageRes(): Int = when (this) {
     FamilyAccessFailure.Unauthorized, FamilyAccessFailure.InvalidData, FamilyAccessFailure.Unknown ->
         R.string.family_error_generic
 }
+
+/**
+ * Aviso de un fallo al guardar el predeterminado (RF-29). Sin conexión no hay nada escrito que conservar, así que se usa
+ * el texto de las acciones de «Medios de pago».
+ */
+@StringRes
+fun defaultPaymentMethodFailureRes(failure: PaymentMethodFailure): Int =
+    if (failure == PaymentMethodFailure.Offline) R.string.payment_methods_error_offline_action else failure.messageRes()
 
 @StringRes
 fun FamilyCreateError.messageRes(): Int = when (this) {

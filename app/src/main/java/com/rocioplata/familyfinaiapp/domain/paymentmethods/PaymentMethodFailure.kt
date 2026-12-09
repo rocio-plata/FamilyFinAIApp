@@ -13,6 +13,9 @@ sealed interface PaymentMethodFailure {
     data object IsSomeonesDefault : PaymentMethodFailure
     data object HasAssociatedItems : PaymentMethodFailure
     data object NotFound : PaymentMethodFailure
+
+    /** El medio está archivado y no puede ser el predeterminado (RF-29 de la 009). */
+    data object NotActive : PaymentMethodFailure
     data object InvalidData : PaymentMethodFailure
     data object Unknown : PaymentMethodFailure
 }
