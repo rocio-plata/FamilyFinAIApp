@@ -254,7 +254,10 @@ Crea una nueva familia. El usuario creador queda automáticamente asignado con r
 - **Request Body**:
   | Campo | Tipo | Requerido | Restricciones |
   |---|---|---|---|
-  | `name` | string | Sí | 1 a 60 caracteres |
+  | `name` | string | Sí | 1 a 60 caracteres, contados después de recortar los espacios del inicio y del final |
+- **Normalización**: el backend recorta los espacios al inicio y al final antes de validar y de
+  guardar (`"  Los García  "` se guarda como `"Los García"`). Un nombre solo con espacios se
+  rechaza. No se exige que el nombre sea único y se admiten emojis.
 - **Respuesta `201 Created`**:
   ```json
   {
@@ -431,10 +434,15 @@ Lista todos los miembros actuales de la familia indicada.
     {
       "userId": "a1a2a3a4-5555-4666-8777-123456789abc",
       "role": "MEMBER",
+      "displayName": null,
       "joinedAt": "2026-03-05T15:20:00.000Z"
     }
   ]
   ```
+- **Campos opcionales y nulos**:
+  - `displayName` siempre está presente y puede ser `null` si el usuario no tiene nombre visible.
+  - `email` solo se incluye cuando quien consulta es `OWNER`; para un `MEMBER` el campo no
+    aparece. Aun para un `OWNER` puede ser `null` si no se encuentra el perfil del usuario.
 
 ---
 
@@ -487,7 +495,51 @@ Acepta una invitación pendiente. El email del usuario autenticado debe coincidi
 - **Errores posibles**:
   - `404`: `FAMILY_ACCESS.INVITATION_NOT_FOUND`.
   - `400`: `FAMILY_ACCESS.INVITATION_EXPIRED`, `FAMILY_ACCESS.INVITATION_NOT_PENDING`.
-  - `403`: Si el usuario autenticado tiene un email distinto al invitado.
+  - `403`: `FAMILY.INVITATION_NOT_FOR_USER` (el email del usuario autenticado no es el invitado).
+  - `404`: `FAMILY_ACCESS.FAMILY_NOT_FOUND` (la familia de la invitación ya no existe).
+  - `409`: `FAMILY_ACCESS.ALREADY_MEMBER` (el usuario ya es miembro; la invitación sigue
+    `PENDING`).
+
+---
+
+#### `POST /invitations/:invitationId/decline`
+Rechaza una invitación pendiente dirigida al usuario autenticado. La invitación pasa a
+`DECLINED` y se notifica a quien invitó.
+- **Autenticación**: Bearer Token. El email del usuario autenticado debe coincidir con el
+  `invitedEmail`.
+- **Respuesta `204 No Content`**
+- **Errores posibles**:
+  - `404`: `FAMILY_ACCESS.INVITATION_NOT_FOUND`.
+  - `403`: `FAMILY.INVITATION_NOT_FOR_USER` (la invitación es para otro email).
+  - `400`: `FAMILY_ACCESS.INVITATION_NOT_PENDING` (ya aceptada, rechazada o revocada),
+    `FAMILY_ACCESS.INVITATION_EXPIRED`.
+
+---
+
+#### `GET /families/:familyId/invitations`
+Lista las invitaciones de la familia.
+- **Autenticación**: Bearer Token + Rol `OWNER`.
+- **Query Params**:
+  - `status` (opcional): `PENDING` (por defecto) o `ALL`. Cualquier otro valor responde `400`.
+- **Respuesta `200 OK`**:
+  ```json
+  [
+    {
+      "id": "c1c2c3c4-1111-4222-8333-a1b2c3d4e5f6",
+      "familyId": "b1b2b3b4-1111-4222-8333-a1b2c3d4e5f6",
+      "invitedEmail": "ana@example.com",
+      "invitedBy": "d290f1ee-6c54-4b01-90e6-d701748f0851",
+      "role": "MEMBER",
+      "status": "PENDING",
+      "expiresAt": "2026-03-08T10:00:00.000Z"
+    }
+  ]
+  ```
+- **Vencimiento**: una invitación vencida conserva `status: "PENDING"`; el cliente la distingue
+  comparando `expiresAt` con la hora actual. (`GET /me/invitations`, en cambio, excluye las
+  vencidas.) `DELETE /invitations/:invitationId` permite revocar una pendiente aunque esté vencida.
+- **Valores de `status`**: `PENDING`, `ACCEPTED`, `DECLINED`, `REVOKED`, `EXPIRED`.
+- **Errores posibles**: `403 FAMILY.NOT_A_MEMBER`, `403 FAMILY.INSUFFICIENT_ROLE`.
 
 ---
 
@@ -539,6 +591,29 @@ Modifica la moneda predeterminada de la familia.
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
   - `400`: `SHARED.UNSUPPORTED_CURRENCY`.
+  - `403`: `FAMILY.NOT_A_MEMBER`, `FAMILY.INSUFFICIENT_ROLE` (no es `OWNER`).
+  - `409`: `FAMILY.CURRENCY_LOCKED`, con `details.reasons` (`ITEMS_EXIST`,
+    `ACTIVE_BUDGETS_EXIST`); ver `GET /families/:familyId/settings`.
+
+---
+
+#### `GET /families/:familyId/settings`
+Devuelve la configuración de la familia y si su moneda puede cambiarse.
+- **Autenticación**: Bearer Token + Miembro (`OWNER` o `MEMBER`).
+- **Respuesta `200 OK`**:
+  ```json
+  {
+    "defaultCurrency": "CLP",
+    "currencyLocked": true,
+    "currencyLockReasons": ["ITEMS_EXIST"]
+  }
+  ```
+- **Campos**:
+  - `currencyLocked`: `true` si `PATCH /families/:familyId/settings/currency` respondería
+    `FAMILY.CURRENCY_LOCKED`.
+  - `currencyLockReasons`: lista vacía si no hay bloqueo; puede contener `ITEMS_EXIST` (la
+    familia tiene movimientos) y `ACTIVE_BUDGETS_EXIST` (tiene presupuestos activos).
+- **Errores posibles**: `403 FAMILY.NOT_A_MEMBER`, `404 FAMILY_ACCESS.FAMILY_NOT_FOUND`.
 
 ---
 
@@ -618,7 +693,9 @@ Elimina físicamente un medio de pago.
 
 #### `GET /families/:familyId/me/default-payment-method`
 Devuelve el medio de pago predeterminado del usuario autenticado en la familia. Al crear una
-familia, su creador recibe "Efectivo" como predeterminado.
+familia, su creador recibe "Efectivo" como predeterminado. Al aceptar una invitación, el nuevo
+miembro recibe "Efectivo" o, si no está activo, el primer medio activo de la familia por nombre;
+si la familia no tiene medios activos, queda sin predeterminado.
 - **Autenticación**: Bearer Token + Miembro.
 - **Respuesta `200 OK`**:
   ```json
@@ -649,9 +726,12 @@ Establece el medio de pago preferido para el usuario autenticado en la familia. 
   | `paymentMethodId` | string (UUID) | Sí |
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
-  - `404`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND` (también si el medio es de otra familia).
+  - `400`: `HTTP.INVALID_REQUEST_BODY` (falta `paymentMethodId`).
+  - `403`: `FAMILY.NOT_A_MEMBER`.
+  - `404`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND` (no existe o es de otra familia).
   - `400`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE`.
-  - `403`: `FAMILY.NOT_A_MEMBER` *(nota de la app: no figura en el contrato del backend; comprobado en ejecución el 2026-12-08, BG-11 de la 009)*.
+- **Alcance**: solo cambia el predeterminado del usuario autenticado. No hay ruta para leer o
+  cambiar el de otro miembro, ni para quitar el propio.
 
 ---
 

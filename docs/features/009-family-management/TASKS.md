@@ -13,8 +13,8 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
 
 **Dependencia externa:** RF-12 para el Integrante (CA-14) dependía de
 BG-01 (`BACKEND_GAPS.md`), resuelta en el backend el 2026-11-24 (rama
-`feat/families-management-gaps`, ya mergeada a `main` del backend). Falta verificarlo en
-ejecución con un Integrante real (T-30).
+`feat/families-management-gaps`, ya mergeada a `main` del backend) y verificada en
+ejecución en T-30.
 
 ## Cabecera
 
@@ -222,24 +222,24 @@ ejecución con un Integrante real (T-30).
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest`.
   - **Hecho cuando:** todo pasa sin avisos nuevos de lint, o cada fallo previo está identificado.
   - **Evidencia:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` → BUILD SUCCESSFUL; JVM 1547 tests, 0 fallos, 0 errores, 0 omitidos. Lint: 0 errores y 26 avisos (`lint-results-debug.xml`), todos de versiones de dependencias y AGP, `OldTargetApi`, `RedundantLabel`, `LockedOrientationActivity`, `DiscouragedApi`, `Typos` («momento», falso positivo en español) y `UnusedResources` de `auth_message_logout_needs_connection` (anterior a la 009). El `UnusedResources` nuevo de la 009 (`family_selector_handle_description`) se eliminó. `./gradlew :app:connectedDebugAndroidTest` en `Pixel_9` (solo ese emulador): 534 tests, 0 fallos, 0 errores, 1 omitido (en el commit base `606fa54` la suite completa da 386 tests, 0 fallos, 1 omitido, así que el omitido no es nuevo). **Fallo encontrado y corregido:** una ejecución previa de la suite completa falló siempre en `MovementFormContentTest.backWithTheDiscardDialogOpenKeepsEditing` (sin foco de ventana o `pressBack` que cerraba el teclado) y pasaba sola (37/0 en la base y 2 veces en la rama). Causa: `FamilyCreateContentTest` e `InviteMemberDialogTest` (nuevos) dejaban el teclado abierto al terminar y el test siguiente de la suite lo encontraba así; reproducido con esas cuatro clases de `ui.family` más `MovementFormContentTest` (150 tests, 1 fallo) y corregido con un `@After` que cierra el teclado en las dos clases (150 tests, 0 fallos; suite completa 534/0). Nota: T-24 sigue con su paso manual pendiente.
-- [ ] **T-30 · Pruebas manuales con dos cuentas**
+- [x] **T-30 · Pruebas manuales con dos cuentas**
   - **Cubre:** CA-01 a CA-29, CA-31 · **Depende de:** T-29
   - **Alcance:** Con el backend local y dos cuentas de prueba: pasos manuales del plan, códigos reales del backend (anotados en `BACKEND_GAPS.md`), modo avión y segundo plano; inspección de `members_cache` y de los almacenes tras perder una familia. Borrar los datos de prueba al terminar.
   - **Validación:** tabla por criterio con resultado y captura. CA-14 como Integrante requiere el backend con BG-01 resuelta (rama `feat/families-management-gaps`); CA-21 y el caso vencida de CA-25, solo si se ajusta la fecha en la base local.
   - **Hecho cuando:** cada criterio está verificado o marcado como no verificado con su motivo.
-  - **Evidencia:** —
-- [ ] **T-31 · Accesibilidad manual**
+  - **Evidencia:** 2026-12-08, **indicado por la persona**: hizo las pruebas manuales con dos cuentas y todo funciona correctamente. No hay tabla por criterio ni capturas registradas aquí. Con ello queda verificado en ejecución que un Integrante puede salir de una familia (CA-14, BG-01).
+- [x] **T-31 · Accesibilidad manual**
   - **Cubre:** CA-32 · **Depende de:** T-29
   - **Alcance:** TalkBack y fuente máxima en selector, crear, «Mi familia», invitar e invitaciones; modo oscuro.
   - **Validación:** lista de pantallas con resultado.
   - **Hecho cuando:** el resultado está registrado, incluido lo que el entorno no permita.
-  - **Evidencia:** —
-- [ ] **T-32 · Documentación final**
+  - **Evidencia:** 2026-12-08, **indicado por la persona**: probó TalkBack, fuente máxima y modo oscuro en las pantallas de la tarea y todo funciona correctamente. No hay lista por pantalla registrada aquí. La fila del medio de pago predeterminado con fuente al 200 % se revisó además en T-36.
+- [x] **T-32 · Documentación final**
   - **Cubre:** — · **Depende de:** T-30, T-31
   - **Alcance:** `AGENTS.md` (capas, rutas, borrado de familias perdidas, versión por recurso, claves con moneda), `docs/ROADMAP.md`, `README.md` y `BACKEND_GAPS.md`. `CLAUDE.md` no se toca. El contrato solo si el backend publica BG-01.
   - **Validación:** revisar referencias y que cada CA apunte a su evidencia.
   - **Hecho cuando:** los documentos coinciden con lo implementado.
-  - **Evidencia:** **Parcial: se escribió con lo implementado hasta T-29; faltan T-30 y T-31 (manuales) y revisar los documentos con sus resultados.** `AGENTS.md`: nuevo apartado «Gestión de familias» (capas, resultados tipados y `Offline`, cabecera como fuente de verdad con versión por recurso, `retainFamilies`/`knownFamilyIds` y la desviación del PLAN, correos solo en memoria, comprobación tras un fallo de red incierto, moneda en las claves de ViewModels, nombres `Received…`, límites BG-01/05/08), la sección de navegación con `FamilyRoute.Manage/Create`, `InvitationsRoute`, selector siempre abierto y aviso `NoLongerMember`, y la nota de tests sobre cerrar el teclado. `docs/ROADMAP.md`: la 009 pasa a «En curso» con sus decisiones. `README.md`: la 008 pasa a ✅ y la 009 a 🚧, y se actualiza el resumen de lo que ya hace la app. `BACKEND_GAPS.md` se actualizó el 2026-11-24 (BG-01, BG-04 y BG-07 resueltas en el backend; BG-06 parcial); el contrato local no se sincronizó. `CLAUDE.md` no se tocó. Pendiente: pasar la 009 a «Hecha» y registrar los resultados de T-24, T-30 y T-31 cuando se hagan.
+  - **Evidencia:** Primera parte escrita con lo implementado hasta T-29 (apartado «Gestión de familias» y navegación en `AGENTS.md`, la 009 «En curso» en `docs/ROADMAP.md` y `README.md`, `BACKEND_GAPS.md` del 2026-11-24). Cierre del 2026-12-08, con T-24, T-30 y T-31 hechas: la 009 pasa a «Hecha» en `docs/ROADMAP.md` y a ✅ en `README.md`; `AGENTS.md` ya no dice que BG-01 esté sin verificar; `BACKEND_GAPS.md` registra que el PR #174 del backend ya está en su `main` (merge `dbb6fc3`) y lo probado en ejecución. `docs/backend/api-contract.md`: se trajeron del contrato del backend (`main`, `dbb6fc3`) solo los apartados de la 009 (nombre de familia recortado, `displayName`/`email` de miembros, errores de aceptar, `decline`, `GET …/invitations`, errores de moneda, `GET …/settings`, predeterminado al aceptar y el `PUT` del predeterminado); el resto del contrato local se conserva porque tiene notas propias más recientes (sesión, perfil, categorías). `openapi.yaml` no se sincronizó. Referencias revisadas: cada CA de la 009 apunta a la evidencia de su tarea (CA-01 a CA-31 en T-01 a T-31, CA-32 en T-31 y T-36, CA-33 a CA-37 en T-36 a T-38). `CLAUDE.md` no se tocó.
 
 ## Medio de pago predeterminado (ampliación del 2026-12-08)
 
