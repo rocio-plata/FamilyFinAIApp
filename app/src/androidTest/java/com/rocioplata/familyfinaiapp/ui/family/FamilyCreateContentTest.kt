@@ -262,6 +262,9 @@ class FamilyCreateContentTest {
     @Test
     fun withTheLargestTextEverythingIsStillReachable() {
         show(Holder(FamilyCreateUiState(text = "Casa", error = FamilyCreateError.Failure(FamilyAccessFailure.Network))), fontScale = 2f)
+        // El campo tiene el foco al abrir: con el texto al doble, su teclado tapa lo que `performScrollTo` acaba de mostrar.
+        closeSoftKeyboard()
+        rule.waitForIdle()
 
         rule.onNodeWithTag("family_create_save").assertIsDisplayed()
         rule.onNodeWithTag("family_create_error", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
