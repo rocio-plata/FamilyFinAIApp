@@ -58,7 +58,8 @@ comportamientos existentes que deben conservarse. No describas la arquitectura. 
   tampoco las de otros dispositivos (BG-01 de `BACKEND_GAPS.md`).
 - El medio de pago predeterminado del usuario por familia, previsto para «Perfil y ajustes» en el
   roadmap, sigue sin poder leerse desde el backend (BG-01 de la 006, comprobado de nuevo el
-  2026-12-01, BG-02 de `BACKEND_GAPS.md`): queda fuera de esta spec.
+  2026-12-01, BG-02 de `BACKEND_GAPS.md`): queda fuera de esta spec. *(El backend permitió leerlo
+  después (015) y desde el 2026-12-08 se ve y cambia en «Mi familia»: ampliación de la 009, RF-26 a RF-29.)*
 
 ## Dentro del alcance
 

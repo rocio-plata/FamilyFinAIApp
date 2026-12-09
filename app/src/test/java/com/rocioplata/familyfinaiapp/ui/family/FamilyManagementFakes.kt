@@ -14,6 +14,12 @@ import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersData
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersFailure
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersResult
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodResult
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -155,6 +161,60 @@ internal class RecordingManagement(
 
     override suspend fun createFamily(name: String): FamilyAccessResult<Family> = error("no se usa")
     override suspend fun reorderFamilies(orderedFamilyIds: List<String>): FamilyAccessResult<Unit> = error("no se usa")
+}
+
+/** Medios de pago y predeterminado que el test controla (RF-26 a RF-29); `defaultId` hace de backend. */
+internal class ControllablePaymentMethods(
+    initial: List<PaymentMethod>? = listOf(
+        PaymentMethod("m-1", "Efectivo", PaymentMethodStatus.ACTIVE),
+        PaymentMethod("m-2", "Tarjeta de Débito", PaymentMethodStatus.ACTIVE),
+        PaymentMethod("m-3", "Tarjeta vieja", PaymentMethodStatus.DEPRECATED),
+    ),
+    var defaultId: String? = "m-1",
+) : PaymentMethodsRepository {
+    val data = MutableStateFlow(PaymentMethodsData(initial))
+    var refreshes = 0
+    var refreshFailure: PaymentMethodFailure? = null
+
+    /** Lo que trae el backend al refrescar; si es nulo, la lista no cambia. */
+    var remote: List<PaymentMethod>? = null
+    var defaultCalls = 0
+    var defaultFailure: PaymentMethodFailure? = null
+    var defaultGate: CompletableDeferred<Unit>? = null
+    val defaultChanges = mutableListOf<Pair<String, String>>()
+    var setFailure: PaymentMethodFailure? = null
+    var setGate: CompletableDeferred<Unit>? = null
+
+    override fun paymentMethods(familyId: String): Flow<PaymentMethodsData> = data
+
+    override suspend fun refresh(familyId: String): PaymentMethodResult<Unit> {
+        refreshes++
+        refreshFailure?.let { return PaymentMethodResult.Failure(it) }
+        remote?.let { data.value = data.value.copy(paymentMethods = it) }
+        return PaymentMethodResult.Success(Unit)
+    }
+
+    override suspend fun defaultPaymentMethodId(familyId: String): PaymentMethodResult<String?> {
+        defaultCalls++
+        defaultGate?.await()
+        defaultFailure?.let { return PaymentMethodResult.Failure(it) }
+        return PaymentMethodResult.Success(defaultId)
+    }
+
+    override suspend fun setDefaultPaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> {
+        defaultChanges += familyId to paymentMethodId
+        setGate?.await()
+        setFailure?.let { return PaymentMethodResult.Failure(it) }
+        defaultId = paymentMethodId
+        return PaymentMethodResult.Success(Unit)
+    }
+
+    override suspend fun createPaymentMethod(familyId: String, name: String) = error("no se usa")
+    override suspend fun renamePaymentMethod(familyId: String, paymentMethodId: String, name: String) = error("no se usa")
+    override suspend fun deprecatePaymentMethod(familyId: String, paymentMethodId: String) = error("no se usa")
+    override suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String) = error("no se usa")
+    override suspend fun clear() = Unit
+    override suspend fun retainFamilies(familyIds: Set<String>) = Unit
 }
 
 internal class ControllableConnectivity(initial: Boolean = true) : ConnectivityObserver {

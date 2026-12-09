@@ -3,6 +3,8 @@ package com.rocioplata.familyfinaiapp.ui.family
 import com.rocioplata.familyfinaiapp.domain.family.CurrencyLockReason
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
 import java.time.Instant
 
 /** Datos de la familia que muestra la cabecera de «Mi familia» (RF-06): salen de la cabecera y se actualizan en vivo. */
@@ -69,6 +71,37 @@ sealed interface CurrencySection {
         val isLocked: Boolean,
         val lockReasons: Set<CurrencyLockReason>,
     ) : CurrencySection
+}
+
+/**
+ * Medio de pago predeterminado del propio usuario (RF-26 a RF-29). Se muestra en su fila, para cualquier rol, y solo con
+ * conexión: no se guarda en el dispositivo (P-10).
+ */
+sealed interface DefaultPaymentMethodSection {
+    data object Loading : DefaultPaymentMethodSection
+
+    /** Sin conexión: no se muestra ni se puede cambiar (RF-29). */
+    data object RequiresConnection : DefaultPaymentMethodSection
+
+    /** No se pudo cargar y no hay nada que mostrar: «Reintentar» solo en esta fila (RF-29). */
+    data class Error(val failure: PaymentMethodFailure) : DefaultPaymentMethodSection
+
+    data class Content(
+        /** Nulo si no tiene predeterminado. */
+        val currentId: String?,
+        /** Nulo si no tiene o si el medio no está en la lista de la familia. */
+        val currentName: String?,
+        /** Los medios activos, en el orden de «Medios de pago» (RF-27). */
+        val options: List<PaymentMethod>,
+        /** Se está guardando otro predeterminado: la fila muestra progreso (RF-27). */
+        val isSaving: Boolean = false,
+    ) : DefaultPaymentMethodSection {
+        /** Tiene un predeterminado que no está en la lista: la fila dice «No disponible». */
+        val isUnavailable: Boolean get() = currentId != null && currentName == null
+
+        /** Sin medios activos no se ofrece elegir (RF-28). */
+        val canChoose: Boolean get() = options.isNotEmpty()
+    }
 }
 
 /** Una invitación enviada que se muestra en «Mi familia» (RF-15, RF-16). */
@@ -159,6 +192,12 @@ sealed interface FamilyManagementEvent {
 
     /** La invitación se creó: el aviso explica que no se envía ningún correo (RF-14). */
     data class InvitationSent(val email: String) : FamilyManagementEvent
+
+    /** El predeterminado propio se guardó: el aviso nombra el medio elegido (RF-27). */
+    data class DefaultPaymentMethodChanged(val name: String) : FamilyManagementEvent
+
+    /** No se pudo guardar el predeterminado; se conserva el anterior (RF-29). */
+    data class DefaultPaymentMethodFailed(val failure: PaymentMethodFailure) : FamilyManagementEvent
 }
 
 data class FamilyManagementUiState(
@@ -169,6 +208,7 @@ data class FamilyManagementUiState(
     val members: MembersSection = MembersSection.Loading,
     val currency: CurrencySection = CurrencySection.Hidden,
     val invitations: InvitationsSection = InvitationsSection.Hidden,
+    val defaultPaymentMethod: DefaultPaymentMethodSection = DefaultPaymentMethodSection.Loading,
     val inviteForm: InviteFormState? = null,
     val leave: LeaveState = LeaveState.NeedsConnection,
     val pendingAction: FamilyPendingAction? = null,

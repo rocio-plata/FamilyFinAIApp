@@ -19,6 +19,7 @@ fun PaymentMethodFailure.messageRes(): Int = when (this) {
     PaymentMethodFailure.IsSomeonesDefault -> R.string.payment_methods_error_is_someones_default
     PaymentMethodFailure.HasAssociatedItems -> R.string.payment_methods_error_has_associated_items
     PaymentMethodFailure.NotFound -> R.string.payment_methods_error_not_found
+    PaymentMethodFailure.NotActive -> R.string.payment_methods_error_not_active
     PaymentMethodFailure.InvalidData -> R.string.payment_methods_error_invalid_data
     PaymentMethodFailure.Unauthorized,
     PaymentMethodFailure.Unknown,

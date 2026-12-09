@@ -649,8 +649,9 @@ Establece el medio de pago preferido para el usuario autenticado en la familia. 
   | `paymentMethodId` | string (UUID) | Sí |
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
-  - `404`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND`.
+  - `404`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND` (también si el medio es de otra familia).
   - `400`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE`.
+  - `403`: `FAMILY.NOT_A_MEMBER` *(nota de la app: no figura en el contrato del backend; comprobado en ejecución el 2026-12-08, BG-11 de la 009)*.
 
 ---
 

@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.family
 
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -77,5 +78,16 @@ class FamilyTextsTest {
         listOf(FamilyAccessFailure.Offline, FamilyAccessFailure.Network, FamilyAccessFailure.InvalidEmail).forEach {
             assertEquals(it.toString(), it.messageRes(), InviteFormError.Failure(it).messageRes())
         }
+    }
+
+    @Test
+    fun unFalloAlGuardarElPredeterminado_sinConexionUsaElTextoDeAcciones_yElRestoElDelFallo() {
+        assertEquals(
+            R.string.payment_methods_error_offline_action,
+            defaultPaymentMethodFailureRes(PaymentMethodFailure.Offline),
+        )
+        assertEquals(R.string.payment_methods_error_not_active, defaultPaymentMethodFailureRes(PaymentMethodFailure.NotActive))
+        assertEquals(R.string.payment_methods_error_not_found, defaultPaymentMethodFailureRes(PaymentMethodFailure.NotFound))
+        assertEquals(R.string.payment_methods_error_network, defaultPaymentMethodFailureRes(PaymentMethodFailure.Network))
     }
 }

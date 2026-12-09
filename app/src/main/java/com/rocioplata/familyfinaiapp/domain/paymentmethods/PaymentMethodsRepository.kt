@@ -27,6 +27,12 @@ interface PaymentMethodsRepository {
      */
     suspend fun defaultPaymentMethodId(familyId: String): PaymentMethodResult<String?>
 
+    /**
+     * Fija [paymentMethodId] como predeterminado de quien consulta en [familyId] (RF-27 de la 009). Tampoco se guarda
+     * nada: sin conexión devuelve [PaymentMethodFailure.Offline] sin llamar.
+     */
+    suspend fun setDefaultPaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit>
+
     /** Borra los datos guardados y en memoria al terminar la sesión; no espera a la red. */
     suspend fun clear()
 

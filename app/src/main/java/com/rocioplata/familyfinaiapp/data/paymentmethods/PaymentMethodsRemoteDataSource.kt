@@ -13,6 +13,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
@@ -86,13 +87,7 @@ class PaymentMethodsRemoteDataSource(
     /** El predeterminado de quien consulta en la familia (015); nulo si no tiene. */
     suspend fun defaultPaymentMethodId(familyId: String): PaymentMethodResult<String?> =
         send(HttpStatusCode.OK, request = {
-            client.get {
-                url {
-                    takeFrom(baseUrl.trimEnd('/'))
-                    appendPathSegments("families", familyId, "me", "default-payment-method", encodeSlash = true)
-                }
-                applyTimeouts()
-            }
+            client.get { defaultUrl(familyId); applyTimeouts() }
         }) { dto: DefaultDto ->
             val id = dto.paymentMethodId
             if (id != null && id.isBlank()) {
@@ -101,6 +96,21 @@ class PaymentMethodsRemoteDataSource(
                 PaymentMethodResult.Success(id)
             }
         }
+
+    /** Fija el predeterminado de quien consulta en la familia (RF-27 de la 009); `204` sin cuerpo. */
+    suspend fun setDefaultPaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> {
+        val body = buildJsonObject { put("paymentMethodId", paymentMethodId) }
+        return sendDiscardingBody(HttpStatusCode.NoContent) {
+            client.put { defaultUrl(familyId); jsonBody(body) }
+        }
+    }
+
+    private fun HttpRequestBuilder.defaultUrl(familyId: String) {
+        url {
+            takeFrom(baseUrl.trimEnd('/'))
+            appendPathSegments("families", familyId, "me", "default-payment-method", encodeSlash = true)
+        }
+    }
 
     private fun HttpRequestBuilder.jsonBody(body: JsonObject) {
         contentType(ContentType.Application.Json)
@@ -185,6 +195,7 @@ class PaymentMethodsRemoteDataSource(
             code in INVALID_NAME_CODES -> PaymentMethodFailure.InvalidName
             code in IS_SOMEONES_DEFAULT_CODES -> PaymentMethodFailure.IsSomeonesDefault
             code in HAS_ASSOCIATED_ITEMS_CODES -> PaymentMethodFailure.HasAssociatedItems
+            code in NOT_ACTIVE_CODES -> PaymentMethodFailure.NotActive
             response.status == HttpStatusCode.Unauthorized -> PaymentMethodFailure.Unauthorized
             else -> PaymentMethodFailure.Unknown
         }
@@ -221,6 +232,7 @@ class PaymentMethodsRemoteDataSource(
         val INVALID_NAME_CODES = financial("INVALID_PAYMENT_METHOD_NAME")
         val IS_SOMEONES_DEFAULT_CODES = financial("PAYMENT_METHOD_IS_SOMEONES_DEFAULT")
         val HAS_ASSOCIATED_ITEMS_CODES = financial("PAYMENT_METHOD_HAS_ASSOCIATED_ITEMS")
+        val NOT_ACTIVE_CODES = financial("PAYMENT_METHOD_NOT_ACTIVE")
         const val CONNECT_TIMEOUT_MS = 10_000L
         const val REQUEST_TIMEOUT_MS = 15_000L
     }

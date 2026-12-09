@@ -39,6 +39,7 @@ fun FamilyManagementScreen(
                     header = container.headerRepository,
                     members = container.membersRepository,
                     management = container.familyManagementRepository,
+                    paymentMethods = container.paymentMethodsRepository,
                     connectivity = container.connectivityObserver,
                     onInsufficientRole = onInsufficientRole,
                 )
@@ -74,5 +75,7 @@ fun FamilyManagementScreen(
             onDismissDiscard = viewModel::dismissDiscardInvite,
         ),
         modifier = modifier,
+        onSelectDefaultPaymentMethod = viewModel::onDefaultPaymentMethodSelected,
+        onRetryDefaultPaymentMethod = viewModel::retryDefaultPaymentMethod,
     )
 }

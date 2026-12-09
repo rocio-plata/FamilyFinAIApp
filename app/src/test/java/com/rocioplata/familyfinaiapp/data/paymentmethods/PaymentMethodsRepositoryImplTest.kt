@@ -702,4 +702,50 @@ class PaymentMethodsRepositoryImplTest {
             env.repository.defaultPaymentMethodId("f-1"),
         )
     }
+
+    // --- Cambiar el predeterminado (009, RF-27) ---
+
+    @Test
+    fun cambiarPredeterminado_llamaAlPutYNoTocaLaLista() = runTest {
+        val env = env()
+        env.backend.status = HttpStatusCode.NoContent
+        env.backend.body = ""
+
+        assertEquals(PaymentMethodResult.Success(Unit), env.repository.setDefaultPaymentMethod("f-1", "m-2"))
+        val request = env.backend.requests.single()
+        assertEquals(HttpMethod.Put to "/families/f-1/me/default-payment-method", request.first to request.second)
+        assertEquals("""{"paymentMethodId":"m-2"}""", request.third)
+        assertEquals(PaymentMethodsData(), env.repository.paymentMethods("f-1").first())
+        assertNull(env.local.read("f-1"))
+    }
+
+    @Test
+    fun cambiarPredeterminado_sinConexion_noLlamaAlBackend() = runTest {
+        val env = env()
+        env.connectivity.online = false
+
+        assertEquals(
+            PaymentMethodResult.Failure(PaymentMethodFailure.Offline),
+            env.repository.setDefaultPaymentMethod("f-1", "m-2"),
+        )
+        assertEquals(0, env.backend.calls.get())
+    }
+
+    @Test
+    fun cambiarPredeterminado_archivadoYRed() = runTest {
+        val env = env()
+        env.backend.status = HttpStatusCode.BadRequest
+        env.backend.body = """{"error":"FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE"}"""
+
+        assertEquals(
+            PaymentMethodResult.Failure(PaymentMethodFailure.NotActive),
+            env.repository.setDefaultPaymentMethod("f-1", "m-3"),
+        )
+
+        env.backend.offline = true
+        assertEquals(
+            PaymentMethodResult.Failure(PaymentMethodFailure.Network),
+            env.repository.setDefaultPaymentMethod("f-1", "m-2"),
+        )
+    }
 }

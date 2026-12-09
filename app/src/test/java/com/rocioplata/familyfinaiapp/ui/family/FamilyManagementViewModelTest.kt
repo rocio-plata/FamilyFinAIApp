@@ -10,6 +10,9 @@ import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMember
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodFailure
+import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -57,6 +60,7 @@ class FamilyManagementViewModelTest {
         val members: ControllableMembers,
         val management: RecordingManagement,
         val connectivity: ControllableConnectivity,
+        val payments: ControllablePaymentMethods,
     ) {
         var insufficientRole = 0
     }
@@ -69,6 +73,7 @@ class FamilyManagementViewModelTest {
         currentUserId: String? = me,
         familyId: String = "f-1",
         backend: (RecordingManagement) -> Unit = {},
+        payments: ControllablePaymentMethods = ControllablePaymentMethods(),
         configure: (ControllableMembers) -> Unit = {},
     ): Rig {
         val header = FakeHeaderRepository(families)
@@ -77,10 +82,10 @@ class FamilyManagementViewModelTest {
         val connectivity = ControllableConnectivity(online)
         lateinit var rig: Rig
         val vm = FamilyManagementViewModel(
-            familyId, currentUserId, header, members, management, connectivity,
+            familyId, currentUserId, header, members, management, payments, connectivity,
             onInsufficientRole = { rig.insufficientRole++ }, now = { clock },
         )
-        rig = Rig(vm, header, members, management, connectivity)
+        rig = Rig(vm, header, members, management, connectivity, payments)
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
         return rig
@@ -715,11 +720,13 @@ class FamilyManagementViewModelTest {
         val members = ControllableMembers(four)
         val management = RecordingManagement(header, members, me).also { it.settingsResult = result }
         val connectivity = ControllableConnectivity(true)
+        val payments = ControllablePaymentMethods()
         lateinit var rig: Rig
         val vm = FamilyManagementViewModel(
-            "f-1", me, header, members, management, connectivity, onInsufficientRole = { rig.insufficientRole++ }, now = { clock },
+            "f-1", me, header, members, management, payments, connectivity,
+            onInsufficientRole = { rig.insufficientRole++ }, now = { clock },
         )
-        rig = Rig(vm, header, members, management, connectivity)
+        rig = Rig(vm, header, members, management, connectivity, payments)
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
         return rig
@@ -730,7 +737,9 @@ class FamilyManagementViewModelTest {
         val header = FakeHeaderRepository(listOf(plata, depto))
         val members = ControllableMembers(four)
         val management = RecordingManagement(header, members, me).also { it.settingsGate = CompletableDeferred() }
-        val vm = FamilyManagementViewModel("f-1", me, header, members, management, ControllableConnectivity(true))
+        val vm = FamilyManagementViewModel(
+            "f-1", me, header, members, management, ControllablePaymentMethods(), ControllableConnectivity(true),
+        )
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -1429,5 +1438,267 @@ class FamilyManagementViewModelTest {
 
         assertEquals(1, rig.management.sentCalls)
         assertTrue(rig.state.invitations is InvitationsSection.Content)
+    }
+
+    // --- Medio de pago predeterminado: carga (RF-26, RF-28, RF-29) ---
+
+    private val efectivo = PaymentMethod("m-1", "Efectivo", PaymentMethodStatus.ACTIVE)
+    private val debito = PaymentMethod("m-2", "Tarjeta de Débito", PaymentMethodStatus.ACTIVE)
+    private val vieja = PaymentMethod("m-3", "Tarjeta vieja", PaymentMethodStatus.DEPRECATED)
+
+    private val Rig.default get() = state.defaultPaymentMethod
+
+    @Test
+    fun predeterminado_propietario_conNombreYSoloLosActivosComoOpciones() = runTest {
+        val rig = rig()
+
+        assertEquals(DefaultPaymentMethodSection.Content("m-1", "Efectivo", listOf(efectivo, debito)), rig.default)
+        assertEquals(1, rig.payments.defaultCalls)
+        assertEquals(1, rig.payments.refreshes)
+    }
+
+    @Test
+    fun predeterminado_integrante_tambienLoVe() = runTest {
+        val rig = rig(familyId = "f-2", payments = ControllablePaymentMethods(defaultId = "m-2"))
+
+        assertFalse(rig.state.isOwner)
+        assertEquals(DefaultPaymentMethodSection.Content("m-2", "Tarjeta de Débito", listOf(efectivo, debito)), rig.default)
+    }
+
+    @Test
+    fun predeterminado_sinPredeterminado_yFueraDeLaLista() = runTest {
+        val none = rig(payments = ControllablePaymentMethods(defaultId = null)).default as DefaultPaymentMethodSection.Content
+        assertNull(none.currentId)
+        assertNull(none.currentName)
+        assertFalse(none.isUnavailable)
+
+        val missing = rig(payments = ControllablePaymentMethods(defaultId = "m-9")).default as DefaultPaymentMethodSection.Content
+        assertEquals("m-9", missing.currentId)
+        assertTrue(missing.isUnavailable)
+    }
+
+    @Test
+    fun predeterminado_sinMediosActivos_noSePuedeElegir() = runTest {
+        val rig = rig(payments = ControllablePaymentMethods(initial = listOf(vieja), defaultId = null))
+
+        val content = rig.default as DefaultPaymentMethodSection.Content
+        assertEquals(emptyList<PaymentMethod>(), content.options)
+        assertFalse(content.canChoose)
+    }
+
+    @Test
+    fun predeterminado_mientrasCarga_noBloqueaLosMiembros() = runTest {
+        val payments = ControllablePaymentMethods().also { it.defaultGate = CompletableDeferred() }
+        val rig = rig(payments = payments)
+
+        assertEquals(DefaultPaymentMethodSection.Loading, rig.default)
+        assertEquals(4, rig.rows().size)
+        payments.defaultGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("Efectivo", (rig.default as DefaultPaymentMethodSection.Content).currentName)
+    }
+
+    @Test
+    fun predeterminado_sinConexion_requiereConexionYNoLlama() = runTest {
+        val rig = rig(online = false)
+
+        assertEquals(DefaultPaymentMethodSection.RequiresConnection, rig.default)
+        assertEquals(0, rig.payments.defaultCalls)
+        assertEquals(0, rig.payments.refreshes)
+    }
+
+    @Test
+    fun predeterminado_alPerderLaConexionSeOlvida_yAlRecuperarlaSeVuelveAPedir() = runTest {
+        val rig = rig()
+        rig.connectivity.set(false)
+        advanceUntilIdle()
+        assertEquals(DefaultPaymentMethodSection.RequiresConnection, rig.default)
+
+        // Cambió desde otro dispositivo mientras no había conexión.
+        rig.payments.defaultId = "m-2"
+        rig.connectivity.set(true)
+        advanceUntilIdle()
+
+        assertEquals("Tarjeta de Débito", (rig.default as DefaultPaymentMethodSection.Content).currentName)
+        assertEquals(2, rig.payments.defaultCalls)
+    }
+
+    @Test
+    fun predeterminado_errorDeCarga_yReintentar() = runTest {
+        val payments = ControllablePaymentMethods().also { it.defaultFailure = PaymentMethodFailure.Network }
+        val rig = rig(payments = payments)
+        assertEquals(DefaultPaymentMethodSection.Error(PaymentMethodFailure.Network), rig.default)
+        assertEquals(4, rig.rows().size)
+
+        payments.defaultFailure = null
+        rig.vm.retryDefaultPaymentMethod()
+        advanceUntilIdle()
+
+        assertEquals("Efectivo", (rig.default as DefaultPaymentMethodSection.Content).currentName)
+    }
+
+    @Test
+    fun predeterminado_unaRelecturaFallida_conservaLoQueSeSabia() = runTest {
+        val rig = rig()
+        rig.payments.defaultFailure = PaymentMethodFailure.Network
+        rig.vm.onStart()
+        advanceUntilIdle()
+
+        assertEquals("Efectivo", (rig.default as DefaultPaymentMethodSection.Content).currentName)
+        assertEquals(2, rig.payments.defaultCalls)
+    }
+
+    @Test
+    fun predeterminado_falloDelRefrescoDeMedios_conCopiaSeMuestra_ySinCopiaEsError() = runTest {
+        val withCopy = rig(payments = ControllablePaymentMethods().also { it.refreshFailure = PaymentMethodFailure.Network })
+        assertEquals("Efectivo", (withCopy.default as DefaultPaymentMethodSection.Content).currentName)
+
+        val withoutCopy = rig(
+            payments = ControllablePaymentMethods(initial = null).also { it.refreshFailure = PaymentMethodFailure.Network },
+        )
+        assertEquals(DefaultPaymentMethodSection.Error(PaymentMethodFailure.Network), withoutCopy.default)
+    }
+
+    @Test
+    fun predeterminado_rolInsuficiente_avisa() = runTest {
+        val rig = rig(payments = ControllablePaymentMethods().also { it.defaultFailure = PaymentMethodFailure.InsufficientRole })
+
+        assertEquals(DefaultPaymentMethodSection.Error(PaymentMethodFailure.InsufficientRole), rig.default)
+        assertEquals(1, rig.insufficientRole)
+    }
+
+    // --- Medio de pago predeterminado: cambio (RF-27, RF-29, CA-30) ---
+
+    private fun Rig.defaultName() = (default as DefaultPaymentMethodSection.Content).currentName
+
+    @Test
+    fun cambiarPredeterminado_guardaYAvisaConElNombre() = runTest {
+        val rig = rig()
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertEquals(listOf("f-1" to "m-2"), rig.payments.defaultChanges)
+        assertEquals("Tarjeta de Débito", rig.defaultName())
+        assertEquals(FamilyManagementEvent.DefaultPaymentMethodChanged("Tarjeta de Débito"), rig.state.event)
+        assertFalse(rig.state.isBusy)
+    }
+
+    @Test
+    fun cambiarPredeterminado_elIntegranteTambienPuede() = runTest {
+        val rig = rig(familyId = "f-2")
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertEquals(listOf("f-2" to "m-2"), rig.payments.defaultChanges)
+        assertEquals("Tarjeta de Débito", rig.defaultName())
+    }
+
+    @Test
+    fun cambiarPredeterminado_elMismoOUnoNoActivo_noLlama() = runTest {
+        val rig = rig()
+
+        rig.vm.onDefaultPaymentMethodSelected("m-1")
+        rig.vm.onDefaultPaymentMethodSelected("m-3")
+        rig.vm.onDefaultPaymentMethodSelected("m-9")
+        advanceUntilIdle()
+
+        assertEquals(emptyList<Pair<String, String>>(), rig.payments.defaultChanges)
+        assertNull(rig.state.event)
+    }
+
+    @Test
+    fun cambiarPredeterminado_mientrasGuarda_muestraProgreso_yUnaSegundaEleccionNoLlama() = runTest {
+        val rig = rig()
+        rig.payments.setGate = CompletableDeferred()
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertTrue((rig.default as DefaultPaymentMethodSection.Content).isSaving)
+        assertTrue(rig.state.isBusy)
+        assertEquals("Efectivo", rig.defaultName())
+
+        rig.payments.setGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, rig.payments.defaultChanges.size)
+        assertFalse((rig.default as DefaultPaymentMethodSection.Content).isSaving)
+    }
+
+    @Test
+    fun cambiarPredeterminado_conOtraOperacionEnCurso_noLlama() = runTest {
+        val rig = rig()
+        rig.management.gate = CompletableDeferred()
+        rig.vm.requestChangeRole("u-3")
+        rig.vm.confirmPendingAction()
+        advanceUntilIdle()
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertEquals(emptyList<Pair<String, String>>(), rig.payments.defaultChanges)
+        assertFalse((rig.default as DefaultPaymentMethodSection.Content).isSaving)
+        rig.management.gate!!.complete(Unit)
+    }
+
+    @Test
+    fun cambiarPredeterminado_medioArchivadoOBorrado_avisaRecargaYConservaElAnterior() = runTest {
+        listOf(PaymentMethodFailure.NotActive, PaymentMethodFailure.NotFound).forEach { failure ->
+            val rig = rig()
+            rig.payments.setFailure = failure
+            rig.payments.remote = listOf(efectivo, debito.copy(status = PaymentMethodStatus.DEPRECATED))
+
+            rig.vm.onDefaultPaymentMethodSelected("m-2")
+            advanceUntilIdle()
+
+            assertEquals(failure.toString(), FamilyManagementEvent.DefaultPaymentMethodFailed(failure), rig.state.event)
+            assertEquals("Efectivo", rig.defaultName())
+            assertEquals(listOf(efectivo), (rig.default as DefaultPaymentMethodSection.Content).options)
+            assertEquals(2, rig.payments.defaultCalls)
+            assertEquals(2, rig.payments.refreshes)
+        }
+    }
+
+    @Test
+    fun cambiarPredeterminado_falloDeRed_avisaYVuelveAConsultarCualQuedo() = runTest {
+        val rig = rig()
+        rig.payments.setFailure = PaymentMethodFailure.Network
+        // El cambio llegó al backend aunque la respuesta se perdiera.
+        rig.payments.defaultId = "m-2"
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertEquals(FamilyManagementEvent.DefaultPaymentMethodFailed(PaymentMethodFailure.Network), rig.state.event)
+        assertEquals(2, rig.payments.defaultCalls)
+        assertEquals("Tarjeta de Débito", rig.defaultName())
+    }
+
+    @Test
+    fun cambiarPredeterminado_sinConexion_avisaSinRecargar() = runTest {
+        val rig = rig()
+        rig.payments.setFailure = PaymentMethodFailure.Offline
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertEquals(FamilyManagementEvent.DefaultPaymentMethodFailed(PaymentMethodFailure.Offline), rig.state.event)
+        assertEquals(1, rig.payments.defaultCalls)
+        assertEquals("Efectivo", rig.defaultName())
+    }
+
+    @Test
+    fun cambiarPredeterminado_rolInsuficiente_avisaYConsultaLaCabecera() = runTest {
+        val rig = rig()
+        rig.payments.setFailure = PaymentMethodFailure.InsufficientRole
+
+        rig.vm.onDefaultPaymentMethodSelected("m-2")
+        advanceUntilIdle()
+
+        assertEquals(FamilyManagementEvent.DefaultPaymentMethodFailed(PaymentMethodFailure.InsufficientRole), rig.state.event)
+        assertEquals(1, rig.insufficientRole)
+        assertEquals("Efectivo", rig.defaultName())
     }
 }

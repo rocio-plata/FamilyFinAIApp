@@ -16,6 +16,7 @@ class PaymentMethodTextsTest {
         assertEquals(R.string.payment_methods_error_is_someones_default, PaymentMethodFailure.IsSomeonesDefault.messageRes())
         assertEquals(R.string.payment_methods_error_has_associated_items, PaymentMethodFailure.HasAssociatedItems.messageRes())
         assertEquals(R.string.payment_methods_error_not_found, PaymentMethodFailure.NotFound.messageRes())
+        assertEquals(R.string.payment_methods_error_not_active, PaymentMethodFailure.NotActive.messageRes())
         assertEquals(R.string.payment_methods_error_invalid_data, PaymentMethodFailure.InvalidData.messageRes())
     }
 

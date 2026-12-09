@@ -335,7 +335,7 @@ class PaymentMethodsRemoteDataSourceTest {
         )
         assertEquals(
             PaymentMethodFailure.Unknown,
-            source(reply(HttpStatusCode.BadRequest, errorBody("FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE")))
+            source(reply(HttpStatusCode.BadRequest, errorBody("FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE")))
                 .paymentMethods("f-1").failure(),
         )
         assertEquals(
@@ -412,5 +412,56 @@ class PaymentMethodsRemoteDataSourceTest {
                 source(reply(HttpStatusCode.OK, body)).defaultPaymentMethodId("f-1").failure(),
             )
         }
+    }
+
+    // --- Cambiar el predeterminado (009, RF-27) ---
+
+    @Test
+    fun cambiarPredeterminado_enviaPutConElIdYAcepta204() = runTest {
+        var method: HttpMethod? = null
+        var path = ""
+        var body: JsonObject? = null
+        val source = source { request ->
+            method = request.method
+            path = request.url.encodedPath
+            body = request.json()
+            respond("", HttpStatusCode.NoContent)
+        }
+
+        assertEquals(Unit, source.setDefaultPaymentMethod("f-1", "m-2").value())
+        assertEquals(HttpMethod.Put, method)
+        assertEquals("/families/f-1/me/default-payment-method", path)
+        assertEquals(JsonObject(mapOf("paymentMethodId" to JsonPrimitive("m-2"))), body)
+    }
+
+    @Test
+    fun cambiarPredeterminado_traduceLosFallosConAmbosPrefijos() = runTest {
+        listOf("FINANCIAL_TRACKING", "FINANCIAL").forEach { prefix ->
+            assertEquals(
+                prefix,
+                PaymentMethodFailure.NotFound,
+                source(reply(HttpStatusCode.NotFound, errorBody("$prefix.PAYMENT_METHOD_NOT_FOUND")))
+                    .setDefaultPaymentMethod("f-1", "m-2").failure(),
+            )
+            assertEquals(
+                prefix,
+                PaymentMethodFailure.NotActive,
+                source(reply(HttpStatusCode.BadRequest, errorBody("$prefix.PAYMENT_METHOD_NOT_ACTIVE")))
+                    .setDefaultPaymentMethod("f-1", "m-2").failure(),
+            )
+        }
+        assertEquals(
+            PaymentMethodFailure.InsufficientRole,
+            source(reply(HttpStatusCode.Forbidden, errorBody("FAMILY.NOT_A_MEMBER")))
+                .setDefaultPaymentMethod("f-1", "m-2").failure(),
+        )
+        assertEquals(
+            PaymentMethodFailure.Network,
+            source { throw IOException("sin red") }.setDefaultPaymentMethod("f-1", "m-2").failure(),
+        )
+        assertEquals(
+            PaymentMethodFailure.Unknown,
+            source(reply(HttpStatusCode.InternalServerError, "{}")).setDefaultPaymentMethod("f-1", "m-2").failure(),
+        )
     }
 }

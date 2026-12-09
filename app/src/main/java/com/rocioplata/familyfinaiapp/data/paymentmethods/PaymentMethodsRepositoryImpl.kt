@@ -130,6 +130,11 @@ class PaymentMethodsRepositoryImpl(
         return remote.defaultPaymentMethodId(familyId)
     }
 
+    override suspend fun setDefaultPaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> {
+        if (!connectivity.isOnline.first()) return PaymentMethodResult.Failure(PaymentMethodFailure.Offline)
+        return remote.setDefaultPaymentMethod(familyId, paymentMethodId)
+    }
+
     private suspend fun fetch(familyId: String): PaymentMethodResult<Unit> {
         val session = when (val current = session()) {
             is PaymentMethodResult.Failure -> return current
