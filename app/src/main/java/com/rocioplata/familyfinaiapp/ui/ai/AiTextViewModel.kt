@@ -9,17 +9,23 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptCaptureFiles
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 import com.rocioplata.familyfinaiapp.ui.movements.MovementSubmitResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.time.Clock
 
@@ -28,6 +34,10 @@ import java.time.Clock
  * [initialSuggestionId] (tocada en la lista de la pestaña «IA») empieza ya en la revisión y, al cerrarla o descartarla,
  * termina la ruta. Una sola operación a la vez: `isSuggesting` e `isDiscarding` se fijan antes de lanzar la corrutina;
  * confirmar lo controla el formulario.
+ *
+ * El recibo (017): la foto tomada o elegida se prepara con [receiptPreparer] y queda en vista previa sin enviarse
+ * (RF-02); «Sugerir desde el recibo» la envía y abre la revisión con origen `TEXT`, así que descartar o cerrar vuelve con
+ * la foto (RF-07). Los archivos de la cámara se borran al cancelarla, tras prepararlos y al terminar la ruta (RF-10).
  */
 class AiTextViewModel(
     private val repository: AiSuggestionsRepository,
@@ -40,12 +50,16 @@ class AiTextViewModel(
     private val onInsufficientRole: () -> Unit = {},
     private val initialSuggestionId: String? = null,
     private val clock: Clock = Clock.systemUTC(),
+    private val receiptPreparer: ReceiptImagePreparer,
+    private val receiptFiles: ReceiptCaptureFiles,
 ) : ViewModel() {
     private val state = MutableStateFlow(AiTextUiState(isOpeningSuggestion = initialSuggestionId != null))
     val uiState: StateFlow<AiTextUiState> = state.asStateFlow()
 
     private var openings = 0
     private var usageFailed = false
+    private var drafts = 0
+    private var preparation: Job? = null
 
     init {
         viewModelScope.launch {
@@ -106,6 +120,63 @@ class AiTextViewModel(
         }
     }
 
+    /**
+     * Se va a abrir la cámara del sistema con [uri] (un archivo de [ReceiptCaptureFiles]): se guarda para saber qué
+     * preparar al volver, también si la actividad se recrea (CA-13 de la 017).
+     */
+    fun onCaptureRequested(uri: String) {
+        val previous = state.value.pendingCaptureUri
+        state.update { it.copy(pendingCaptureUri = uri) }
+        if (previous != null && previous != uri) receiptFiles.delete(previous)
+    }
+
+    /** Volvió la cámara: con foto se prepara; cancelada no cambia nada y se borra el archivo vacío (CA-12). */
+    fun onCaptureResult(taken: Boolean) {
+        val uri = state.value.pendingCaptureUri ?: return
+        state.update { it.copy(pendingCaptureUri = null) }
+        if (taken) prepareReceipt(uri, isCapture = true) else receiptFiles.delete(uri)
+    }
+
+    /** Foto elegida de la galería; sin selección ([uri] nulo) no cambia nada (CA-12). */
+    fun onReceiptPicked(uri: String?) {
+        if (uri != null) prepareReceipt(uri, isCapture = false)
+    }
+
+    /** «Quitar»: la foto deja de estar en vista previa. */
+    fun removeReceipt() {
+        if (state.value.isSuggesting) return
+        preparation?.cancel()
+        preparation = null
+        state.update { it.copy(receipt = null, isPreparingReceipt = false) }
+    }
+
+    /**
+     * «Sugerir desde el recibo» (RF-04, RF-05 de la 017): envía la foto preparada y abre la revisión con ella en memoria.
+     * Un fallo deja la foto en vista previa para reintentar o cambiarla (CA-11).
+     */
+    fun suggestReceipt() {
+        val current = state.value
+        val receipt = current.receipt
+        if (receipt == null || !current.canSuggestReceipt || current.reviewing != null) return
+        if (!state.compareAndSet(current, current.copy(isSuggesting = true, notice = null))) return
+        viewModelScope.launch {
+            val result = guarded { repository.suggestFromReceipt(familyId, receipt.image) }
+            when (result) {
+                is AiSuggestionResult.Success -> state.update {
+                    it.copy(
+                        isSuggesting = false,
+                        reviewing = reviewingOf(result.value, ReviewOrigin.TEXT, receiptImage = receipt.image),
+                    )
+                }
+                is AiSuggestionResult.Failure -> {
+                    val notice = AiTextNotice.Failure(result.failure, canRetryReceipt = result.failure in RETRYABLE)
+                    state.update { it.copy(isSuggesting = false, notice = notice) }
+                    if (result.failure == AiSuggestionFailure.Movement(MovementFailure.NotAllowed)) onInsufficientRole()
+                }
+            }
+        }
+    }
+
     /** Lo que hace «Confirmar» en la revisión: confirma la sugerencia con los valores del formulario (RF-07). */
     suspend fun confirm(movement: NewMovement): MovementSubmitResult {
         val suggestion = state.value.reviewing?.suggestion ?: return MovementSubmitResult.Gone
@@ -156,11 +227,15 @@ class AiTextViewModel(
         }
     }
 
-    /** Atrás o «X» en la pantalla del texto: con algo escrito se pide confirmar (SPEC, «Cancelar o volver atrás»). */
+    /**
+     * Atrás o «X» en la pantalla del texto: con algo escrito o una foto se pide confirmar (SPEC, «Cancelar o volver
+     * atrás»; RF-02 de la 017).
+     */
     fun requestClose() {
         val current = state.value
         if (current.reviewing != null || current.isSuggesting) return
-        if (current.text.isNotBlank()) state.update { it.copy(confirmingExit = true) } else onExit(AiTextExit.Closed)
+        val hasReceipt = current.receipt != null || current.isPreparingReceipt
+        if (current.text.isNotBlank() || hasReceipt) state.update { it.copy(confirmingExit = true) } else onExit(AiTextExit.Closed)
     }
 
     fun confirmExit() {
@@ -176,6 +251,43 @@ class AiTextViewModel(
     }
 
     fun consumeNotice() = state.update { it.copy(notice = null) }
+
+    /** Al terminar la ruta no queda ninguna foto de la cámara (RF-10 de la 017). */
+    override fun onCleared() {
+        state.value.pendingCaptureUri?.let(receiptFiles::delete)
+    }
+
+    /**
+     * Prepara la foto (RF-03 de la 017). Una foto nueva reemplaza la preparación en curso; mientras se sugiere o se revisa
+     * no se acepta. Una foto que no se puede preparar avisa y conserva la anterior. El archivo de la cámara se borra al
+     * terminar, también si se cancela.
+     */
+    private fun prepareReceipt(uri: String, isCapture: Boolean) {
+        val current = state.value
+        if (current.isSuggesting || current.reviewing != null) {
+            if (isCapture) receiptFiles.delete(uri)
+            return
+        }
+        preparation?.cancel()
+        state.update { it.copy(isPreparingReceipt = true, notice = null) }
+        // Perezosa: `preparation` ya la apunta cuando empieza, aunque el preparador no llegue a suspender.
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext.job
+            val result = try {
+                receiptPreparer.prepare(uri)
+            } finally {
+                if (isCapture) receiptFiles.delete(uri)
+                // Si otra foto ya la reemplazó, esa lleva su propio indicador.
+                if (preparation === self) state.update { it.copy(isPreparingReceipt = false) }
+            }
+            when (result) {
+                is AiSuggestionResult.Success -> state.update { it.copy(receipt = ReceiptDraft(++drafts, result.value)) }
+                is AiSuggestionResult.Failure -> state.update { it.copy(notice = AiTextNotice.Failure(result.failure)) }
+            }
+        }
+        preparation = job
+        job.start()
+    }
 
     private fun refreshUsage() {
         viewModelScope.launch {
@@ -206,9 +318,9 @@ class AiTextViewModel(
         state.update { it.copy(isOpeningSuggestion = false, reviewing = reviewingOf(suggestion, ReviewOrigin.LIST)) }
     }
 
-    private fun reviewingOf(suggestion: AiSuggestion, origin: ReviewOrigin) = AiReviewing(
+    private fun reviewingOf(suggestion: AiSuggestion, origin: ReviewOrigin, receiptImage: ReceiptImage? = null) = AiReviewing(
         suggestion = suggestion,
-        prefill = MovementPrefill.fromSuggestion(suggestion, familyCurrency, dates.today()),
+        prefill = MovementPrefill.fromSuggestion(suggestion, familyCurrency, dates.today(), receiptImage),
         origin = origin,
         opening = ++openings,
     )
@@ -242,5 +354,14 @@ class AiTextViewModel(
         AiSuggestionFailure.UnreadableReceipt, AiSuggestionFailure.UnsupportedImage, AiSuggestionFailure.UnreadableImage,
         is AiSuggestionFailure.UsageLimit, AiSuggestionFailure.Unknown,
         -> MovementFailure.Unknown
+    }
+
+    private companion object {
+        /** Fallos del envío del recibo que se pueden reintentar con la misma foto (CA-11 de la 017). */
+        val RETRYABLE = setOf(
+            AiSuggestionFailure.Offline,
+            AiSuggestionFailure.Network,
+            AiSuggestionFailure.ProviderUnavailable,
+        )
     }
 }

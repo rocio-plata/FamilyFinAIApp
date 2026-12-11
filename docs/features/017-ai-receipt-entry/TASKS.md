@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-11):** T-01 a T-05 hechas.
+**Estado (2026-12-11):** T-01 a T-07 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -64,19 +64,19 @@ la persona lo pide.
 
 ## Estado y revisión
 
-- [ ] **T-06 · Recibo en el estado de «Escribir con IA»**
+- [x] **T-06 · Recibo en el estado de «Escribir con IA»**
   - **Cubre:** RF-02, RF-03, RF-04 · CA-02, CA-04, CA-11, CA-12 · **Depende de:** T-03, T-05
   - **Alcance:** `AiTextUiState`: `receipt` (bytes preparados e identificador), `isPreparingReceipt`, `pendingCaptureUri`, `canSuggestReceipt`; «Recibo» y «Dictar» desactivados al preparar o sugerir. `AiTextViewModel` (recibe `ReceiptImagePreparer` y `ReceiptFiles`): `onCaptureRequested(uri)`, `onCaptureResult(ok)` (borra el archivo si es `false` o tras preparar), `onReceiptPicked(uri?)` (nulo no hace nada), preparación cancelable que reemplaza la anterior, `removeReceipt`, `requestClose` que pide confirmar con texto o foto, limpieza de `pendingCaptureUri` en `onCleared`. Avisos de `UnreadableImage`.
   - **Validación:** tests de `AiTextViewModelTest` con un preparador y archivos falsos: elegir foto no llama al repositorio ni cambia la cuota y conserva el texto; cámara cancelada no cambia nada y borra el archivo; galería sin selección no cambia nada; elegir otra durante la preparación cancela la anterior; quitar; imagen ilegible avisa sin `receipt`; atrás con foto y sin texto pide confirmar; `canSuggestReceipt` con la cuota agotada. Regresión: el resto de `AiTextViewModelTest`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `AiTextUiState`: `receipt: ReceiptDraft?` (`id` por foto e imagen; `toString` sin bytes), `isPreparingReceipt`, `pendingCaptureUri`, `canChooseReceipt`, `canSuggestReceipt`; `canDictate` también se bloquea al preparar. `AiTextViewModel` recibe `receiptPreparer` y `receiptFiles` (`AiTextScreen` los toma del `AppContainer`): `onCaptureRequested` (una captura pedida antes de volver borra el archivo anterior), `onCaptureResult`, `onReceiptPicked`, `removeReceipt`, `requestClose` con foto o preparándose, `onCleared` borra el archivo pendiente. La preparación arranca perezosa para que el indicador lo suelte solo la vigente; una foto ilegible avisa `UnreadableImage` y conserva la anterior; una foto que llega con una sugerencia en curso o una revisión abierta se ignora (y se borra si es de la cámara). `AiTextViewModelTest`: 15 tests nuevos (elegir sin llamar ni cambiar la cuota y con el texto conservado; galería sin selección; cámara con foto, borrado tras preparar; cámara cancelada; segunda captura pedida; otra foto durante la preparación cancela la anterior; identificador por foto; quitar; ilegible sin y con foto anterior; dictar, elegir y sugerir desactivados al preparar; cerrar con foto y preparándose pide confirmar; cuota agotada; fin de la ruta con `ViewModelStore.clear()` borra el archivo pendiente). Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 24 avisos, todos de tipos anteriores y ninguno en archivos de la 017. Instrumentado `AiTextLifecycleTest` (constructor ampliado) en `Pixel_9` (API 37): 3 tests, 0 fallos.
 
-- [ ] **T-07 · Sugerir desde el recibo y revisión**
+- [x] **T-07 · Sugerir desde el recibo y revisión**
   - **Cubre:** RF-04 a RF-07 · CA-05, CA-07, CA-11 · **Depende de:** T-06
   - **Alcance:** `AiTextViewModel.suggestReceipt()`: una sola operación a la vez (`isSuggesting` con `compareAndSet`), abre la revisión con origen `TEXT` y `ReviewReference.Receipt` con la imagen en memoria; desde la lista, imagen nula. Cada fallo conserva `receipt` y avisa (`Offline`, `Network`, `ProviderUnavailable` con «Reintentar»; `UnreadableReceipt` con el consejo de luz y encuadre; `UnsupportedImage`; `UsageLimit`). Textos en `AiTexts` y `strings.xml`.
   - **Validación:** tests de `AiTextViewModelTest`: éxito abre la revisión con comercio, imagen y concepto = comercio; dos toques seguidos envían una vez; descartar y cerrar vuelven con la foto en vista previa; confirmar termina con `Saved`; cada fallo conserva la foto con su aviso; abrir desde la lista una pendiente de recibo da imagen nula.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `AiTextViewModel.suggestReceipt()`: misma operación única que `suggest` (`isSuggesting` con `compareAndSet`), revisión con origen `TEXT` y `ReviewReference.Receipt(comercio, imagen)`; desde la lista la imagen es nula. Un fallo conserva la foto y avisa con `AiTextNotice.Failure(failure, canRetryReceipt)`: `true` para `Offline`, `Network` y `ProviderUnavailable` (el botón «Reintentar» lo dibuja T-10); los mensajes ya existían desde T-02. `AiTextViewModelTest`: 8 tests nuevos (revisión con comercio, imagen, concepto «Lider» y gasto; sin foto no envía; dos toques y «Sugerir» de texto a la vez envían una vez; cerrar y descartar vuelven con la misma foto; confirmar termina con `Saved`; seis fallos conservan la foto, avisan y reintentar envía la misma imagen; pendiente de recibo desde la lista sin imagen; foto con revisión abierta ignorada). El archivo pasa a 56 tests, 0 fallos. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 24 avisos, todos de tipos anteriores y ninguno en archivos de la 017. Instrumentado `AiTextLifecycleTest` (constructor ampliado) en `Pixel_9` (API 37): 3 tests, 0 fallos.
 
 - [ ] **T-08 · Referencia del recibo en la revisión y en pendientes**
   - **Cubre:** RF-05, RF-08 · CA-05, CA-08, CA-14 · **Depende de:** T-01

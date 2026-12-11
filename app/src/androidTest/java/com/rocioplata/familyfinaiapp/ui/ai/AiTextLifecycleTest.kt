@@ -30,6 +30,7 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptCaptureFiles
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
@@ -106,7 +107,10 @@ class AiTextLifecycleTest {
 
     private fun show() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            viewModel = AiTextViewModel(repository, "f-1", "CLP", MovementDates(), NoConnectivity, onExit = {})
+            viewModel = AiTextViewModel(
+                repository, "f-1", "CLP", MovementDates(), NoConnectivity, onExit = {},
+                receiptPreparer = { error("No se usa") }, receiptFiles = NoReceiptFiles,
+            )
         }
         setContent()
     }
@@ -190,4 +194,9 @@ class AiTextLifecycleTest {
         assertEquals(1, repository.suggestions)
         assertEquals("almuerzo 12500", viewModel.uiState.value.text)
     }
+}
+
+private object NoReceiptFiles : ReceiptCaptureFiles {
+    override fun newCaptureUri(): String = error("No se usa")
+    override fun delete(uri: String) = Unit
 }

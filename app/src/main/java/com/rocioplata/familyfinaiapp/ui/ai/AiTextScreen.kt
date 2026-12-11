@@ -49,6 +49,8 @@ fun AiTextScreen(
                     onExit = onExit,
                     onInsufficientRole = onInsufficientRole,
                     initialSuggestionId = initialSuggestionId,
+                    receiptPreparer = container.receiptImagePreparer,
+                    receiptFiles = container.receiptFiles,
                 )
             }
         },

@@ -4,6 +4,7 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiReview
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 
 /** La cuota del día tal como se muestra (RF-03); la comparten la pestaña «IA» y «Escribir con IA». */
@@ -32,9 +33,21 @@ data class AiReviewing(
     val opening: Int,
 )
 
+/**
+ * Foto del recibo ya preparada, en vista previa (RF-02 de la 017). [id] cambia con cada foto: sirve de clave de la
+ * miniatura. Solo vive en memoria.
+ */
+data class ReceiptDraft(val id: Int, val image: ReceiptImage) {
+    override fun toString(): String = "ReceiptDraft(id=$id)"
+}
+
 /** Avisos de una sola vez de «Escribir con IA». */
 sealed interface AiTextNotice {
-    data class Failure(val failure: AiSuggestionFailure) : AiTextNotice
+    /**
+     * [canRetryReceipt]: el fallo fue al enviar el recibo y es de conexión o del servicio, así que el aviso ofrece
+     * «Reintentar» con la misma foto (CA-11 de la 017).
+     */
+    data class Failure(val failure: AiSuggestionFailure, val canRetryReceipt: Boolean = false) : AiTextNotice
 
     /** Se descartó la sugerencia y se volvió al texto. */
     data object Discarded : AiTextNotice
@@ -82,15 +95,28 @@ data class AiTextUiState(
     val confirmingDiscard: Boolean = false,
     val isDiscarding: Boolean = false,
     val notice: AiTextNotice? = null,
+    /** Foto del recibo en vista previa (RF-02 de la 017); se conserva al volver de la revisión (RF-07). */
+    val receipt: ReceiptDraft? = null,
+    val isPreparingReceipt: Boolean = false,
+    /** Archivo donde escribe la cámara abierta; sobrevive a recrear la actividad (CA-13 de la 017). */
+    val pendingCaptureUri: String? = null,
 ) {
     val length: Int get() = text.length
     val isTooLong: Boolean get() = text.length > AiReview.MAX_TEXT_LENGTH
     /** El contador cuenta lo escrito tal cual: pasado de 500 no se envía aunque recortado cupiera. */
     val canSuggest: Boolean get() = AiReview.isValidText(text) && !isTooLong && !isSuggesting && !usage.isExhausted
-    /** Dictar no consume cuota: solo se bloquea mientras se procesa una sugerencia (RF-06). */
-    val canDictate: Boolean get() = !isSuggesting
+    /** Dictar no consume cuota: solo se bloquea mientras se procesa una sugerencia o se prepara una foto (RF-06). */
+    val canDictate: Boolean get() = !isSuggesting && !isPreparingReceipt
+
+    /** «Recibo» (tomar o elegir otra foto): no mientras se prepara una foto o se procesa una sugerencia. */
+    val canChooseReceipt: Boolean get() = !isSuggesting && !isPreparingReceipt
+
+    /** «Sugerir desde el recibo» (RF-04 de la 017): comparte la cuota y la operación única con el texto. */
+    val canSuggestReceipt: Boolean
+        get() = receipt != null && !isSuggesting && !isPreparingReceipt && !usage.isExhausted
 
     override fun toString(): String =
         "AiTextUiState(length=$length, usage=$usage, isSuggesting=$isSuggesting, reviewing=${reviewing?.suggestion?.id}, " +
-            "notice=$notice)"
+            "notice=$notice, receipt=$receipt, isPreparingReceipt=$isPreparingReceipt, " +
+            "pendingCapture=${pendingCaptureUri != null})"
 }

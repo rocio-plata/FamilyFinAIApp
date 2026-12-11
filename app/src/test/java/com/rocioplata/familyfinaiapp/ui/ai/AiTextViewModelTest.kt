@@ -6,7 +6,9 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptCaptureFiles
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -15,6 +17,11 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 import com.rocioplata.familyfinaiapp.ui.movements.FakeConnectivity
 import com.rocioplata.familyfinaiapp.ui.movements.MovementSubmitResult
+import com.rocioplata.familyfinaiapp.ui.movements.ReviewReference
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -94,8 +101,13 @@ class AiTextViewModelTest {
             suggestGate?.await()
             return suggestResult
         }
-        override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
-            error("No se usa")
+        var receiptResult: AiSuggestionResult<AiSuggestion> = AiSuggestionResult.Failure(AiSuggestionFailure.Unknown)
+        val receiptsSent = mutableListOf<ReceiptImage>()
+        override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> {
+            receiptsSent += image
+            suggestGate?.await()
+            return receiptResult
+        }
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement) =
             confirmResult.also { confirmed += suggestionId }
         override suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit> {
@@ -106,7 +118,39 @@ class AiTextViewModelTest {
         override suspend fun clear() = Unit
     }
 
+    /** Preparador falso: cada URI espera su compuerta si la tiene y devuelve su resultado (por defecto, una imagen). */
+    private class FakePreparer : ReceiptImagePreparer {
+        val images = mutableMapOf<String, ReceiptImage>()
+        val failing = mutableSetOf<String>()
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val prepared = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
+
+        override suspend fun prepare(uri: String): AiSuggestionResult<ReceiptImage> {
+            prepared += uri
+            try {
+                gates[uri]?.await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                cancelled += uri
+                throw e
+            }
+            if (uri in failing) return AiSuggestionResult.Failure(AiSuggestionFailure.UnreadableImage)
+            return AiSuggestionResult.Success(images.getOrPut(uri) { ReceiptImage(uri.toByteArray()) })
+        }
+    }
+
+    private class FakeFiles : ReceiptCaptureFiles {
+        private var next = 0
+        val deleted = mutableListOf<String>()
+        override fun newCaptureUri(): String = "content://receipts/capture-${++next}.jpg"
+        override fun delete(uri: String) {
+            deleted += uri
+        }
+    }
+
     private val ai = FakeAi()
+    private val preparer = FakePreparer()
+    private val files = FakeFiles()
     private val connectivity = FakeConnectivity()
     private val exits = mutableListOf<AiTextExit>()
     private var roleChecks = 0
@@ -114,7 +158,7 @@ class AiTextViewModelTest {
     private fun viewModel(initialSuggestionId: String? = null) = AiTextViewModel(
         repository = ai, familyId = "f-1", familyCurrency = "CLP", dates = dates, connectivity = connectivity,
         onExit = { exits += it }, onInsufficientRole = { roleChecks++ }, initialSuggestionId = initialSuggestionId,
-        clock = clock,
+        clock = clock, receiptPreparer = preparer, receiptFiles = files,
     )
 
     private fun available() = AiUsage(limit = 20, used = 3, remaining = 17, resetsAt = resetsAt)
@@ -593,5 +637,403 @@ class AiTextViewModelTest {
         advanceUntilIdle()
         gone.onReviewGone()
         assertEquals(listOf(AiTextExit.Gone), exits)
+    }
+
+    // --- Recibo: foto en vista previa (T-06 de la 017) ---
+
+    private val gallery = "content://media/picker/0/1"
+
+    private fun receiptSuggestion(id: String = "r-1") = suggestion(id).copy(
+        amount = Money(34_990, "CLP"), title = "Lider", confidence = 0.6, input = SuggestionInput.Receipt("Lider"),
+    )
+
+    @Test
+    fun elegirFoto_quedaEnVistaPreviaSinLlamarAlBackendYConservaElTexto() = runTest {
+        ai.usageResult = { AiSuggestionResult.Success(available()) }
+        val vm = viewModel()
+        advanceUntilIdle()
+        val refreshes = ai.usageRefreshes
+        vm.onTextChange("almuerzo")
+
+        vm.onReceiptPicked(gallery)
+        assertTrue(vm.uiState.value.isPreparingReceipt)
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertFalse(state.isPreparingReceipt)
+        assertEquals(gallery, String(state.receipt!!.image.bytes))
+        assertEquals("almuerzo", state.text)
+        assertTrue(ai.receiptsSent.isEmpty())
+        assertTrue(ai.suggested.isEmpty())
+        assertEquals(refreshes, ai.usageRefreshes)
+        assertEquals(AiUsageState.Known(available()), state.usage)
+        assertTrue(state.canSuggestReceipt)
+        assertTrue("La galería no es nuestra: no se borra", files.deleted.isEmpty())
+    }
+
+    @Test
+    fun galeriaSinSeleccion_noCambiaNada() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val before = vm.uiState.value
+
+        vm.onReceiptPicked(null)
+        advanceUntilIdle()
+
+        assertEquals(before, vm.uiState.value)
+        assertTrue(preparer.prepared.isEmpty())
+    }
+
+    @Test
+    fun camaraConFoto_preparaElArchivoYDespuesLoBorra() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val uri = files.newCaptureUri()
+
+        vm.onCaptureRequested(uri)
+        assertEquals(uri, vm.uiState.value.pendingCaptureUri)
+        vm.onCaptureResult(taken = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(uri), preparer.prepared)
+        assertEquals(listOf(uri), files.deleted)
+        assertNull(vm.uiState.value.pendingCaptureUri)
+        assertEquals(uri, String(vm.uiState.value.receipt!!.image.bytes))
+    }
+
+    @Test
+    fun camaraCancelada_noCambiaNadaYBorraElArchivoVacio() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+        val receipt = vm.uiState.value.receipt
+        val uri = files.newCaptureUri()
+
+        vm.onCaptureRequested(uri)
+        vm.onCaptureResult(taken = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(uri), files.deleted)
+        assertEquals(listOf(gallery), preparer.prepared)
+        assertEquals(receipt, vm.uiState.value.receipt)
+        assertNull(vm.uiState.value.pendingCaptureUri)
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun otraCamaraPedidaAntesDeVolver_borraElArchivoAnterior() = runTest {
+        val vm = viewModel()
+        val first = files.newCaptureUri()
+        val second = files.newCaptureUri()
+
+        vm.onCaptureRequested(first)
+        vm.onCaptureRequested(second)
+
+        assertEquals(listOf(first), files.deleted)
+        assertEquals(second, vm.uiState.value.pendingCaptureUri)
+    }
+
+    @Test
+    fun otraFotoDuranteLaPreparacion_cancelaLaAnteriorYQuedaLaNueva() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val slow = files.newCaptureUri()
+        preparer.gates[slow] = CompletableDeferred()
+        vm.onCaptureRequested(slow)
+        vm.onCaptureResult(taken = true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isPreparingReceipt)
+
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        assertEquals(listOf(slow), preparer.cancelled)
+        assertEquals("El archivo de la cámara se borra aunque se cancele", listOf(slow), files.deleted)
+        assertFalse(vm.uiState.value.isPreparingReceipt)
+        assertEquals(gallery, String(vm.uiState.value.receipt!!.image.bytes))
+    }
+
+    @Test
+    fun cadaFotoTieneSuIdentificador() = runTest {
+        val vm = viewModel()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+        val first = vm.uiState.value.receipt!!.id
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.receipt!!.id != first)
+    }
+
+    @Test
+    fun quitar_vaciaLaFoto() = runTest {
+        val vm = viewModel()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        vm.removeReceipt()
+
+        assertNull(vm.uiState.value.receipt)
+        assertFalse(vm.uiState.value.canSuggestReceipt)
+    }
+
+    @Test
+    fun imagenIlegible_avisaYNoQuedaEnVistaPrevia() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        preparer.failing += gallery
+
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.receipt)
+        assertFalse(vm.uiState.value.isPreparingReceipt)
+        assertEquals(AiTextNotice.Failure(AiSuggestionFailure.UnreadableImage), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun imagenIlegibleAlCambiarFoto_conservaLaAnterior() = runTest {
+        val vm = viewModel()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+        val receipt = vm.uiState.value.receipt
+        val broken = "content://media/picker/0/2"
+        preparer.failing += broken
+
+        vm.onReceiptPicked(broken)
+        advanceUntilIdle()
+
+        assertEquals(receipt, vm.uiState.value.receipt)
+        assertEquals(AiTextNotice.Failure(AiSuggestionFailure.UnreadableImage), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun duranteLaPreparacion_noSePuedeDictarNiElegirOtraNiSugerirElRecibo() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        preparer.gates[gallery] = CompletableDeferred()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertFalse(state.canDictate)
+        assertFalse(state.canChooseReceipt)
+        assertFalse(state.canSuggestReceipt)
+        preparer.gates.getValue(gallery).complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canDictate)
+        assertTrue(vm.uiState.value.canChooseReceipt)
+    }
+
+    @Test
+    fun cerrarConFotoYSinTexto_pideConfirmar() = runTest {
+        val vm = viewModel()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        vm.requestClose()
+
+        assertTrue(vm.uiState.value.confirmingExit)
+        assertTrue(exits.isEmpty())
+        vm.confirmExit()
+        assertEquals(listOf(AiTextExit.Closed), exits)
+    }
+
+    @Test
+    fun cerrarMientrasSePreparaLaFoto_pideConfirmar() = runTest {
+        val vm = viewModel()
+        preparer.gates[gallery] = CompletableDeferred()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        vm.requestClose()
+
+        assertTrue(vm.uiState.value.confirmingExit)
+    }
+
+    @Test
+    fun conLaCuotaAgotada_laFotoSeVePeroNoSePuedeSugerir() = runTest {
+        ai.usageResult = { AiSuggestionResult.Success(available().copy(used = 20, remaining = 0)) }
+        val vm = viewModel()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.receipt != null)
+        assertFalse(vm.uiState.value.canSuggestReceipt)
+        vm.suggestReceipt()
+        advanceUntilIdle()
+        assertTrue(ai.receiptsSent.isEmpty())
+    }
+
+    @Test
+    fun alTerminarLaRuta_seBorraElArchivoDeLaCamaraPendiente() = runTest {
+        val store = ViewModelStore()
+        val vm = ViewModelProvider.create(store, viewModelFactory { initializer { viewModel() } })[AiTextViewModel::class]
+        val uri = files.newCaptureUri()
+        vm.onCaptureRequested(uri)
+
+        store.clear()
+
+        assertEquals(listOf(uri), files.deleted)
+    }
+
+    // --- Recibo: sugerencia y revisión (T-07 de la 017) ---
+
+    private suspend fun kotlinx.coroutines.test.TestScope.withReceipt(): AiTextViewModel {
+        ai.usageResult = { AiSuggestionResult.Success(available()) }
+        val vm = viewModel()
+        vm.onReceiptPicked(gallery)
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun sugerirDesdeElRecibo_abreLaRevisionConComercioImagenYConcepto() = runTest {
+        val vm = withReceipt()
+        val image = vm.uiState.value.receipt!!.image
+        ai.receiptResult = AiSuggestionResult.Success(receiptSuggestion())
+
+        vm.suggestReceipt()
+        assertTrue(vm.uiState.value.isSuggesting)
+        assertFalse(vm.uiState.value.canDictate)
+        assertFalse(vm.uiState.value.canChooseReceipt)
+        advanceUntilIdle()
+
+        assertEquals(listOf(image), ai.receiptsSent)
+        val reviewing = vm.uiState.value.reviewing!!
+        assertEquals(ReviewOrigin.TEXT, reviewing.origin)
+        assertEquals(ReviewReference.Receipt("Lider", image), reviewing.prefill.review.reference)
+        assertEquals("Lider", reviewing.prefill.title)
+        assertEquals(MovementType.EXPENSE, reviewing.prefill.type)
+        assertFalse(vm.uiState.value.isSuggesting)
+        assertTrue(ai.suggested.isEmpty())
+    }
+
+    @Test
+    fun sinFoto_noEnviaNada() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.suggestReceipt()
+        advanceUntilIdle()
+        assertTrue(ai.receiptsSent.isEmpty())
+    }
+
+    @Test
+    fun dosToquesSeguidos_envianUnaSolaVez_yNoSeMezclaConElTexto() = runTest {
+        val vm = withReceipt()
+        vm.onTextChange("almuerzo 12500")
+        ai.suggestGate = CompletableDeferred()
+        ai.receiptResult = AiSuggestionResult.Success(receiptSuggestion())
+
+        vm.suggestReceipt()
+        vm.suggestReceipt()
+        vm.suggest()
+        advanceUntilIdle()
+        ai.suggestGate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, ai.receiptsSent.size)
+        assertTrue(ai.suggested.isEmpty())
+    }
+
+    @Test
+    fun cerrarYDescartarLaRevision_vuelvenConLaFotoEnVistaPrevia() = runTest {
+        val vm = withReceipt()
+        val receipt = vm.uiState.value.receipt
+        ai.receiptResult = AiSuggestionResult.Success(receiptSuggestion())
+        vm.suggestReceipt()
+        advanceUntilIdle()
+
+        vm.onReviewClosed()
+        assertNull(vm.uiState.value.reviewing)
+        assertEquals(receipt, vm.uiState.value.receipt)
+
+        vm.suggestReceipt()
+        advanceUntilIdle()
+        vm.requestDiscardSuggestion()
+        vm.confirmDiscardSuggestion()
+        advanceUntilIdle()
+        assertEquals(listOf("r-1"), ai.discarded)
+        assertNull(vm.uiState.value.reviewing)
+        assertEquals(receipt, vm.uiState.value.receipt)
+        assertEquals(AiTextNotice.Discarded, vm.uiState.value.notice)
+        assertTrue(exits.isEmpty())
+    }
+
+    @Test
+    fun confirmarLaRevisionDelRecibo_terminaConGuardado() = runTest {
+        val vm = withReceipt()
+        ai.receiptResult = AiSuggestionResult.Success(receiptSuggestion())
+        vm.suggestReceipt()
+        advanceUntilIdle()
+        ai.confirmResult = AiSuggestionResult.Success(
+            Movement(
+                id = "mv-1", type = MovementType.EXPENSE, amount = Money(34_990, "CLP"), categoryId = "c-food",
+                tagId = null, paymentMethodId = "m-card", title = "Lider", note = null, date = LocalDate.of(2026, 12, 7),
+                recordedBy = "u-1", createdAt = now,
+            ),
+        )
+
+        assertEquals(MovementSubmitResult.Success, vm.confirm(newMovement))
+        vm.onReviewSaved()
+
+        assertEquals(listOf("r-1"), ai.confirmed)
+        assertEquals(listOf(AiTextExit.Saved), exits)
+    }
+
+    @Test
+    fun cadaFalloAlEnviarElRecibo_conservaLaFotoYAvisa() = runTest {
+        val cases = listOf(
+            AiSuggestionFailure.Offline to true,
+            AiSuggestionFailure.Network to true,
+            AiSuggestionFailure.ProviderUnavailable to true,
+            AiSuggestionFailure.UnreadableReceipt to false,
+            AiSuggestionFailure.UnsupportedImage to false,
+            AiSuggestionFailure.UsageLimit(resetsAt) to false,
+        )
+        val vm = withReceipt()
+        val receipt = vm.uiState.value.receipt
+
+        cases.forEach { (failure, retry) ->
+            ai.receiptResult = AiSuggestionResult.Failure(failure)
+            vm.suggestReceipt()
+            advanceUntilIdle()
+            val state = vm.uiState.value
+            assertEquals("$failure", AiTextNotice.Failure(failure, canRetryReceipt = retry), state.notice)
+            assertEquals("$failure", receipt, state.receipt)
+            assertNull(state.reviewing)
+            assertFalse(state.isSuggesting)
+            vm.consumeNotice()
+        }
+        assertEquals(cases.size, ai.receiptsSent.size)
+        assertTrue("Reintentar envía la misma foto", ai.receiptsSent.all { it === receipt!!.image })
+    }
+
+    @Test
+    fun origenLista_pendienteDeRecibo_muestraElComercioSinImagen() = runTest {
+        ai.pendingFlow.value = listOf(receiptSuggestion())
+        val vm = viewModel(initialSuggestionId = "r-1")
+        advanceUntilIdle()
+
+        val reviewing = vm.uiState.value.reviewing!!
+        assertEquals(ReviewOrigin.LIST, reviewing.origin)
+        assertEquals(ReviewReference.Receipt("Lider", null), reviewing.prefill.review.reference)
+    }
+
+    @Test
+    fun fotoQueLlegaConUnaRevisionAbierta_seIgnoraYBorraElArchivo() = runTest {
+        val vm = withReceipt()
+        val receipt = vm.uiState.value.receipt
+        ai.receiptResult = AiSuggestionResult.Success(receiptSuggestion())
+        vm.suggestReceipt()
+        advanceUntilIdle()
+        val uri = files.newCaptureUri()
+
+        vm.onCaptureRequested(uri)
+        vm.onCaptureResult(taken = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(uri), files.deleted)
+        assertEquals(receipt, vm.uiState.value.receipt)
     }
 }
