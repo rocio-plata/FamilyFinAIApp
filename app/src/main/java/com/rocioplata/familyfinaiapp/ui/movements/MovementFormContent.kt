@@ -80,6 +80,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rocioplata.familyfinaiapp.R
+import com.rocioplata.familyfinaiapp.ui.common.ReceiptPhotoDialog
+import com.rocioplata.familyfinaiapp.ui.common.ReceiptThumbnail
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
@@ -651,8 +653,8 @@ private fun SaveSection(state: MovementFormUiState, onSave: () -> Unit) {
 }
 
 /**
- * Badge «Sugerido por IA», el texto que escribió la persona y los avisos de la revisión (RF-04, RF-06, CA-19). Todo es
- * texto que lee TalkBack, no solo color o icono, y los avisos se anuncian al aparecer (CA-17).
+ * Badge «Sugerido por IA», el texto que escribió la persona o el recibo (017) y los avisos de la revisión (RF-04, RF-06,
+ * CA-19). Todo es texto que lee TalkBack, no solo color o icono, y los avisos se anuncian al aparecer (CA-17).
  */
 @Composable
 private fun SuggestionHeader(review: SuggestionReview) {
@@ -681,11 +683,7 @@ private fun SuggestionHeader(review: SuggestionReview) {
                 text = reference.rawText,
                 tag = "ai_review_raw_text",
             )
-            is ReviewReference.Receipt -> ReferenceText(
-                label = stringResource(R.string.ai_review_receipt_label),
-                text = reference.merchantName,
-                tag = "ai_review_receipt",
-            )
+            is ReviewReference.Receipt -> ReceiptReference(reference)
         }
         if (review.lowConfidence) {
             Hint(stringResource(R.string.ai_review_low_confidence), "ai_review_low_confidence", announce = true)
@@ -696,9 +694,32 @@ private fun SuggestionHeader(review: SuggestionReview) {
     }
 }
 
+/** El comercio y, si la foto sigue en memoria, su miniatura ampliable (RF-05 de la 017); desde la lista, solo el comercio. */
 @Composable
-private fun ReferenceText(label: String, text: String, tag: String) {
-    Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag(tag)) {
+private fun ReceiptReference(reference: ReviewReference.Receipt) {
+    var enlarged by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        reference.image?.let { image ->
+            ReceiptThumbnail(
+                image = image,
+                onClick = { enlarged = true },
+                modifier = Modifier.testTag("ai_review_receipt_thumbnail"),
+            )
+        }
+        ReferenceText(
+            label = stringResource(R.string.ai_review_receipt_label),
+            text = reference.merchantName,
+            tag = "ai_review_receipt",
+            modifier = Modifier.weight(1f),
+        )
+    }
+    val image = reference.image
+    if (enlarged && image != null) ReceiptPhotoDialog(image, onDismiss = { enlarged = false })
+}
+
+@Composable
+private fun ReferenceText(label: String, text: String, tag: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag(tag)) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,

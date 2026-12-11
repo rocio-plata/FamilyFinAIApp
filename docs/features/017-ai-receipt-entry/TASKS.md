@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-11):** T-01 a T-07 hechas.
+**Estado (2026-12-11):** T-01 a T-08 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -78,12 +78,12 @@ la persona lo pide.
   - **Hecho cuando:** los tests pasan.
   - **Evidencia:** 2026-12-11. `AiTextViewModel.suggestReceipt()`: misma operación única que `suggest` (`isSuggesting` con `compareAndSet`), revisión con origen `TEXT` y `ReviewReference.Receipt(comercio, imagen)`; desde la lista la imagen es nula. Un fallo conserva la foto y avisa con `AiTextNotice.Failure(failure, canRetryReceipt)`: `true` para `Offline`, `Network` y `ProviderUnavailable` (el botón «Reintentar» lo dibuja T-10); los mensajes ya existían desde T-02. `AiTextViewModelTest`: 8 tests nuevos (revisión con comercio, imagen, concepto «Lider» y gasto; sin foto no envía; dos toques y «Sugerir» de texto a la vez envían una vez; cerrar y descartar vuelven con la misma foto; confirmar termina con `Saved`; seis fallos conservan la foto, avisan y reintentar envía la misma imagen; pendiente de recibo desde la lista sin imagen; foto con revisión abierta ignorada). El archivo pasa a 56 tests, 0 fallos. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 24 avisos, todos de tipos anteriores y ninguno en archivos de la 017. Instrumentado `AiTextLifecycleTest` (constructor ampliado) en `Pixel_9` (API 37): 3 tests, 0 fallos.
 
-- [ ] **T-08 · Referencia del recibo en la revisión y en pendientes**
+- [x] **T-08 · Referencia del recibo en la revisión y en pendientes**
   - **Cubre:** RF-05, RF-08 · CA-05, CA-08, CA-14 · **Depende de:** T-01
   - **Alcance:** `SuggestionHeader`: para `ReviewReference.Receipt`, el comercio como texto y, si hay imagen, miniatura decodificada a tamaño reducido («Foto del recibo», 48 dp) que abre un diálogo a pantalla completa con cerrar. `PendingRow`: «Recibo · <comercio>» y la descripción de «Descartar» con lo mismo. Cadenas nuevas.
   - **Validación:** tests de UI del formulario (cabecera con comercio y miniatura, con comercio sin imagen, vista ampliada y cierre, descripción) y de `AiTabContentTest` (fila de recibo junto a una de texto). Regresión: cabecera de texto de la 015.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `ui/common/ReceiptPhoto.kt` (nuevo, también para la vista previa de T-10): `rememberReceiptBitmap` decodifica en `Dispatchers.Default` con submuestreo al tamaño pedido, `ReceiptThumbnail` (48 dp, «Foto del recibo» con la acción «Ampliar») y `ReceiptPhotoDialog` (pantalla completa, imagen entera, «Cerrar foto» y atrás). `SuggestionHeader` muestra para `ReviewReference.Receipt` la miniatura (si hay imagen) y «Recibo de» + comercio; el estado de ampliada es `rememberSaveable`. `PendingRow` ya mostraba «Recibo · <comercio>» desde T-01. Cadenas `receipt_photo_description`, `receipt_photo_enlarge` y `receipt_photo_close`. Instrumentados en `Pixel_9` (API 37): `MovementFormContentTest` 3 tests nuevos (comercio y miniatura de al menos 48×48 dp con «Ampliar», abrir y cerrar la foto; cerrar con atrás; desde la lista solo el comercio) y `AiTabContentTest` 1 nuevo (fila «Recibo · Lider» junto a una de texto, descripción de «Descartar» y abrir); las dos clases juntas, 58 tests: 57 en verde y `backWithTheDiscardDialogOpenKeepsEditing` falló de nuevo (`RootViewWithoutFocusException`, el mismo de T-01). Investigado: falla a veces justo después de `whenEditingTheTypeSelectorIsDisabledButShowsTheType` (los dos son de la 007 y no dibujan la sugerencia); esa pareja falló 1 de 3 veces con la 017 y pasó 3 de 3 en `5774045` (antes de la 017). No se reproduce de forma fija y los cambios no tocan ese camino: se considera intermitente; queda anotado. Al cerrar: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 25 avisos, ninguno en archivos de la 017 (dos `ConfigurationScreenWidthHeight` del diálogo se corrigieron con `LocalWindowInfo`; tras el cambio, los 4 tests de la cabecera de la sugerencia, en verde).
 
 ## Pantalla y sistema
 

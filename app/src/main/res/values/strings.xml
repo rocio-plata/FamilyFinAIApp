@@ -160,6 +160,9 @@
     <string name="ai_tab_retry">Reintentar</string>
     <string name="ai_tab_open_label">Revisar</string>
     <string name="ai_tab_discard_description">Descartar la sugerencia «%1$s»</string>
+    <string name="receipt_photo_description">Foto del recibo</string>
+    <string name="receipt_photo_enlarge">Ampliar</string>
+    <string name="receipt_photo_close">Cerrar foto</string>
     <string name="ai_tab_receipt_label">Recibo · %1$s</string>
     <plurals name="ai_tab_expires_hours">
         <item quantity="one">Vence en %1$d hora</item>

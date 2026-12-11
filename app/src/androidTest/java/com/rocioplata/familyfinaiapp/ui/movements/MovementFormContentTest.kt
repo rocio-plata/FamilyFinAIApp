@@ -1,15 +1,21 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,9 +40,11 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
@@ -57,6 +66,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
@@ -666,6 +676,57 @@ class MovementFormContentTest {
     // --- Revisión de una sugerencia de IA (T-10 de la 015: CA-04, CA-06, CA-17, CA-19) ---
 
     private val review = SuggestionReview(ReviewReference.Text("Gasté 18500 en farmacia hoy"), lowConfidence = false, otherCurrency = false)
+
+    private fun receiptImage(): ReceiptImage {
+        val bitmap = Bitmap.createBitmap(300, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val bytes = ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.toByteArray()
+        }
+        return ReceiptImage(bytes)
+    }
+
+    @Test
+    fun receiptSuggestionShowsMerchantAndThumbnailThatOpensAndClosesThePhoto() {
+        val image = receiptImage()
+        show(state(title = "Lider", suggestion = review.copy(reference = ReviewReference.Receipt("Lider", image))))
+
+        tag("ai_review_receipt").assertTextContains("Recibo de", substring = true)
+        tag("ai_review_receipt").assertTextContains("Lider", substring = true)
+        composeTestRule.onNodeWithTag("ai_review_raw_text").assertDoesNotExist()
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule.onAllNodesWithContentDescription("Foto del recibo").fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("ai_review_receipt_thumbnail")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .assert(SemanticsMatcher("onClickLabel Ampliar") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Ampliar" })
+            .performClick()
+
+        composeTestRule.onNodeWithTag("receipt_photo_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Cerrar foto").performClick()
+        composeTestRule.onNodeWithTag("receipt_photo_dialog").assertDoesNotExist()
+        tag("ai_review_receipt").assertIsDisplayed()
+    }
+
+    @Test
+    fun receiptPhotoClosesWithBack() {
+        show(state(suggestion = review.copy(reference = ReviewReference.Receipt("Lider", receiptImage()))))
+
+        tag("ai_review_receipt_thumbnail").performClick()
+        composeTestRule.onNodeWithTag("receipt_photo_dialog").assertIsDisplayed()
+        pressBack()
+
+        composeTestRule.onNodeWithTag("receipt_photo_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun receiptFromTheListShowsOnlyTheMerchant() {
+        show(state(suggestion = review.copy(reference = ReviewReference.Receipt("Comercio desconocido", null))))
+
+        tag("ai_review_receipt").assertTextContains("Comercio desconocido", substring = true)
+        composeTestRule.onNodeWithTag("ai_review_receipt_thumbnail").assertDoesNotExist()
+    }
 
     @Test
     fun suggestionShowsItsTitleBadgeRawTextAndConfirm() {

@@ -106,6 +106,18 @@ class AiTabContentTest {
     }
 
     @Test
+    fun reciboJuntoATexto_seIdentificaPorElComercio() {
+        val receipt = suggestion("r", 60).copy(input = SuggestionInput.Receipt("Lider"))
+        show(AiTabUiState(pending = AiPendingState.Content(listOf(suggestion("a", 90, "almuerzo 12500"), receipt))))
+
+        rule.onNodeWithText("almuerzo 12500").assertIsDisplayed()
+        rule.onNodeWithText("Recibo · Lider").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Descartar la sugerencia «Recibo · Lider»").performClick()
+        tag("ai_tab_row_r").performClick()
+        assertEquals(listOf("discard:r", "open:r"), calls)
+    }
+
+    @Test
     fun descartando_desactivaLasAcciones() {
         show(AiTabUiState(pending = AiPendingState.Content(listOf(suggestion("a", 60), suggestion("b", 90))), busyId = "a"))
         tag("ai_tab_discard_b").assertIsNotEnabled()
