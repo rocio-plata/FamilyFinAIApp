@@ -1,0 +1,125 @@
+# TASKS: Registro por recibo con IA
+
+**SPEC:** `docs/features/017-ai-receipt-entry/SPEC.md` (Aprobada)
+**PLAN:** `docs/features/017-ai-receipt-entry/PLAN.md` (Aprobado)
+
+<!-- Tareas de máx. 20-30 min, en orden de dependencia. Marcar [x] solo tras
+ejecutar la validación y registrar en "Evidencia" el resultado real. Si una
+tarea queda bloqueada, anotar el motivo en "Evidencia". -->
+
+Rutas relativas a `app/src/main/java/com/rocioplata/familyfinaiapp/` salvo
+indicación. Los tests JVM van en `app/src/test/…` y los de UI e instrumentados en
+`app/src/androidTest/…`, en el mismo paquete que lo que prueban. «Tests de X»
+significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, con
+`:app:connectedDebugAndroidTest` filtrado por clase o paquete.
+
+**Dependencias externas:** backend local en `main` (PR 175, `732c869`) con
+`AI_RECEIPT_PROVIDER` real (ya configurado por la persona, 2026-12-11) para T-12; imágenes
+de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
+`DEV_TEST2*` de `local.properties` para CA-09.
+
+**Estado (2026-12-11):** sin empezar.
+
+**Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
+la persona lo pide.
+
+## Dominio y datos
+
+- [ ] **T-01 · Origen de la sugerencia**
+  - **Cubre:** RF-05, RF-08 · CA-05, CA-08 · **Depende de:** —
+  - **Alcance:** `domain/ai/AiSuggestion.kt`: `rawText` pasa a `input: SuggestionInput` (sellado: `Text(rawText)`, `Receipt(merchantName)`, sin datos de la persona en `toString`). `ui/movements/MovementPrefill.kt`: `SuggestionReview.rawText` pasa a `reference: ReviewReference` (`Text(rawText)`, `Receipt(merchantName, image: ReceiptImage?)`; `ReceiptImage` se crea aquí en `domain/ai/ReceiptImage.kt` con sus bytes y `toString` sin contenido). Adaptar `AiSuggestionsRemoteDataSource.toDomain`, `SuggestionHeader` (`ui/movements/MovementFormContent.kt`) y `PendingRow` (`ui/ai/AiTabContent.kt`) para que la 015 se vea igual, y los tests y fakes que usan `rawText`. Sin comportamiento nuevo.
+  - **Validación:** suite JVM completa (`testDebugUnitTest`) y tests instrumentados de `ui.ai` y del formulario de movimientos sin cambios de comportamiento.
+  - **Hecho cuando:** compila y todo lo anterior pasa igual.
+  - **Evidencia:** —
+
+- [ ] **T-02 · Fallos de imagen y lectura de pendientes de recibo**
+  - **Cubre:** RF-08 · CA-08, CA-11 · **Depende de:** T-01
+  - **Alcance:** `AiSuggestionFailure`: `UnreadableReceipt`, `UnsupportedImage` y `UnreadableImage`. `AiSuggestionsRemoteDataSource`: `failureOf` mapea `AI_ASSISTANCE.UNREADABLE_RECEIPT`, `AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE` y `413`; `pending` acepta `source` `TEXT` (con `rawInput`) y `RECEIPT` (`merchantName`, o `title`, o «Comercio desconocido»); otro `source` se omite. Los nuevos fallos se mapean en `AiTextViewModel.asMovementFailure` sin cambiar lo existente.
+  - **Validación:** tests de `AiSuggestionsRemoteDataSourceTest`: lista con texto y recibo mezclados, recibo sin `merchantName` (con y sin `title`), `source` desconocido omitido; cada código y el `413`.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-03 · Envío del recibo al backend**
+  - **Cubre:** RF-02, RF-03, RF-04 · CA-03, CA-11 · **Depende de:** T-02
+  - **Alcance:** `AiSuggestionsRemoteDataSource.suggestFromReceipt(familyId, image)`: `POST …/suggestions/receipt` `multipart/form-data` con un único campo `file`, nombre `receipt.jpg`, `Content-Type: image/jpeg`, 60 s de espera; respuesta `RECEIPT` a dominio (otra cosa es `InvalidData`). `AiSuggestionsRepository`/`…Impl.suggestFromReceipt`: como `suggest` (sin conexión `Offline` sin llamar; éxito añade a pendientes y actualiza la cuota; `UsageLimit` deja la cuota en 0; época de sesión).
+  - **Validación:** tests de `AiSuggestionsRemoteDataSourceTest` con `ktor-client-mock` (ruta, método, campo, nombre y tipo del archivo, bytes enviados; 201, 400, 429 con `resetsAt`, 503 y error de red) y de `AiSuggestionsRepositoryImplTest` (sin conexión no llama; éxito en pendientes y cuota; cuota agotada; sesión terminada durante la llamada no deja la pendiente).
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+## Imagen en el dispositivo
+
+- [ ] **T-04 · Archivos temporales y `FileProvider`**
+  - **Cubre:** RF-10 · CA-10, CA-13 · **Depende de:** —
+  - **Alcance:** `data/ai/ReceiptFiles.kt`: carpeta `cacheDir/receipts/`, archivo nuevo para la cámara, su URI con el `FileProvider`, borrar un archivo y vaciar la carpeta. `AndroidManifest.xml`: `<provider>` `androidx.core.content.FileProvider` con autoridad `${applicationId}.receipts`, no exportado, `grantUriPermissions`; `res/xml/receipt_file_paths.xml` limitado a `cache/receipts/`. `AppContainer`: vaciar la carpeta al arrancar en una corrutina de E/S.
+  - **Validación:** instrumentado nuevo `ReceiptFilesTest`: el archivo se crea dentro de `receipts/`, el URI es `content://…receipts/…` y se puede abrir con `ContentResolver`, borrar y vaciar funcionan. `assembleDebug` y manifiesto fusionado sin permisos nuevos.
+  - **Hecho cuando:** los tests y la comprobación del manifiesto pasan.
+  - **Evidencia:** —
+
+- [ ] **T-05 · Preparar la imagen**
+  - **Cubre:** RF-03 · CA-03, CA-11 · **Depende de:** T-01
+  - **Alcance:** interfaz `ReceiptImagePreparer` en `domain/ai/ReceiptImage.kt` (`prepare(uri)` → `ReceiptImage` o `UnreadableImage`) y `data/ai/AndroidReceiptImagePreparer.kt`: `ImageDecoder` con la orientación aplicada, lado mayor a 2048 px sin ampliar, JPEG calidad 85; si pasa de 9 MB, 1600 px y calidad 75; si sigue o no se decodifica (incluido un archivo vacío de la cámara), `UnreadableImage`. En `Dispatchers.Default` y cancelable. Se crea en `AppContainer`.
+  - **Validación:** instrumentado nuevo `AndroidReceiptImagePreparerTest` con imágenes generadas en el test: JPEG de 4000×3000 con EXIF de rotación 90° y GPS → JPEG < 10 MB, lado mayor 2048, ancho y alto intercambiados según la rotación, sin etiquetas GPS ni de dispositivo (`android.media.ExifInterface`); imagen pequeña no se amplía; PNG y WebP se aceptan; archivo vacío y bytes basura → `UnreadableImage`; el archivo original no cambia.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+## Estado y revisión
+
+- [ ] **T-06 · Recibo en el estado de «Escribir con IA»**
+  - **Cubre:** RF-02, RF-03, RF-04 · CA-02, CA-04, CA-11, CA-12 · **Depende de:** T-03, T-05
+  - **Alcance:** `AiTextUiState`: `receipt` (bytes preparados e identificador), `isPreparingReceipt`, `pendingCaptureUri`, `canSuggestReceipt`; «Recibo» y «Dictar» desactivados al preparar o sugerir. `AiTextViewModel` (recibe `ReceiptImagePreparer` y `ReceiptFiles`): `onCaptureRequested(uri)`, `onCaptureResult(ok)` (borra el archivo si es `false` o tras preparar), `onReceiptPicked(uri?)` (nulo no hace nada), preparación cancelable que reemplaza la anterior, `removeReceipt`, `requestClose` que pide confirmar con texto o foto, limpieza de `pendingCaptureUri` en `onCleared`. Avisos de `UnreadableImage`.
+  - **Validación:** tests de `AiTextViewModelTest` con un preparador y archivos falsos: elegir foto no llama al repositorio ni cambia la cuota y conserva el texto; cámara cancelada no cambia nada y borra el archivo; galería sin selección no cambia nada; elegir otra durante la preparación cancela la anterior; quitar; imagen ilegible avisa sin `receipt`; atrás con foto y sin texto pide confirmar; `canSuggestReceipt` con la cuota agotada. Regresión: el resto de `AiTextViewModelTest`.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-07 · Sugerir desde el recibo y revisión**
+  - **Cubre:** RF-04 a RF-07 · CA-05, CA-07, CA-11 · **Depende de:** T-06
+  - **Alcance:** `AiTextViewModel.suggestReceipt()`: una sola operación a la vez (`isSuggesting` con `compareAndSet`), abre la revisión con origen `TEXT` y `ReviewReference.Receipt` con la imagen en memoria; desde la lista, imagen nula. Cada fallo conserva `receipt` y avisa (`Offline`, `Network`, `ProviderUnavailable` con «Reintentar»; `UnreadableReceipt` con el consejo de luz y encuadre; `UnsupportedImage`; `UsageLimit`). Textos en `AiTexts` y `strings.xml`.
+  - **Validación:** tests de `AiTextViewModelTest`: éxito abre la revisión con comercio, imagen y concepto = comercio; dos toques seguidos envían una vez; descartar y cerrar vuelven con la foto en vista previa; confirmar termina con `Saved`; cada fallo conserva la foto con su aviso; abrir desde la lista una pendiente de recibo da imagen nula.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-08 · Referencia del recibo en la revisión y en pendientes**
+  - **Cubre:** RF-05, RF-08 · CA-05, CA-08, CA-14 · **Depende de:** T-01
+  - **Alcance:** `SuggestionHeader`: para `ReviewReference.Receipt`, el comercio como texto y, si hay imagen, miniatura decodificada a tamaño reducido («Foto del recibo», 48 dp) que abre un diálogo a pantalla completa con cerrar. `PendingRow`: «Recibo · <comercio>» y la descripción de «Descartar» con lo mismo. Cadenas nuevas.
+  - **Validación:** tests de UI del formulario (cabecera con comercio y miniatura, con comercio sin imagen, vista ampliada y cierre, descripción) y de `AiTabContentTest` (fila de recibo junto a una de texto). Regresión: cabecera de texto de la 015.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+## Pantalla y sistema
+
+- [ ] **T-09 · Cámara y galería**
+  - **Cubre:** RF-01 · CA-01, CA-12, CA-13 · **Depende de:** T-04
+  - **Alcance:** `ui/ai/ReceiptCapture.kt` (nuevo): `rememberReceiptPickers(onCaptureRequested, onCaptureResult, onPicked, onCameraUnavailable)` con `TakePicture` (URI de `ReceiptFiles`, guardado antes de lanzar) y `PickVisualMedia(ImageOnly)`; `isCameraAvailable(context)` sobre `MediaStore.ACTION_IMAGE_CAPTURE`; `ActivityNotFoundException` → cámara no disponible. `<queries>` con `android.media.action.IMAGE_CAPTURE` en el manifiesto.
+  - **Validación:** instrumentado: el `Intent` de cada contrato (acción, `EXTRA_OUTPUT` con el URI del `FileProvider`, solo imágenes) y `isCameraAvailable` en el emulador. Manifiesto fusionado sin `CAMERA` ni permisos de almacenamiento.
+  - **Hecho cuando:** los tests y la comprobación del manifiesto pasan.
+  - **Evidencia:** —
+
+- [ ] **T-10 · «Recibo», vista previa y aviso de privacidad**
+  - **Cubre:** RF-01, RF-02, RF-04, RF-10 · CA-01, CA-02, CA-04, CA-10, CA-14 · **Depende de:** T-07, T-08
+  - **Alcance:** `AiTextContent`: `OutlinedButton` «Recibo» (icono `ReceiptLong`) con `DropdownMenu` («Tomar foto» solo con `cameraAvailable`, «Elegir de la galería»); tarjeta de vista previa con miniatura reducida, «Sugerir desde el recibo» (desactivado con el motivo sin cuota), «Cambiar foto» y «Quitar»; indicador al preparar y al sugerir; aviso de privacidad de la imagen; acciones nuevas en `AiTextActions`. Cadenas nuevas.
+  - **Validación:** tests de `AiTextContentTest`: menú con dos opciones y solo galería sin cámara; vista previa y sus acciones; botones desactivados al preparar y al sugerir y con la cuota agotada; aviso de privacidad; descripciones y áreas de 48 dp. Regresión: el resto de `AiTextContentTest` y «Dictar».
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-11 · Conectar en la pantalla**
+  - **Cubre:** RF-01, RF-02 · CA-01, CA-13 · **Depende de:** T-09, T-10
+  - **Alcance:** `AiTextScreen`: lanzadores de `ReceiptCapture` conectados al ViewModel; disponibilidad de la cámara recordada y recalculada en `ON_START`; el ViewModel recibe el preparador y `ReceiptFiles` del container.
+  - **Validación:** `AiTextLifecycleTest` con un `ActivityResultRegistry` de prueba: foto de la galería llega a la vista previa; con la cámara «abierta», `scenario.recreate()` y resultado `true` después prepara el archivo guardado en `pendingCaptureUri`; cancelar no cambia nada. Después, `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y los instrumentados de `ui.ai` y `data.ai`.
+  - **Hecho cuando:** todo pasa sin avisos nuevos de lint.
+  - **Evidencia:** —
+
+## Prueba en el emulador y cierre
+
+- [ ] **T-12 · Prueba manual en el emulador**
+  - **Cubre:** CA-01 a CA-14 · **Depende de:** T-11
+  - **Alcance:** emulador con la app debug, backend local en `main` con `AI_RECEIPT_PROVIDER` real (anotar proveedor y modelo) y boletas en la galería: elegir y fotografiar (cámara virtual), cambiar y quitar, sugerir y confirmar (comprobar en Movimientos), descartar y cerrar, pendiente de recibo en la lista, cuota agotada, modo avión, imagen sin texto, cancelar cámara y selector, atrás con foto, cambiar el tema con la cámara abierta, `adb shell am kill` con la cámara abierta (Inicio y `cache/receipts` vacío), galería sin la foto tomada, fuente máxima. CA-09 con dos cuentas. Revisar si la lectura empeora por la reducción (riesgo del PLAN). TalkBack con voz y una boleta real con la cámara de un teléfono los prueba la persona.
+  - **Validación:** tabla por criterio con resultado y captura, o «no verificado» con su motivo.
+  - **Hecho cuando:** cada criterio está verificado o marcado como no verificado con su motivo.
+  - **Evidencia:** —
+
+- [ ] **T-13 · Regresión completa y documentación final**
+  - **Cubre:** — · **Depende de:** T-12
+  - **Alcance:** suite JVM e instrumentada completas y lint; `AGENTS.md` (registro por recibo en la arquitectura, `SuggestionInput`, `ReviewReference`, archivos temporales y `FileProvider`), `docs/ROADMAP.md` y `README.md`. `CLAUDE.md` no se toca.
+  - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest`; revisar que cada CA apunte a su evidencia.
+  - **Hecho cuando:** todo pasa (o los fallos previos ajenos quedan identificados) y los documentos coinciden con lo implementado.
+  - **Evidencia:** —

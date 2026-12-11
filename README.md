@@ -170,7 +170,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 14 | Reportes: desglose, filtros, comparación y mes a mes | `014-reports` | ✅ | Calculado en la app |
 | 15 | Registro por texto con IA | `015-ai-text-entry` | ✅ | AI Assistance |
 | 16 | Dictado por voz en «Escribir con IA» | `016-ai-voice-dictation` | ✅ | — |
-| 17 | Registro por recibo con IA | `ai-receipt-entry` | ⏳ | AI Assistance |
+| 17 | Registro por recibo con IA | `017-ai-receipt-entry` | ⏳ | AI Assistance |
 | 18 | Asistente: chat e insights | `assistant` | ⏳ | AI Assistance |
 
 El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/ROADMAP.md`. Estados: ✅ hecha · 🚧 en curso · 📝 con spec · ⏳ pendiente.
