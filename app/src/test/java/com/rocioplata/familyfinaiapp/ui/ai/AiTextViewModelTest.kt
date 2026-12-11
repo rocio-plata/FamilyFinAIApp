@@ -1,10 +1,12 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -52,7 +54,7 @@ class AiTextViewModelTest {
     private fun suggestion(id: String = "s-1", expiresAt: Instant = now.plusSeconds(3600)) = AiSuggestion(
         id = id, type = MovementType.EXPENSE, amount = Money(12_500, "CLP"), categoryId = "c-food", tagId = null,
         date = LocalDate.of(2026, 12, 7), title = "Almuerzo", confidence = 0.9, expiresAt = expiresAt,
-        rawText = "almuerzo 12500 ayer",
+        input = SuggestionInput.Text("almuerzo 12500 ayer"),
     )
 
     private val newMovement = NewMovement(
@@ -92,6 +94,8 @@ class AiTextViewModelTest {
             suggestGate?.await()
             return suggestResult
         }
+        override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
+            error("No se usa")
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement) =
             confirmResult.also { confirmed += suggestionId }
         override suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit> {

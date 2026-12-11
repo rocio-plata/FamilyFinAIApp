@@ -6,6 +6,7 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
@@ -58,24 +59,33 @@ class AiSuggestionsRepositoryImpl(
     }
 
     override suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> =
-        online { started ->
-            val result = remote.suggest(familyId, text)
-            if (started != epoch.get()) return@online result
-            when (result) {
-                is AiSuggestionResult.Success -> {
-                    // Solo se añade a una lista ya cargada: una lista parcial haría creer que no hay más.
-                    pendingState.update { all ->
-                        val current = all[familyId] ?: return@update all
-                        all + (familyId to current.filterNot { it.id == result.value.id } + result.value)
-                    }
-                    refreshUsage(familyId)
+        online { started -> recordSuggestion(familyId, started, remote.suggest(familyId, text)) }
+
+    override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
+        online { started -> recordSuggestion(familyId, started, remote.suggestFromReceipt(familyId, image)) }
+
+    /** Una sugerencia nueva pasa a las pendientes y actualiza la cuota; un 429 la deja agotada. */
+    private suspend fun recordSuggestion(
+        familyId: String,
+        started: Int,
+        result: AiSuggestionResult<AiSuggestion>,
+    ): AiSuggestionResult<AiSuggestion> {
+        if (started != epoch.get()) return result
+        when (result) {
+            is AiSuggestionResult.Success -> {
+                // Solo se añade a una lista ya cargada: una lista parcial haría creer que no hay más.
+                pendingState.update { all ->
+                    val current = all[familyId] ?: return@update all
+                    all + (familyId to current.filterNot { it.id == result.value.id } + result.value)
                 }
-                is AiSuggestionResult.Failure -> (result.failure as? AiSuggestionFailure.UsageLimit)?.let {
-                    markExhausted(familyId, it)
-                }
+                refreshUsage(familyId)
             }
-            result
+            is AiSuggestionResult.Failure -> (result.failure as? AiSuggestionFailure.UsageLimit)?.let {
+                markExhausted(familyId, it)
+            }
         }
+        return result
+    }
 
     override suspend fun confirm(
         familyId: String,

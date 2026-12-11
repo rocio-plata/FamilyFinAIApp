@@ -665,7 +665,7 @@ class MovementFormContentTest {
 
     // --- Revisión de una sugerencia de IA (T-10 de la 015: CA-04, CA-06, CA-17, CA-19) ---
 
-    private val review = SuggestionReview("Gasté 18500 en farmacia hoy", lowConfidence = false, otherCurrency = false)
+    private val review = SuggestionReview(ReviewReference.Text("Gasté 18500 en farmacia hoy"), lowConfidence = false, otherCurrency = false)
 
     @Test
     fun suggestionShowsItsTitleBadgeRawTextAndConfirm() {

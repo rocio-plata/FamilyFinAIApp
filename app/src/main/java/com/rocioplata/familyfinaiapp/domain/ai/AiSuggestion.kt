@@ -6,7 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * Lo que la IA propone a partir de un texto (RF-02, RF-04). Nunca se guarda como movimiento sin que la persona lo
+ * Lo que la IA propone a partir de un texto (RF-02, RF-04 de la 015) o de la foto de un recibo (017). Nunca se guarda como movimiento sin que la persona lo
  * confirme, y vence a las 24 h de crearse (`expiresAt`). Categoría y etiqueta son ids que pueden no estar activos.
  */
 data class AiSuggestion(
@@ -23,10 +23,23 @@ data class AiSuggestion(
     /** De 0 a 1; por debajo de [AiReview.LOW_CONFIDENCE] se avisa en la revisión (RF-06). */
     val confidence: Double,
     val expiresAt: Instant,
-    /** El texto que escribió la persona; no aparece en [toString]. */
-    val rawText: String,
+    /** De dónde salió: el texto que escribió la persona o el recibo; no aparece en [toString]. */
+    val input: SuggestionInput,
 ) {
     override fun toString(): String =
         "AiSuggestion(id=$id, type=$type, amount=$amount, categoryId=$categoryId, tagId=$tagId, date=$date, " +
-            "confidence=$confidence, expiresAt=$expiresAt)"
+            "confidence=$confidence, expiresAt=$expiresAt, input=$input)"
+}
+
+/** Origen de una sugerencia (RF-08 de la 017): qué se envió a la IA. */
+sealed interface SuggestionInput {
+    /** El texto que escribió o dictó la persona. */
+    data class Text(val rawText: String) : SuggestionInput {
+        override fun toString(): String = "Text(length=${rawText.length})"
+    }
+
+    /** La foto de un recibo; la imagen no existe en el backend, solo el comercio que leyó la IA. */
+    data class Receipt(val merchantName: String) : SuggestionInput {
+        override fun toString(): String = "Receipt"
+    }
 }

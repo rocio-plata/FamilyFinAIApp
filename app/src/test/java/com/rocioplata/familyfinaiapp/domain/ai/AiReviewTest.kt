@@ -123,6 +123,6 @@ class AiReviewTest {
         title = null,
         confidence = confidence,
         expiresAt = expiresAt,
-        rawText = rawText,
+        input = SuggestionInput.Text(rawText),
     )
 }

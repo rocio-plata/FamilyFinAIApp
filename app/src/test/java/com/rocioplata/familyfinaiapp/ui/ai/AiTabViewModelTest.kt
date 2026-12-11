@@ -1,10 +1,12 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
@@ -49,7 +51,7 @@ class AiTabViewModelTest {
     private fun suggestion(id: String, expiresInMinutes: Long) = AiSuggestion(
         id = id, type = MovementType.EXPENSE, amount = Money(1_000, "CLP"), categoryId = null, tagId = null,
         date = LocalDate.of(2026, 12, 8), title = null, confidence = 0.5,
-        expiresAt = now.plusSeconds(expiresInMinutes * 60), rawText = "texto $id",
+        expiresAt = now.plusSeconds(expiresInMinutes * 60), input = SuggestionInput.Text("texto $id"),
     )
 
     private class FakeAi : AiSuggestionsRepository {
@@ -76,6 +78,8 @@ class AiTabViewModelTest {
             return pendingResult()
         }
         override suspend fun suggest(familyId: String, text: String) = error("No se usa")
+        override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
+            error("No se usa")
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement):
             AiSuggestionResult<Movement> = error("No se usa")
         override suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit> {

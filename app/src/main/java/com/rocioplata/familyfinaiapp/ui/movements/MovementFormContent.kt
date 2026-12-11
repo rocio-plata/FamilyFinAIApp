@@ -675,13 +675,17 @@ private fun SuggestionHeader(review: SuggestionReview) {
                 )
             }
         }
-        Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("ai_review_raw_text")) {
-            Text(
-                text = stringResource(R.string.ai_review_raw_text_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        when (val reference = review.reference) {
+            is ReviewReference.Text -> ReferenceText(
+                label = stringResource(R.string.ai_review_raw_text_label),
+                text = reference.rawText,
+                tag = "ai_review_raw_text",
             )
-            Text(text = review.rawText, style = MaterialTheme.typography.bodyMedium)
+            is ReviewReference.Receipt -> ReferenceText(
+                label = stringResource(R.string.ai_review_receipt_label),
+                text = reference.merchantName,
+                tag = "ai_review_receipt",
+            )
         }
         if (review.lowConfidence) {
             Hint(stringResource(R.string.ai_review_low_confidence), "ai_review_low_confidence", announce = true)
@@ -689,6 +693,18 @@ private fun SuggestionHeader(review: SuggestionReview) {
         if (review.otherCurrency) {
             Hint(stringResource(R.string.ai_review_other_currency), "ai_review_other_currency", announce = true)
         }
+    }
+}
+
+@Composable
+private fun ReferenceText(label: String, text: String, tag: String) {
+    Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag(tag)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

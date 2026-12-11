@@ -5,7 +5,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Sugerencias de movimientos a partir de texto (015). Nada se guarda en disco: la cuota y las pendientes viven en
+ * Sugerencias de movimientos a partir de texto (015) o de la foto de un recibo (017). Nada se guarda en disco: la cuota y las pendientes viven en
  * memoria y siempre salen del backend. Sin conexión, todo devuelve [AiSuggestionFailure.Offline] sin llamar.
  */
 interface AiSuggestionsRepository {
@@ -21,6 +21,9 @@ interface AiSuggestionsRepository {
 
     /** Pide una sugerencia para [text] (RF-02); si sale bien, se añade a las pendientes y se actualiza la cuota. */
     suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion>
+
+    /** Pide una sugerencia de gasto a partir de la foto de un recibo ya preparada (RF-02 de la 017); igual que [suggest]. */
+    suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion>
 
     /**
      * Crea el movimiento con los valores revisados (RF-07). Es idempotente en el backend: reintentar tras un fallo de

@@ -25,10 +25,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -57,7 +59,7 @@ class AiTextLifecycleTest {
         val suggestion = AiSuggestion(
             id = "s-1", type = MovementType.EXPENSE, amount = Money(12_500, "CLP"), categoryId = null, tagId = null,
             date = LocalDate.now(), title = "Almuerzo", confidence = 0.9, expiresAt = Instant.now().plusSeconds(3600),
-            rawText = "almuerzo 12500",
+            input = SuggestionInput.Text("almuerzo 12500"),
         )
         val usageFlow = MutableStateFlow<AiUsage?>(AiUsage(30, 1, 29, Instant.now().plusSeconds(3600)))
         var suggestions = 0
@@ -69,6 +71,8 @@ class AiTextLifecycleTest {
             suggestions++
             return AiSuggestionResult.Success(suggestion)
         }
+        override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
+            error("No se usa")
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement):
             AiSuggestionResult<Movement> = AiSuggestionResult.Failure(AiSuggestionFailure.Unknown)
         override suspend fun discard(familyId: String, suggestionId: String) = AiSuggestionResult.Success(Unit)

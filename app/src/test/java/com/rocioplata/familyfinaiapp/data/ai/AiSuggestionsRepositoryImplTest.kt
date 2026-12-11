@@ -4,6 +4,8 @@ import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
@@ -115,6 +117,13 @@ class AiSuggestionsRepositoryImplTest {
             """"tagId":null,"paymentMethodId":"p-1","title":"Almuerzo","note":null,""" +
             """"occurredOn":"2026-12-08T15:00:00.000Z","createdAt":"2026-12-08T15:00:00.000Z"}"""
 
+    private fun receiptJson(id: String) =
+        """{"id":"$id","source":"RECEIPT","type":"EXPENSE","amount":{"amount":34990,"currency":"CLP"},""" +
+            """"categoryId":null,"tagId":null,"occurredOn":"2026-12-08T15:00:00.000Z","title":"Lider",""" +
+            """"confidence":0.6,"expiresAt":"2026-12-09T15:00:00.000Z","merchantName":"Lider"}"""
+
+    private val receipt = ReceiptImage(byteArrayOf(1, 2, 3))
+
     private val reviewed = NewMovement(Money(12_000, "CLP"), "c-1", null, "p-1", "Almuerzo", null, today)
 
     private fun error(status: HttpStatusCode, code: String) = status to """{"error":"$code"}"""
@@ -153,6 +162,7 @@ class AiSuggestionsRepositoryImplTest {
         assertEquals(offline, env.repository.refreshUsage("f-1"))
         assertEquals(offline, env.repository.refreshPending("f-1"))
         assertEquals(offline, env.repository.suggest("f-1", "texto"))
+        assertEquals(offline, env.repository.suggestFromReceipt("f-1", receipt))
         assertEquals(offline, env.repository.confirm("f-1", "s-1", reviewed))
         assertEquals(offline, env.repository.discard("f-1", "s-1"))
         assertEquals(emptyList<Pair<HttpMethod, String>>(), env.backend.requests)
@@ -208,6 +218,77 @@ class AiSuggestionsRepositoryImplTest {
         env.repository.suggest("f-1", "almuerzo 12000")
 
         assertNull(env.repository.pending("f-1").first())
+    }
+
+    @Test
+    fun recibo_añadeALaListaCargadaYConsultaLaCuota() = runTest {
+        val env = loaded()
+        env.backend.responder = { m, p ->
+            if (m == HttpMethod.Post && p.endsWith("/receipt")) HttpStatusCode.Created to receiptJson("r-1") else null
+        }
+        env.backend.usage = """{"limit":30,"used":5,"remaining":25,"resetsAt":"$resetsAt"}"""
+
+        val result = env.repository.suggestFromReceipt("f-1", receipt)
+
+        assertEquals(SuggestionInput.Receipt("Lider"), (result as AiSuggestionResult.Success).value.input)
+        assertEquals(listOf("s-1", "s-2", "r-1"), env.ids())
+        assertEquals(25, env.repository.usage.first()?.remaining)
+        assertEquals(HttpMethod.Post to "/families/f-1/suggestions/receipt", env.backend.requests.first())
+    }
+
+    @Test
+    fun reciboConCuotaAgotada_dejaLaCuotaEnCero() = runTest {
+        val env = loaded()
+        env.repository.refreshUsage("f-1")
+        env.backend.responder = { m, p ->
+            if (m == HttpMethod.Post && p.endsWith("/receipt")) {
+                HttpStatusCode.TooManyRequests to
+                    """{"error":"AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED","details":{"resetsAt":"2026-12-09T04:00:00.000Z"}}"""
+            } else {
+                null
+            }
+        }
+
+        env.repository.suggestFromReceipt("f-1", receipt)
+
+        assertEquals(AiUsage(30, 30, 0, Instant.parse("2026-12-09T04:00:00Z")), env.repository.usage.first())
+        assertEquals(listOf("s-1", "s-2"), env.ids())
+    }
+
+    @Test
+    fun reciboIlegible_noTocaLaLista() = runTest {
+        val env = loaded()
+        env.backend.responder = { m, p ->
+            if (m == HttpMethod.Post && p.endsWith("/receipt")) {
+                error(HttpStatusCode.BadRequest, "AI_ASSISTANCE.UNREADABLE_RECEIPT")
+            } else {
+                null
+            }
+        }
+
+        assertEquals(
+            AiSuggestionResult.Failure(AiSuggestionFailure.UnreadableReceipt),
+            env.repository.suggestFromReceipt("f-1", receipt),
+        )
+        assertEquals(listOf("s-1", "s-2"), env.ids())
+    }
+
+    @Test
+    fun reciboQueLlegaTrasTerminarLaSesion_noSeAñade() = runTest {
+        val env = loaded()
+        env.backend.gate = CompletableDeferred()
+        env.backend.responder = { m, p ->
+            if (m == HttpMethod.Post && p.endsWith("/receipt")) HttpStatusCode.Created to receiptJson("r-1") else null
+        }
+        val sent = async { env.repository.suggestFromReceipt("f-1", receipt) }
+        yield()
+
+        env.repository.clear()
+        env.backend.gate?.complete(Unit)
+        sent.await()
+
+        assertNull(env.repository.pending("f-1").first())
+        assertNull(env.repository.usage.first())
     }
 
     @Test

@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
 import com.rocioplata.familyfinaiapp.domain.money.Money
@@ -160,7 +161,7 @@ class AiTextContentTest {
         val suggestion = AiSuggestion(
             id = "s-1", type = MovementType.EXPENSE, amount = Money(12_500, "CLP"), categoryId = null, tagId = null,
             date = LocalDate.now(), title = null, confidence = 0.5, expiresAt = Instant.now().plusSeconds(3600),
-            rawText = "almuerzo",
+            input = SuggestionInput.Text("almuerzo"),
         )
         val reviewing = AiReviewing(suggestion, MovementPrefill.fromSuggestion(suggestion, "CLP", LocalDate.now()), ReviewOrigin.TEXT, 1)
         show(AiTextUiState(text = "almuerzo", reviewing = reviewing, confirmingDiscard = true))

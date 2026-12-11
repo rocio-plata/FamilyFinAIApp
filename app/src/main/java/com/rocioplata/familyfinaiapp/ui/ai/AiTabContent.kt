@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.ui.movements.formattedFor
 import java.time.Instant
@@ -154,6 +155,7 @@ fun AiTabContent(
 @Composable
 private fun PendingRow(suggestion: AiSuggestion, now: Instant, busy: Boolean, actions: AiTabActions) {
     val openLabel = stringResource(R.string.ai_tab_open_label)
+    val label = suggestionLabel(suggestion)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -164,7 +166,7 @@ private fun PendingRow(suggestion: AiSuggestion, now: Instant, busy: Boolean, ac
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = suggestion.rawText,
+                text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -184,9 +186,16 @@ private fun PendingRow(suggestion: AiSuggestion, now: Instant, busy: Boolean, ac
             enabled = !busy,
             modifier = Modifier.testTag("ai_tab_discard_${suggestion.id}"),
         ) {
-            Icon(Icons.Filled.Close, stringResource(R.string.ai_tab_discard_description, suggestion.rawText))
+            Icon(Icons.Filled.Close, stringResource(R.string.ai_tab_discard_description, label))
         }
     }
+}
+
+/** El texto escrito o «Recibo · <comercio>» (RF-08 de la 017). */
+@Composable
+private fun suggestionLabel(suggestion: AiSuggestion): String = when (val input = suggestion.input) {
+    is SuggestionInput.Text -> input.rawText
+    is SuggestionInput.Receipt -> stringResource(R.string.ai_tab_receipt_label, input.merchantName)
 }
 
 @Composable

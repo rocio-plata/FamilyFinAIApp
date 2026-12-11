@@ -8,6 +8,8 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -17,12 +19,16 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
@@ -53,13 +59,11 @@ class AiSuggestionsRemoteDataSource(
             client.get { familyUrl(familyId, "ai-usage"); applyTimeouts(REQUEST_TIMEOUT_MS) }
         }) { dto: UsageDto -> dto.toDomain()?.let { AiSuggestionResult.Success(it) } ?: invalidData() }
 
-    /** Pendientes de la persona; las de recibo (016) y las mal formadas se omiten. */
+    /** Pendientes de la persona, de texto y de recibo (RF-08 de la 017); las de otro origen o mal formadas se omiten. */
     suspend fun pending(familyId: String): AiSuggestionResult<List<AiSuggestion>> =
         send(HttpStatusCode.OK, request = {
             client.get { familyUrl(familyId, "suggestions"); applyTimeouts(REQUEST_TIMEOUT_MS) }
-        }) { dtos: List<SuggestionDto> ->
-            AiSuggestionResult.Success(dtos.filter { it.source == SOURCE_TEXT }.mapNotNull { it.toDomain() })
-        }
+        }) { dtos: List<SuggestionDto> -> AiSuggestionResult.Success(dtos.mapNotNull { it.toDomain() }) }
 
     /** La IA puede tardar más que el resto de llamadas: tiene su propio tiempo máximo. */
     suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> {
@@ -68,6 +72,35 @@ class AiSuggestionsRemoteDataSource(
             client.post { familyUrl(familyId, "suggestions", "text"); jsonBody(body, SUGGEST_TIMEOUT_MS) }
         }) { dto: SuggestionDto ->
             dto.takeIf { it.source == SOURCE_TEXT }?.toDomain()?.let { AiSuggestionResult.Success(it) } ?: invalidData()
+        }
+    }
+
+    /**
+     * Envía la foto ya preparada (RF-03 de la 017) en el campo `file`, como JPEG y con un nombre genérico: el nombre
+     * original no sale del dispositivo. Leer un recibo tarda más que un texto: tiene su propio tiempo máximo.
+     */
+    suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> {
+        val body = MultiPartFormDataContent(
+            formData {
+                append(
+                    RECEIPT_FIELD,
+                    image.bytes,
+                    Headers.build {
+                        append(HttpHeaders.ContentType, ContentType.Image.JPEG.toString())
+                        append(HttpHeaders.ContentDisposition, "filename=\"$RECEIPT_FILE_NAME\"")
+                    },
+                )
+            },
+        )
+        return send(HttpStatusCode.Created, request = {
+            client.post {
+                familyUrl(familyId, "suggestions", "receipt")
+                setBody(body)
+                applyTimeouts(RECEIPT_TIMEOUT_MS)
+            }
+        }) { dto: SuggestionDto ->
+            dto.takeIf { it.source == SOURCE_RECEIPT }?.toDomain()?.let { AiSuggestionResult.Success(it) }
+                ?: invalidData()
         }
     }
 
@@ -188,6 +221,9 @@ class AiSuggestionsRemoteDataSource(
             code == "AI_ASSISTANCE.PROVIDER_UNAVAILABLE" || response.status == HttpStatusCode.ServiceUnavailable ->
                 AiSuggestionFailure.ProviderUnavailable
             code == "AI_ASSISTANCE.UNPARSEABLE_TEXT" -> AiSuggestionFailure.Unparseable
+            code == "AI_ASSISTANCE.UNREADABLE_RECEIPT" -> AiSuggestionFailure.UnreadableReceipt
+            code == "AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE" || response.status == HttpStatusCode.PayloadTooLarge ->
+                AiSuggestionFailure.UnsupportedImage
             code in GONE_CODES -> AiSuggestionFailure.Gone
             code == "AI_ASSISTANCE.CATEGORY_REQUIRED" -> AiSuggestionFailure.CategoryRequired
             response.status == HttpStatusCode.Unauthorized -> AiSuggestionFailure.Unauthorized
@@ -202,6 +238,7 @@ class AiSuggestionsRemoteDataSource(
         this != null && MOVEMENT_PREFIXES.any { startsWith(it) }
 
     private fun SuggestionDto.toDomain(): AiSuggestion? {
+        val suggestionInput = inputOf() ?: return null
         val suggestedType = movementTypeOf(type) ?: return null
         if (id.isBlank() || amount.amount < 0 || !Money.isKnown(amount.currency)) return null
         if (confidence !in 0.0..1.0) return null
@@ -217,8 +254,17 @@ class AiSuggestionsRemoteDataSource(
             title = title?.takeIf { it.isNotBlank() },
             confidence = confidence,
             expiresAt = expires,
-            rawText = rawInput ?: return null,
+            input = suggestionInput,
         )
+    }
+
+    /** Texto con `rawInput`; recibo con su comercio (o el concepto, o «Comercio desconocido» como el backend). */
+    private fun SuggestionDto.inputOf(): SuggestionInput? = when (source) {
+        SOURCE_TEXT -> rawInput?.let(SuggestionInput::Text)
+        SOURCE_RECEIPT -> SuggestionInput.Receipt(
+            merchantName?.takeIf { it.isNotBlank() } ?: title?.takeIf { it.isNotBlank() } ?: UNKNOWN_MERCHANT,
+        )
+        else -> null
     }
 
     private fun UsageDto.toDomain(): AiUsage? {
@@ -245,6 +291,7 @@ class AiSuggestionsRemoteDataSource(
         val confidence: Double,
         val expiresAt: String,
         val rawInput: String? = null,
+        val merchantName: String? = null,
     ) {
         override fun toString(): String = "SuggestionDto(id=$id)"
     }
@@ -260,6 +307,10 @@ class AiSuggestionsRemoteDataSource(
 
     private companion object {
         const val SOURCE_TEXT = "TEXT"
+        const val SOURCE_RECEIPT = "RECEIPT"
+
+        // El mismo texto que pone el backend cuando la IA no reconoce el comercio.
+        const val UNKNOWN_MERCHANT = "Comercio desconocido"
         val MOVEMENT_PREFIXES = listOf("FINANCIAL_TRACKING.", "FINANCIAL.", "SHARED.")
         val GONE_CODES = setOf(
             "AI_ASSISTANCE.SUGGESTION_EXPIRED",
@@ -271,5 +322,10 @@ class AiSuggestionsRemoteDataSource(
 
         // El backend espera al proveedor de IA hasta 15 s antes de responder 503; se deja margen para la red.
         const val SUGGEST_TIMEOUT_MS = 30_000L
+
+        // El backend espera al proveedor de recibos hasta 30 s; la subida de la imagen suma tiempo.
+        const val RECEIPT_TIMEOUT_MS = 60_000L
+        const val RECEIPT_FIELD = "file"
+        const val RECEIPT_FILE_NAME = "receipt.jpg"
     }
 }

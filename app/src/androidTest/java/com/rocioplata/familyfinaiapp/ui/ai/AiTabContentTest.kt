@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
 import com.rocioplata.familyfinaiapp.domain.money.Money
@@ -40,7 +41,7 @@ class AiTabContentTest {
     private fun suggestion(id: String, minutes: Long, text: String = "texto $id") = AiSuggestion(
         id = id, type = MovementType.EXPENSE, amount = Money(12_500, "CLP"), categoryId = null, tagId = null,
         date = LocalDate.of(2026, 12, 8), title = null, confidence = 0.5, expiresAt = now.plusSeconds(minutes * 60),
-        rawText = text,
+        input = SuggestionInput.Text(text),
     )
 
     private fun show(state: AiTabUiState) = rule.setContent {

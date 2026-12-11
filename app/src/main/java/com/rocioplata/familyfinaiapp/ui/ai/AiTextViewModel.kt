@@ -239,6 +239,7 @@ class AiTextViewModel(
         AiSuggestionFailure.InvalidData -> MovementFailure.InvalidData
         AiSuggestionFailure.Unauthorized -> MovementFailure.Unauthorized
         AiSuggestionFailure.Gone, AiSuggestionFailure.Unparseable, AiSuggestionFailure.ProviderUnavailable,
+        AiSuggestionFailure.UnreadableReceipt, AiSuggestionFailure.UnsupportedImage, AiSuggestionFailure.UnreadableImage,
         is AiSuggestionFailure.UsageLimit, AiSuggestionFailure.Unknown,
         -> MovementFailure.Unknown
     }

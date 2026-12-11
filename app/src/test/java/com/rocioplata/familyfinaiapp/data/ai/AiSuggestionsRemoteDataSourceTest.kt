@@ -2,19 +2,23 @@ package com.rocioplata.familyfinaiapp.data.ai
 
 import com.rocioplata.familyfinaiapp.data.network.SessionAuth
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.session.RefreshOutcome
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -22,6 +26,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
@@ -37,6 +42,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.time.Clock
@@ -64,7 +70,7 @@ class AiSuggestionsRemoteDataSourceTest {
         title = "Farmacia",
         confidence = 0.8,
         expiresAt = Instant.parse("2026-12-09T15:00:00Z"),
-        rawText = "18500 farmacia",
+        input = SuggestionInput.Text("18500 farmacia"),
     )
 
     private val reviewed = NewMovement(
@@ -102,11 +108,13 @@ class AiSuggestionsRemoteDataSourceTest {
         confidence: String = "0.8",
         expiresAt: String = "2026-12-09T15:00:00.000Z",
         rawInput: String? = "18500 farmacia",
+        merchantName: String? = null,
     ) = """{"id":"$id","familyId":"f-1","requestedBy":"u-1","status":"PENDING","source":"$source",""" +
         """"type":"$type","amount":{"amount":$amount,"currency":"$currency"},""" +
         """"categoryId":${categoryId.json()},"tagId":null,"occurredOn":"$occurredOn",""" +
         """"title":${title.json()},"confidence":$confidence,"expiresAt":"$expiresAt"""" +
-        (rawInput?.let { ""","rawInput":"$it"""" } ?: "") + "}"
+        (rawInput?.let { ""","rawInput":"$it"""" } ?: "") +
+        (merchantName?.let { ""","merchantName":"$it"""" } ?: "") + "}"
 
     private fun movementJson(occurredOn: String = "2026-12-07T15:00:00.000Z") =
         """{"id":"m-1","type":"EXPENSE","amount":{"amount":18000,"currency":"CLP"},"categoryId":"c-2",""" +
@@ -142,10 +150,18 @@ class AiSuggestionsRemoteDataSourceTest {
     }
 
     @Test
-    fun pendientes_omitenLasDeReciboYLasMalFormadas() = runTest {
+    fun pendientes_incluyenLasDeReciboYOmitenLasMalFormadas() = runTest {
         val body = "[" + listOf(
             suggestionJson(),
-            suggestionJson(id = "receipt", source = "RECEIPT", rawInput = null),
+            suggestionJson(
+                id = "receipt",
+                source = "RECEIPT",
+                rawInput = null,
+                title = "Lider",
+                merchantName = "Lider Express",
+            ),
+            suggestionJson(id = "text-without-input", rawInput = null),
+            suggestionJson(id = "other-source", source = "VOICE"),
             suggestionJson(id = "bad-type", type = "TRANSFER"),
             suggestionJson(id = "bad-date", expiresAt = "mañana"),
         ).joinToString(",") + "]"
@@ -153,8 +169,120 @@ class AiSuggestionsRemoteDataSourceTest {
 
         val result = source.pending("f-1")
 
-        assertEquals(listOf(suggestion), result.value())
+        val receipt = suggestion.copy(id = "receipt", title = "Lider", input = SuggestionInput.Receipt("Lider Express"))
+        assertEquals(listOf(suggestion, receipt), result.value())
         assertEquals("/families/f-1/suggestions", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun pendienteDeReciboSinComercio_usaElConceptoOComercioDesconocido() = runTest {
+        val body = "[" + listOf(
+            suggestionJson(id = "with-title", source = "RECEIPT", rawInput = null, title = "Farmacia"),
+            suggestionJson(id = "blank", source = "RECEIPT", rawInput = null, title = null, merchantName = " "),
+        ).joinToString(",") + "]"
+
+        val inputs = replying(HttpStatusCode.OK, body).pending("f-1").value().map { it.input }
+
+        assertEquals(
+            listOf(SuggestionInput.Receipt("Farmacia"), SuggestionInput.Receipt("Comercio desconocido")),
+            inputs,
+        )
+    }
+
+    @Test
+    fun recibo_enviaLaImagenEnElCampoFileComoJpegConNombreGenerico() = runTest {
+        val bytes = "JPEG-BYTES".toByteArray()
+        val source = replying(
+            HttpStatusCode.Created,
+            suggestionJson(source = "RECEIPT", rawInput = null, title = "Lider", merchantName = "Lider Express"),
+        )
+
+        val result = source.suggestFromReceipt("f-1", ReceiptImage(bytes))
+
+        assertEquals(
+            suggestion.copy(title = "Lider", input = SuggestionInput.Receipt("Lider Express")),
+            result.value(),
+        )
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/families/f-1/suggestions/receipt", request.url.encodedPath)
+        assertEquals("Bearer tok", request.headers[HttpHeaders.Authorization])
+        assertTrue(request.body.contentType!!.match(ContentType.MultiPart.FormData))
+        val body = String(request.body.toByteArray(), Charsets.ISO_8859_1)
+        assertEquals(1, Regex("Content-Disposition").findAll(body).count())
+        assertTrue(body, body.contains("name=file"))
+        assertTrue(body, body.contains("filename=\"receipt.jpg\""))
+        assertTrue(body, body.contains("Content-Type: image/jpeg"))
+        assertTrue(body, body.contains("JPEG-BYTES"))
+    }
+
+    @Test
+    fun recibo_trasRenovarLaSesion_seReenviaEntero() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(
+            MockEngine { request ->
+                bodies += String(request.body.toByteArray(), Charsets.ISO_8859_1)
+                if (request.headers[HttpHeaders.Authorization] == "Bearer old") {
+                    respond("", HttpStatusCode.Unauthorized, jsonHeaders)
+                } else {
+                    val json = suggestionJson(source = "RECEIPT", rawInput = null, merchantName = "Lider")
+                    respond(json, HttpStatusCode.Created, jsonHeaders)
+                }
+            },
+        ) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            install(HttpTimeout)
+            install(SessionAuth) {
+                accessToken = { "old" }
+                refresh = { RefreshOutcome.Refreshed("new") }
+            }
+        }
+        val source = AiSuggestionsRemoteDataSource(client, "http://localhost:3000/", dates)
+
+        val result = source.suggestFromReceipt("f-1", ReceiptImage("JPEG-BYTES".toByteArray()))
+
+        assertEquals(SuggestionInput.Receipt("Lider"), result.value().input)
+        assertEquals(2, bodies.size)
+        assertTrue(bodies.all { it.contains("JPEG-BYTES") })
+    }
+
+    @Test
+    fun recibo_noAceptaUnaRespuestaDeTexto() = runTest {
+        val source = replying(HttpStatusCode.Created, suggestionJson())
+
+        val result = source.suggestFromReceipt("f-1", ReceiptImage(byteArrayOf(1)))
+
+        assertEquals(AiSuggestionFailure.InvalidData, result.failure())
+    }
+
+    @Test
+    fun recibo_fallosDelBackendYDeRed() = runTest {
+        val image = ReceiptImage(byteArrayOf(1))
+        val cases = listOf(
+            replying(HttpStatusCode.BadRequest, error("AI_ASSISTANCE.UNREADABLE_RECEIPT")) to
+                AiSuggestionFailure.UnreadableReceipt,
+            replying(HttpStatusCode.BadRequest, error("AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE")) to
+                AiSuggestionFailure.UnsupportedImage,
+            replying(HttpStatusCode.PayloadTooLarge) to AiSuggestionFailure.UnsupportedImage,
+            replying(
+                HttpStatusCode.TooManyRequests,
+                error("AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED", """{"resetsAt":"2026-12-09T03:00:00.000Z"}"""),
+            ) to AiSuggestionFailure.UsageLimit(Instant.parse("2026-12-09T03:00:00Z")),
+            replying(HttpStatusCode.ServiceUnavailable, error("AI_ASSISTANCE.PROVIDER_UNAVAILABLE")) to
+                AiSuggestionFailure.ProviderUnavailable,
+            source { throw IOException("sin red") } to AiSuggestionFailure.Network,
+        )
+
+        cases.forEach { (source, expected) ->
+            assertEquals(expected.toString(), expected, source.suggestFromReceipt("f-1", image).failure())
+        }
+    }
+
+    @Test
+    fun sugerirTexto_noAceptaUnaRespuestaDeRecibo() = runTest {
+        val source = replying(HttpStatusCode.Created, suggestionJson(source = "RECEIPT", merchantName = "Lider"))
+
+        assertEquals(AiSuggestionFailure.InvalidData, source.suggest("f-1", "texto").failure())
     }
 
     @Test
@@ -264,6 +392,17 @@ class AiSuggestionsRemoteDataSourceTest {
     fun codigosDeIa_seTraducen() = runTest {
         val cases = listOf(
             Triple(HttpStatusCode.BadRequest, "AI_ASSISTANCE.UNPARSEABLE_TEXT", AiSuggestionFailure.Unparseable),
+            Triple(
+                HttpStatusCode.BadRequest,
+                "AI_ASSISTANCE.UNREADABLE_RECEIPT",
+                AiSuggestionFailure.UnreadableReceipt,
+            ),
+            Triple(
+                HttpStatusCode.BadRequest,
+                "AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE",
+                AiSuggestionFailure.UnsupportedImage,
+            ),
+            Triple(HttpStatusCode.PayloadTooLarge, "FST_REQ_FILE_TOO_LARGE", AiSuggestionFailure.UnsupportedImage),
             Triple(
                 HttpStatusCode.ServiceUnavailable,
                 "AI_ASSISTANCE.PROVIDER_UNAVAILABLE",
