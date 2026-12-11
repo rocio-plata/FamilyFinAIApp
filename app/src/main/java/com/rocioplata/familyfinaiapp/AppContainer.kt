@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.rocioplata.familyfinaiapp.data.ai.AiSuggestionsRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.ai.AiSuggestionsRepositoryImpl
+import com.rocioplata.familyfinaiapp.data.ai.AndroidReceiptImagePreparer
+import com.rocioplata.familyfinaiapp.data.ai.ReceiptFiles
 import com.rocioplata.familyfinaiapp.data.auth.AuthRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.auth.AuthRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.budgets.BudgetsLocalDataSource
@@ -39,6 +41,7 @@ import com.rocioplata.familyfinaiapp.data.profile.ProfileRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
 import com.rocioplata.familyfinaiapp.domain.auth.AuthRepository
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsRepository
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
@@ -57,6 +60,10 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 private val Context.headerCacheStore: DataStore<Preferences> by preferencesDataStore(name = HEADER_CACHE_NAME)
@@ -191,6 +198,17 @@ class AppContainer(context: Context) {
             sessionProvider = sessionManager,
             connectivity = connectivityObserver,
         )
+    }
+
+    /** Fotos temporales de la cámara para «Recibo» (017). */
+    val receiptFiles = ReceiptFiles(context)
+
+    /** Reduce y limpia la foto del recibo antes de enviarla (017). */
+    val receiptImagePreparer: ReceiptImagePreparer by lazy { AndroidReceiptImagePreparer(context) }
+
+    init {
+        // Borra las fotos que dejara un proceso terminado con la cámara abierta (RF-10 de la 017).
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { receiptFiles.clear() }
     }
 
     val aiSuggestionsRepository: AiSuggestionsRepository by lazy {

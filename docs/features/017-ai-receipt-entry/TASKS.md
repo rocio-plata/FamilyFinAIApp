@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-11):** T-01 a T-03 hechas.
+**Estado (2026-12-11):** T-01 a T-05 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -48,19 +48,19 @@ la persona lo pide.
 
 ## Imagen en el dispositivo
 
-- [ ] **T-04 · Archivos temporales y `FileProvider`**
+- [x] **T-04 · Archivos temporales y `FileProvider`**
   - **Cubre:** RF-10 · CA-10, CA-13 · **Depende de:** —
   - **Alcance:** `data/ai/ReceiptFiles.kt`: carpeta `cacheDir/receipts/`, archivo nuevo para la cámara, su URI con el `FileProvider`, borrar un archivo y vaciar la carpeta. `AndroidManifest.xml`: `<provider>` `androidx.core.content.FileProvider` con autoridad `${applicationId}.receipts`, no exportado, `grantUriPermissions`; `res/xml/receipt_file_paths.xml` limitado a `cache/receipts/`. `AppContainer`: vaciar la carpeta al arrancar en una corrutina de E/S.
   - **Validación:** instrumentado nuevo `ReceiptFilesTest`: el archivo se crea dentro de `receipts/`, el URI es `content://…receipts/…` y se puede abrir con `ContentResolver`, borrar y vaciar funcionan. `assembleDebug` y manifiesto fusionado sin permisos nuevos.
   - **Hecho cuando:** los tests y la comprobación del manifiesto pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `ReceiptCaptureFiles` (dominio, `newCaptureUri`/`delete`) y `data/ai/ReceiptFiles.kt` (además `clear`); `delete` ignora URIs que no sean del proveedor. `<provider>` con autoridad `${applicationId}.receipts`, no exportado y con `grantUriPermissions`; `receipt_file_paths.xml` solo con `cache-path` `receipts/`. `AppContainer` crea `receiptFiles` y lo vacía al arrancar en una corrutina de `Dispatchers.IO`. `ReceiptFilesTest`: 5 tests, 0 fallos (archivo vacío `capture-*` en `receipts/` con URI `content://com.rocioplata.familyfinaiapp.receipts/…`; escribir y leer por el URI con `ContentResolver`; borrar solo ese; ignorar un `file://` y un URI de otra autoridad; vaciar). Manifiesto fusionado de debug: solo `INTERNET`, `ACCESS_NETWORK_STATE` y el permiso interno de AndroidX, sin `CAMERA` ni de almacenamiento. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2055 tests JVM, 0 fallos; lint con 25 avisos, los mismos que en T-01 a T-03 y ninguno en archivos de la 017 (dos `UseKtx` de `Uri.parse` en los archivos nuevos se corrigieron con `toUri()`). Instrumentados del paquete `data.ai` en `Pixel_9` (API 37): 11 tests, 0 fallos.
 
-- [ ] **T-05 · Preparar la imagen**
+- [x] **T-05 · Preparar la imagen**
   - **Cubre:** RF-03 · CA-03, CA-11 · **Depende de:** T-01
   - **Alcance:** interfaz `ReceiptImagePreparer` en `domain/ai/ReceiptImage.kt` (`prepare(uri)` → `ReceiptImage` o `UnreadableImage`) y `data/ai/AndroidReceiptImagePreparer.kt`: `ImageDecoder` con la orientación aplicada, lado mayor a 2048 px sin ampliar, JPEG calidad 85; si pasa de 9 MB, 1600 px y calidad 75; si sigue o no se decodifica (incluido un archivo vacío de la cámara), `UnreadableImage`. En `Dispatchers.Default` y cancelable. Se crea en `AppContainer`.
   - **Validación:** instrumentado nuevo `AndroidReceiptImagePreparerTest` con imágenes generadas en el test: JPEG de 4000×3000 con EXIF de rotación 90° y GPS → JPEG < 10 MB, lado mayor 2048, ancho y alto intercambiados según la rotación, sin etiquetas GPS ni de dispositivo (`android.media.ExifInterface`); imagen pequeña no se amplía; PNG y WebP se aceptan; archivo vacío y bytes basura → `UnreadableImage`; el archivo original no cambia.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `ReceiptImagePreparer` (dominio, `fun interface`) y `AndroidReceiptImagePreparer` (`ImageDecoder` con asignador por software, `setTargetSize` sin ampliar sobre el tamaño ya orientado, recodificación JPEG desde el `Bitmap`, `withContext(Dispatchers.Default)` y `ensureActive` entre intentos; `IOException`, `SecurityException` e `IllegalArgumentException` → `UnreadableImage`); `AppContainer.receiptImagePreparer`. `AndroidReceiptImagePreparerTest`: 6 tests, 0 fallos (4000×3000 con rotación 90°, GPS, fabricante y modelo → JPEG de 1536×2048 < 10 MB con los colores girados, sin GPS ni dispositivo y orientación normal, original intacto; 800×600 no se amplía; PNG y WebP salen como JPEG; sobre el límite se reintenta a 1600 px; sin caber tampoco → `UnreadableImage`; vacío, basura e inexistente → `UnreadableImage`). Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2055 tests JVM, 0 fallos; lint con 25 avisos, los mismos que en T-01 a T-03 y ninguno en archivos de la 017 (dos `UseKtx` de `Uri.parse` en los archivos nuevos se corrigieron con `toUri()`). Instrumentados del paquete `data.ai` en `Pixel_9` (API 37): 11 tests, 0 fallos.
 
 ## Estado y revisión
 
