@@ -85,6 +85,8 @@ data class AiTextUiState(
     val text: String = "",
     val usage: AiUsageState = AiUsageState.Loading,
     val isSuggesting: Boolean = false,
+    /** La sugerencia en curso es la del recibo (solo cambia dónde se ve el indicador; [isSuggesting] también es true). */
+    val isSuggestingReceipt: Boolean = false,
     /** Revisión abierta encima del texto; nula mientras se escribe. */
     val reviewing: AiReviewing? = null,
     /** Se abrió desde la lista y aún se busca la sugerencia. */

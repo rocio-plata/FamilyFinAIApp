@@ -158,19 +158,20 @@ class AiTextViewModel(
         val current = state.value
         val receipt = current.receipt
         if (receipt == null || !current.canSuggestReceipt || current.reviewing != null) return
-        if (!state.compareAndSet(current, current.copy(isSuggesting = true, notice = null))) return
+        if (!state.compareAndSet(current, current.copy(isSuggesting = true, isSuggestingReceipt = true, notice = null))) return
         viewModelScope.launch {
             val result = guarded { repository.suggestFromReceipt(familyId, receipt.image) }
             when (result) {
                 is AiSuggestionResult.Success -> state.update {
                     it.copy(
                         isSuggesting = false,
+                        isSuggestingReceipt = false,
                         reviewing = reviewingOf(result.value, ReviewOrigin.TEXT, receiptImage = receipt.image),
                     )
                 }
                 is AiSuggestionResult.Failure -> {
                     val notice = AiTextNotice.Failure(result.failure, canRetryReceipt = result.failure in RETRYABLE)
-                    state.update { it.copy(isSuggesting = false, notice = notice) }
+                    state.update { it.copy(isSuggesting = false, isSuggestingReceipt = false, notice = notice) }
                     if (result.failure == AiSuggestionFailure.Movement(MovementFailure.NotAllowed)) onInsufficientRole()
                 }
             }
@@ -338,7 +339,7 @@ class AiTextViewModel(
     private suspend fun <T> guarded(block: suspend () -> AiSuggestionResult<T>): AiSuggestionResult<T> = try {
         block()
     } catch (e: CancellationException) {
-        state.update { it.copy(isSuggesting = false, isDiscarding = false) }
+        state.update { it.copy(isSuggesting = false, isSuggestingReceipt = false, isDiscarding = false) }
         throw e
     }
 

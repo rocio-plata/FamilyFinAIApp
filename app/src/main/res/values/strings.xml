@@ -160,6 +160,16 @@
     <string name="ai_tab_retry">Reintentar</string>
     <string name="ai_tab_open_label">Revisar</string>
     <string name="ai_tab_discard_description">Descartar la sugerencia «%1$s»</string>
+    <string name="ai_receipt_button">Recibo</string>
+    <string name="ai_receipt_take_photo">Tomar foto</string>
+    <string name="ai_receipt_pick_gallery">Elegir de la galería</string>
+    <string name="ai_receipt_suggest">Sugerir desde el recibo</string>
+    <string name="ai_receipt_suggesting">Leyendo el recibo…</string>
+    <string name="ai_receipt_preparing">Preparando la foto…</string>
+    <string name="ai_receipt_change">Cambiar foto</string>
+    <string name="ai_receipt_remove">Quitar</string>
+    <string name="ai_receipt_retry">Reintentar</string>
+    <string name="ai_receipt_privacy">La foto del recibo se envía a un servicio externo de IA para leerla: evita que salgan datos personales que no hagan falta. La foto que tomes no se guarda en la galería ni en este dispositivo.</string>
     <string name="receipt_photo_description">Foto del recibo</string>
     <string name="receipt_photo_enlarge">Ampliar</string>
     <string name="receipt_photo_close">Cerrar foto</string>

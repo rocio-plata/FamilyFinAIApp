@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-11):** T-01 a T-08 hechas.
+**Estado (2026-12-11):** T-01 a T-10 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -87,19 +87,19 @@ la persona lo pide.
 
 ## Pantalla y sistema
 
-- [ ] **T-09 · Cámara y galería**
+- [x] **T-09 · Cámara y galería**
   - **Cubre:** RF-01 · CA-01, CA-12, CA-13 · **Depende de:** T-04
   - **Alcance:** `ui/ai/ReceiptCapture.kt` (nuevo): `rememberReceiptPickers(onCaptureRequested, onCaptureResult, onPicked, onCameraUnavailable)` con `TakePicture` (URI de `ReceiptFiles`, guardado antes de lanzar) y `PickVisualMedia(ImageOnly)`; `isCameraAvailable(context)` sobre `MediaStore.ACTION_IMAGE_CAPTURE`; `ActivityNotFoundException` → cámara no disponible. `<queries>` con `android.media.action.IMAGE_CAPTURE` en el manifiesto.
   - **Validación:** instrumentado: el `Intent` de cada contrato (acción, `EXTRA_OUTPUT` con el URI del `FileProvider`, solo imágenes) y `isCameraAvailable` en el emulador. Manifiesto fusionado sin `CAMERA` ni permisos de almacenamiento.
   - **Hecho cuando:** los tests y la comprobación del manifiesto pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `ui/ai/ReceiptCapture.kt`: `rememberReceiptPickers(newCaptureUri, onCaptureRequested, onCaptureResult, onPicked, onCameraUnavailable)` devuelve `ReceiptPickers(takePhoto, pickFromGallery)`; «Tomar foto» crea el URI, lo entrega al ViewModel y después lanza `TakePicture`; una `ActivityNotFoundException` da la foto por cancelada (se borra el archivo) y vuelve a consultar la cámara. La galería usa `PickVisualMedia(ImageOnly)` (selector del sistema desde API 33, sin permisos). `isCameraAvailable` consulta `ACTION_IMAGE_CAPTURE`; `<queries>` del manifiesto con `android.media.action.IMAGE_CAPTURE`. Instrumentado `ReceiptCaptureTest` en `Pixel_9` (API 37), 5 tests en verde: `EXTRA_OUTPUT` es el URI `content://<paquete>.receipts/…` de `ReceiptFiles`; la galería lanza `ACTION_PICK_IMAGES` con `image/*`; el resultado elegido y el cancelado; el emulador tiene cámara; y el paquete instalado no pide `CAMERA`, `READ/WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` ni `READ_MEDIA_VISUAL_USER_SELECTED`. Manifiesto fusionado de debug: solo `INTERNET`, `ACCESS_NETWORK_STATE` y el `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` propio que añade AndroidX.
 
-- [ ] **T-10 · «Recibo», vista previa y aviso de privacidad**
+- [x] **T-10 · «Recibo», vista previa y aviso de privacidad**
   - **Cubre:** RF-01, RF-02, RF-04, RF-10 · CA-01, CA-02, CA-04, CA-10, CA-14 · **Depende de:** T-07, T-08
   - **Alcance:** `AiTextContent`: `OutlinedButton` «Recibo» (icono `ReceiptLong`) con `DropdownMenu` («Tomar foto» solo con `cameraAvailable`, «Elegir de la galería»); tarjeta de vista previa con miniatura reducida, «Sugerir desde el recibo» (desactivado con el motivo sin cuota), «Cambiar foto» y «Quitar»; indicador al preparar y al sugerir; aviso de privacidad de la imagen; acciones nuevas en `AiTextActions`. Cadenas nuevas.
   - **Validación:** tests de `AiTextContentTest`: menú con dos opciones y solo galería sin cámara; vista previa y sus acciones; botones desactivados al preparar y al sugerir y con la cuota agotada; aviso de privacidad; descripciones y áreas de 48 dp. Regresión: el resto de `AiTextContentTest` y «Dictar».
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-11. `AiTextContent` (parámetro `cameraAvailable`): sin foto, `OutlinedButton` «Recibo» (icono `ReceiptLong`) con un `DropdownMenu` («Tomar foto» solo con cámara, «Elegir de la galería»); con foto, tarjeta con la miniatura de 96 dp (amplía con `ReceiptPhotoDialog`), «Cambiar foto» (abre el mismo menú, anclado a él), «Quitar» y «Sugerir desde el recibo» como botón principal («Sugerir» pasa a contorno); bajo él, sin cuota, el motivo (`usageText`). Indicador «Preparando la foto…» y «Leyendo el recibo…» (en su botón; `AiTextUiState.isSuggestingReceipt` nuevo para no mostrarlo en «Sugerir»). El aviso de privacidad de la imagen está siempre bajo «Recibo». Un `AiTextNotice.Failure` con `canRetryReceipt` muestra el snackbar con «Reintentar» (`onRetryReceipt`). Acciones nuevas en `AiTextActions` y 10 cadenas `ai_receipt_*`. `AiTextContentTest` en `Pixel_9`: 10 tests nuevos (menú con dos opciones y solo galería sin cámara, con áreas de 48 dp; aviso de privacidad; vista previa con el texto conservado, «Foto del recibo», sugerir, cambiar y quitar; ampliar la miniatura; botones bloqueados al preparar y al sugerir; cuota agotada con motivo y «Registrar a mano»; «Reintentar» y recibo ilegible sin él); la clase, 23 tests en verde. Estabilizado al repetir la clase: «Reintentar» falló una vez en la ejecución de todo `ui.ai` (el teclado movía el snackbar; ahora el test lo cierra y espera a la acción); `cuotaAgotada_desactivaSugerirConElMotivoYOfreceRegistrarAMano` (015) falló 1 de 5 porque «Recibo» deja «Registrar a mano» bajo el teclado (ahora cierra el teclado y desplaza); y `conRevision_muestraElFormularioYLaConfirmacionDeDescartar` (015) falló 2 de 5 en su `@After` (`closeSoftKeyboard` esperaba el foco de la ventana con el diálogo abierto, `RootViewWithoutFocusException`; ahora ese test y `conTextoAlSalir_pideConfirmar` cierran su diálogo al terminar). Con los tres arreglos, la clase pasó 5 de 5 veces. Regresión: instrumentados de `ui.ai` (`AiTabContentTest`, `AiTextContentTest`, `AiTextLifecycleTest`, `RecognizeSpeechTest`, `ReceiptCaptureTest`), 43 tests, con solo ese fallo. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 24 avisos, ninguno nuevo ni en archivos de la 017. La pantalla aún no conecta los lanzadores: es T-11.
 
 - [ ] **T-11 · Conectar en la pantalla**
   - **Cubre:** RF-01, RF-02 · CA-01, CA-13 · **Depende de:** T-09, T-10
