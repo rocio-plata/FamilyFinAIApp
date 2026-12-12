@@ -17,15 +17,20 @@ import java.time.Instant
 
 /**
  * Entrada con estado de la pestaña «IA» (RF-01, RF-03, RF-09). [viewModelKey] lleva la sesión, la familia y su instancia
- * activa (`main-<generación>-ai-tab-<familia>-<activeFamilyInstance>`), como las demás pestañas.
+ * activa (`main-<generación>-ai-tab-<familia>-<activeFamilyInstance>`), como las demás pestañas; [highlightsViewModelKey]
+ * añade la moneda, como Presupuestos y Reportes, para «Lo destacado del mes» (018).
  */
 @Composable
 fun AiTabScreen(
     familyId: String,
+    currency: String?,
     viewModelKey: String,
+    highlightsViewModelKey: String,
     onOpenSuggestion: (suggestionId: String) -> Unit,
+    onOpenMovement: (movementId: String) -> Unit,
     onInsufficientRole: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAssistant: (() -> Unit)? = null,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: AiTabViewModel = viewModel(
@@ -41,8 +46,29 @@ fun AiTabScreen(
             }
         },
     )
+    val highlightsViewModel: HighlightsViewModel = viewModel(
+        key = highlightsViewModelKey,
+        factory = viewModelFactory {
+            initializer {
+                HighlightsViewModel(
+                    movements = container.movementsRepository,
+                    categories = container.categoriesRepository,
+                    budgets = container.budgetsRepository,
+                    familyId = familyId,
+                    currency = currency,
+                    dates = container.movementDates,
+                    connectivity = container.connectivityObserver,
+                    onInsufficientRole = onInsufficientRole,
+                )
+            }
+        },
+    )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
+    val highlights by highlightsViewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        viewModel.onStart()
+        highlightsViewModel.onStart()
+    }
     // El tiempo restante avanza mientras se mira la lista.
     val now by produceState(Instant.now()) {
         while (true) {
@@ -61,8 +87,11 @@ fun AiTabScreen(
             onDismissDiscard = viewModel::dismissDiscard,
             onRetry = viewModel::retry,
             onNoticeConsumed = viewModel::consumeNotice,
+            onOpenMovement = onOpenMovement,
+            onOpenAssistant = onOpenAssistant,
         ),
         modifier = modifier,
+        highlights = highlights,
     )
 }
 

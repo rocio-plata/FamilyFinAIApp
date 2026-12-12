@@ -159,9 +159,13 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
             } else {
                 AiTabScreen(
                     familyId = family.id,
+                    currency = family.currency,
                     // Como las demás pestañas: cambiar de familia (también volver a una) empieza de nuevo.
                     viewModelKey = "${viewModelKey ?: "main"}-ai-tab-${family.id}-${uiState.activeFamilyInstance}",
+                    // Con la moneda, como Presupuestos: cambiarla vuelve a calcular lo destacado.
+                    highlightsViewModelKey = "${viewModelKey ?: "main"}-highlights-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
                     onOpenSuggestion = viewModel::openAiText,
+                    onOpenMovement = viewModel::openMovementDetail,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )

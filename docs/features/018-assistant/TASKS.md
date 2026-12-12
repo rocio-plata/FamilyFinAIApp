@@ -18,47 +18,47 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 configura para las preguntas reales; cuentas de prueba `DEV_TEST*` y `DEV_TEST2*` de
 `local.properties` para CA-18 y CA-19.
 
-**Estado (2026-12-12):** ninguna tarea empezada.
+**Estado (2026-12-12):** sección «Lo destacado del mes» (T-01 a T-05) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2109 tests y 0 fallos, `lintDebug` sin avisos nuevos, `connectedDebugAndroidTest` del paquete `ui` en el emulador Pixel_9 708 tests y 0 fallos); siguen «Datos del Asistente» (T-06, T-07).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
 
 ## Lo destacado del mes
 
-- [ ] **T-01 · Tipos de hallazgo y totales del mes**
+- [x] **T-01 · Tipos de hallazgo y totales del mes**
   - **Cubre:** RF-02, RF-04 · CA-01, CA-06 · **Depende de:** —
   - **Alcance:** `domain/assistant/Highlight.kt` (sellado: `BudgetExceeded`, `BudgetNear`, `MonthTotals`, `CategoryVariation`, `LargestExpense`) y `domain/assistant/HighlightsCalculator.kt` con la entrada (movimientos del mes y del anterior —este puede ser nulo—, presupuestos, categorías, moneda, `today`) y, por ahora, solo `MonthTotals` (gastos e ingresos del mes con `DashboardCalculator.comparison` de cada tipo; comparación nula si corresponde) y la lista vacía sin movimientos del mes.
   - **Validación:** tests de `HighlightsCalculatorTest`: mismos porcentajes que `DashboardCalculator.comparison` en el mes en curso (corte por día, incluido el 31 tras un mes de 30); sin mes anterior, con otra moneda o base 0 hay totales sin comparación; mes sin movimientos → lista vacía.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `domain/assistant/Highlight.kt` (sellado con los cinco tipos y `HighlightsInput`) y `HighlightsCalculator.highlights` con `MonthTotals`: solo si hay movimientos en el mes, con `DashboardCalculator.monthTotals` (monedas mezcladas → sin totales) y `DashboardCalculator.comparison` de cada tipo. `HighlightsCalculatorTest`: 5 tests, 0 fallos (mismas comparaciones que el dashboard con un gasto del anterior fuera del tramo; el 31 contra un mes de 30; sin mes anterior, otra moneda o base 0 sin comparación; mes vacío sin hallazgos; monedas mezcladas).
 
-- [ ] **T-02 · Variación por categoría**
+- [x] **T-02 · Variación por categoría**
   - **Cubre:** RF-02 · CA-02 · **Depende de:** T-01
   - **Alcance:** `CategoryVariation` en `HighlightsCalculator`: por categoría de gasto (activa o archivada) del día 1 a hoy en ambos meses con `variationOf`; relevante si `|variación| ≥ 20 %` y `|diferencia| > 5 %` del gasto del mes anterior en el mismo tramo; sin gasto anterior en la categoría o sin comparación válida del mes, no hay variación. Orden por mayor diferencia absoluta.
   - **Validación:** tests de `HighlightsCalculatorTest`: justo en 20 % y en 19,9 %; diferencia justo en el 5 % (no entra) y por encima; base 0; categoría archivada; otra moneda; dirección y `ChangeOutcome` (gasto que baja = favorable); orden.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `HighlightsCalculator.categoryVariations`: categorías de gasto (activas o archivadas) del día 1 a hoy en ambos meses con `variationOf` (gasto: bajar es favorable); relevante si el porcentaje redondeado es ≥ 20 en valor absoluto y la diferencia supera el 5 % del gasto anterior del tramo (comparación entera exacta); sin gasto anterior en la categoría, sin totales del mes o con el anterior en otra moneda, ninguna; orden por mayor diferencia. `HighlightsCalculatorTest`: 13 tests, 0 fallos (8 nuevos: 20,0 % entra y 19,9 % no; diferencia justo en el 5 % no entra y 1 más sí; base 0; archivada que baja a 0 = −100 % favorable; solo del día 1 a hoy; sin anterior u otra moneda; orden; ingresos fuera).
 
-- [ ] **T-03 · Presupuestos, mayor gasto, orden y máximo**
+- [x] **T-03 · Presupuestos, mayor gasto, orden y máximo**
   - **Cubre:** RF-02, RF-03, RF-04 · CA-03, CA-04, CA-05, CA-06 · **Depende de:** T-02
   - **Alcance:** `BudgetExceeded`/`BudgetNear` desde `BudgetCalculator.overview` (con `MixedCurrencies` o `UnknownCurrency`, ninguno); `LargestExpense` (mayor monto; empate, `createdAt` más reciente; con título, categoría y día); orden fijo (excedidos, cerca, totales, variaciones, mayor gasto) y tope de 5; vacío si no hay movimientos del mes ni presupuestos excedidos o cerca.
   - **Validación:** tests de `HighlightsCalculatorTest`: excedido y 80 % exacto (cerca) con lo que queda o se excede; monedas mezcladas; mayor gasto y empate; más de 5 candidatos (orden y recorte); presupuesto excedido sin movimientos del mes no deja la lista vacía.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `budgetHighlights` con `BudgetCalculator.overview` (excedidos y cerca en el orden de las categorías; monedas mezcladas o sin presupuestos, ninguno), `largestExpense` (mayor monto, empate por `createdAt` más reciente, categoría nula si no está en la lista; solo con totales del mes), orden fijo y `MAX_HIGHLIGHTS = 5`. `HighlightsCalculatorTest`: 23 tests, 0 fallos (10 nuevos: excedido y 80 % con lo excedido y lo que queda; límite exacto = cerca; otra moneda y sin presupuestos; mayor gasto, empate, categoría desconocida y sin gastos; orden con recorte a 5; orden con pocos; mes vacío con presupuestos). Cambio respecto a la validación prevista: «presupuesto excedido sin movimientos del mes» no puede darse (sin gasto no hay excedido), así que se comprueba lo contrario: mes sin movimientos y con presupuestos → lista vacía (RF-04).
 
-- [ ] **T-04 · `HighlightsViewModel`**
+- [x] **T-04 · `HighlightsViewModel`**
   - **Cubre:** RF-01, RF-04 · CA-07 · **Depende de:** T-03
   - **Alcance:** `ui/ai/HighlightsViewModel.kt` y `HighlightsUiState.kt` (`Loading`, `Content(items, isStale)`, `Empty(isStale)`): combina movimientos del mes y del anterior, presupuestos del mes y categorías; calcula en `Dispatchers.Default`; mes desde `MovementDates.today()` y recalculado en `onStart`; refresca categorías, los dos meses y los presupuestos al iniciar, en `ON_START` y al recuperar conexión, sin vaciar lo que hay si falla. No toca `AiSuggestionsRepository`.
   - **Validación:** tests de `HighlightsViewModelTest` con los fakes de `ui/movements/Fakes.kt` (y uno de presupuestos): contenido desde la copia local sin conexión; `isStale`; vacío; un refresco fallido conserva el contenido; cambio de mes en `onStart`; ninguna llamada a IA ni a la cuota.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `ui/ai/HighlightsViewModel.kt` y `HighlightsUiState.kt`: combina movimientos del mes y del anterior, presupuestos del mes, categorías y los meses con descarga fallida con `flatMapLatest` sobre un `today` que se vuelve a leer en `onStart`; calcula con un `calculationDispatcher` (`Dispatchers.Default`; el de prueba en los tests); refresca los dos meses, los presupuestos y las categorías al iniciar, en `onStart` y al recuperar conexión, sin repetir una carga en curso; `NotAllowed` en movimientos → `onInsufficientRole`. El constructor no recibe el repositorio de IA, así que no puede gastar cuota (CA-07). Añadido respecto al PLAN: el estado `Unavailable` (sin copia local y con la descarga fallida, p. ej. el primer uso sin conexión), para no quedarse en «cargando». `HighlightsViewModelTest`: 8 tests, 0 fallos (copia local y refrescos de los dos meses, presupuestos y categorías; sin conexión con copia y `isStale`; vacío; cargando y no disponible; cambios de los repositorios sin recargar; `onStart` en otro mes; recuperar la conexión; sin permiso).
 
-- [ ] **T-05 · Sección en la pestaña «IA»**
+- [x] **T-05 · Sección en la pestaña «IA»**
   - **Cubre:** RF-01 a RF-05 · CA-04, CA-05, CA-06, CA-08 · **Depende de:** T-04
   - **Alcance:** `ui/ai/HighlightsTexts.kt` y `strings.xml` (frases y montos con `MoneyFormat`, texto de dirección «sube/baja/sin cambio» además del color `IncomeStrong`/`ExpenseStrong`, «Aún no hay nada destacado este mes», aviso de datos antiguos). `AiTabContent`: cuota, «Lo destacado del mes», botón «Preguntar al Asistente» (`onOpenAssistant`, sin ruta todavía: se conecta en T-09) y pendientes; el mayor gasto llama a `onOpenMovement(id)`. `AiTabScreen` crea `HighlightsViewModel` (clave `main-<generación>-highlights-<familia>-<activeFamilyInstance>-<moneda>`) y `MainScreen` pasa `openMovementDetail`.
   - **Validación:** instrumentado `AiTabContentTest` (nuevos casos): sección con hallazgos y orden; texto de dirección presente; vacío; tocar el mayor gasto llama al callback; el botón existe. Regresión de los casos existentes de la pestaña. Comprobación visual en el emulador.
   - **Hecho cuando:** los tests pasan y la sección se ve en el emulador.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `ui/ai/HighlightsSection.kt` (sección de la lista con título, cargando, no disponible, vacío, aviso de datos antiguos con `header_stale_data_banner` y una fila por hallazgo; las variaciones usan `VariationChip` del dashboard, ahora `internal`, con flecha, signo y descripción «Subió/Bajó … respecto del mes anterior»; solo el mayor gasto es tocable, con la acción «Ver movimiento»). `AiTabContent` pasa a una sola `LazyColumn` (cuota, lo destacado, «Preguntar al Asistente» si hay `onOpenAssistant`, pendientes); `AiTabScreen` crea `HighlightsViewModel` con la clave `main-<gen>-highlights-<familia>-<activeFamilyInstance>-<moneda>` y llama a su `onStart` en `ON_START`; `MainScreen` pasa `openMovementDetail`. El botón del Asistente aún no se muestra: se conecta en T-09. Textos en los recursos (no hay `HighlightsTexts.kt`: los formatos son los de `MoneyFormat` y del dashboard). `AiTabContentTest` en el emulador Pixel_9 (API 37): 13 tests, 0 fallos (8 anteriores y 5 nuevos: orden y textos con la dirección leída, solo el mayor gasto tocable y lo abre, vacío/cargando/no disponible/datos antiguos, botón del Asistente con y sin acción). Prueba en el emulador con el backend local y la cuenta de prueba: la pestaña «IA» muestra la cuota, «Lo destacado del mes» (gastos e ingresos del mes y el mayor gasto) y las pendientes; tocar el mayor gasto abre su detalle y atrás vuelve a la pestaña.
 
 ## Datos del Asistente
 

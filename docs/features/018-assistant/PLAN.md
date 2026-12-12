@@ -98,7 +98,7 @@ Pestaña «IA» (AiTabScreen)
 - `HighlightsViewModel` (clave `main-<generación>-highlights-<familia>-<activeFamilyInstance>-<moneda>`,
   como Presupuestos y Reportes) combina `movements(familia, mes)`, `movements(familia, mes − 1)`,
   `budgets(familia, mes)` y `categories(familia)`, calcula con `Dispatchers.Default` y expone
-  `HighlightsUiState` (`Loading`, `Content(items, isStale)`, `Empty(isStale)`). El mes es
+  `HighlightsUiState` (`Loading`, `Unavailable` —sin copia local y con la descarga fallida, añadido en T-04—, `Content(items, isStale)`, `Empty(isStale)`). El mes es
   `YearMonth.from(dates.today())`, recalculado en `onStart` (si cambió el día o el mes, se vuelve a
   combinar). Refresca categorías, los dos meses de movimientos y los presupuestos al iniciar, en
   `ON_START` y al recuperar conexión; los fallos de refresco no vacían lo que ya hay (la copia
@@ -174,7 +174,7 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 | `data/assistant/AssistantRemoteDataSource.kt` | Crear | `POST …/assistant/questions` con espera de 45 s; mapeo de `facts`, `usage` y errores | RF-06, RF-07, RF-09 |
 | `data/assistant/AssistantRepositoryImpl.kt` | Crear | `Offline` sin llamar; actualiza la cuota compartida | RF-06, RF-09 |
 | `domain/ai/AiSuggestionsRepository.kt`, `data/ai/AiSuggestionsRepositoryImpl.kt` | Modificar | `updateUsage(usage)` y `markUsageExhausted(familyId, resetsAt)` públicos, con la misma época | RF-09 |
-| `ui/ai/HighlightsViewModel.kt`, `HighlightsUiState.kt`, `HighlightsTexts.kt` | Crear | Estado y textos de «Lo destacado del mes» | RF-01 a RF-04 |
+| `ui/ai/HighlightsViewModel.kt`, `HighlightsUiState.kt`, `HighlightsSection.kt` | Crear | Estado y sección de «Lo destacado del mes» (los textos van en `strings.xml` con los formatos de `MoneyFormat` y del dashboard; no hizo falta `HighlightsTexts.kt`) | RF-01 a RF-04 |
 | `ui/ai/AiTabScreen.kt`, `AiTabContent.kt` | Modificar | Sección de hallazgos, botón «Preguntar al Asistente», `onOpenMovement` y `onOpenAssistant` | RF-01 a RF-05 |
 | `ui/assistant/AssistantChatScreen.kt`, `AssistantChatContent.kt`, `AssistantChatViewModel.kt`, `AssistantChatUiState.kt`, `AssistantTexts.kt` | Crear | Chat, cifras, ejemplos, aviso, cuota y dictado | RF-05 a RF-14 |
 | `ui/main/AssistantRoute.kt`, `MainViewModel.kt`, `MainScreen.kt` | Crear / modificar | Ruta, `openAssistant()`, `managementBack`/`closeManagement`, montaje con clave y paso de `onOpenAssistant`/`onOpenMovement` a la pestaña | RF-05, RF-10 |
