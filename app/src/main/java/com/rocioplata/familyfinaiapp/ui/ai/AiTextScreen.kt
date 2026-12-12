@@ -20,7 +20,8 @@ import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
  * Entrada con estado de «Escribir con IA» (RF-02, RF-03) y de la revisión de una sugerencia encima. [viewModelKey] lleva
  * la sesión, la familia y la apertura de la ruta (`main-<generación>-ai-text-<familia>-<apertura>`): cada apertura empieza
  * con el campo vacío y el estado sobrevive a recrear la pantalla. Con [initialSuggestionId] empieza en la revisión de esa
- * sugerencia (tocada en la lista de la pestaña «IA»).
+ * sugerencia (tocada en la lista de la pestaña «IA»). La disponibilidad de «Dictar» y de la cámara se vuelve a consultar en
+ * `ON_START`.
  */
 @Composable
 fun AiTextScreen(
@@ -58,13 +59,23 @@ fun AiTextScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Capacidad del dispositivo, no estado de la pantalla: se vuelve a consultar al volver a primer plano (RF-02).
     var dictationAvailable by remember { mutableStateOf(isSpeechRecognitionAvailable(context)) }
+    var cameraAvailable by remember { mutableStateOf(isCameraAvailable(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.onStart()
         dictationAvailable = isSpeechRecognitionAvailable(context)
+        cameraAvailable = isCameraAvailable(context)
     }
     val dictate = rememberDictateAction(
         onResult = viewModel::onDictationResult,
         onUnavailable = { dictationAvailable = isSpeechRecognitionAvailable(context) },
+    )
+    // El URI de la cámara queda en el ViewModel antes de abrirla: el resultado llega aunque se recree la actividad (CA-13).
+    val receiptPickers = rememberReceiptPickers(
+        newCaptureUri = container.receiptFiles::newCaptureUri,
+        onCaptureRequested = viewModel::onCaptureRequested,
+        onCaptureResult = viewModel::onCaptureResult,
+        onPicked = viewModel::onReceiptPicked,
+        onCameraUnavailable = { cameraAvailable = isCameraAvailable(context) },
     )
 
     AiTextContent(
@@ -80,6 +91,11 @@ fun AiTextScreen(
             onDismissDiscard = viewModel::dismissDiscardSuggestion,
             onNoticeConsumed = viewModel::consumeNotice,
             onDictate = dictate,
+            onTakePhoto = receiptPickers.takePhoto,
+            onPickFromGallery = receiptPickers.pickFromGallery,
+            onSuggestReceipt = viewModel::suggestReceipt,
+            onRemoveReceipt = viewModel::removeReceipt,
+            onRetryReceipt = viewModel::suggestReceipt,
         ),
         review = { reviewing ->
             MovementFormScreen(
@@ -100,5 +116,6 @@ fun AiTextScreen(
         },
         modifier = modifier,
         dictationAvailable = dictationAvailable,
+        cameraAvailable = cameraAvailable,
     )
 }
