@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 configura para las preguntas reales; cuentas de prueba `DEV_TEST*` y `DEV_TEST2*` de
 `local.properties` para CA-18 y CA-19.
 
-**Estado (2026-12-12):** sección «Lo destacado del mes» (T-01 a T-05) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2109 tests y 0 fallos, `lintDebug` sin avisos nuevos, `connectedDebugAndroidTest` del paquete `ui` en el emulador Pixel_9 708 tests y 0 fallos); siguen «Datos del Asistente» (T-06, T-07).
+**Estado (2026-12-12):** secciones «Lo destacado del mes» (T-01 a T-05) (cierre: `assembleDebug`, `testDebugUnitTest` 2109 tests y 0 fallos, `lintDebug` sin avisos nuevos, `connectedDebugAndroidTest` del paquete `ui` en el emulador Pixel_9 708 tests y 0 fallos) y «Datos del Asistente» (T-06, T-07; cierre: `assembleDebug`, `testDebugUnitTest` 2128 tests y 0 fallos, `lintDebug` sin avisos nuevos, `connectedDebugAndroidTest` del paquete `ui.ai` en el emulador Pixel_9 52 tests y 0 fallos) terminadas; sigue «Chat» (T-08 a T-12).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -62,19 +62,19 @@ la persona lo pide.
 
 ## Datos del Asistente
 
-- [ ] **T-06 · Dominio y fuente remota**
+- [x] **T-06 · Dominio y fuente remota**
   - **Cubre:** RF-06, RF-07, RF-09 · CA-09, CA-10, CA-12, CA-13 · **Depende de:** —
   - **Alcance:** `domain/assistant/AssistantAnswer.kt` (`AssistantAnswer`, `AssistantFact`, `AssistantTurn`; `toString` sin texto), `AssistantFailure.kt`, `AssistantResult`. `data/assistant/AssistantRemoteDataSource.kt`: `POST …/assistant/questions` (cuerpo `question`, `today`, `history` omitido si vacío; 45 s de espera); `facts` con `Money` y `percentage` a `BigDecimal`; `usage`; errores `INVALID_QUESTION`, 403, 429 con `details.resetsAt`, 503, red y espera agotada; respuesta mal formada → `InvalidData`.
   - **Validación:** tests de `AssistantRemoteDataSourceTest` con `ktor-client-mock`: ruta, método y cuerpo (con y sin historial); respuesta con y sin `facts` (con `limit`, `percentage` negativo y nulos); cada error; reintento tras 401 de `SessionAuth`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `domain/assistant/AssistantAnswer.kt` (`AssistantAnswer`, `AssistantFact`, `AssistantRole`, `AssistantTurn`; los `toString` no incluyen texto) y `AssistantFailure.kt` (`AssistantFailure` y `AssistantResult`). `data/assistant/AssistantRemoteDataSource.kt`: `POST …/families/:id/assistant/questions` con `question`, `today` y `history` solo si no está vacío; espera de 45 s; `percentage` se lee del texto del número JSON a `BigDecimal` (nunca `Double`); un `type` desconocido queda nulo sin invalidar la cifra; una cifra con moneda, fecha o porcentaje inválidos, `answer` vacío o `usage` mal formado → `InvalidData`; 400 → `InvalidQuestion`, 403 → `InsufficientRole`, 429 → `UsageLimit(resetsAt)`, 503 → `ProviderUnavailable`, red y espera agotada → `Network`; relanza la cancelación. `AssistantRemoteDataSourceTest`: 10 tests, 0 fallos (ruta, método, Bearer y cuerpo sin historial; historial en orden; sin cifras y sin el campo `facts`; cifras con `limit`, porcentaje positivo, negativo y nulo y tipo nulo; 7 respuestas mal formadas; cada error, red y espera agotada; cancelación; renovación tras 401 con el mismo cuerpo; `toString` sin texto).
 
-- [ ] **T-07 · Repositorio y cuota compartida**
+- [x] **T-07 · Repositorio y cuota compartida**
   - **Cubre:** RF-06, RF-09 · CA-12, CA-14 · **Depende de:** T-06
   - **Alcance:** `domain/assistant/AssistantRepository.kt` y `data/assistant/AssistantRepositoryImpl.kt` (sin conexión `Offline` sin llamar; nada guardado). `AiSuggestionsRepository`/`…Impl`: `updateUsage(usage)` y `markUsageExhausted(familyId, resetsAt)` públicos, con la época de sesión. El repositorio del Asistente los llama tras un `200` y un 429. `AppContainer` los crea.
   - **Validación:** tests de `AssistantRepositoryImplTest` (sin conexión no llama; `200` actualiza la cuota compartida; 429 la deja en 0 con `resetsAt`; 503 no la toca) y de `AiSuggestionsRepositoryImplTest` (las dos operaciones nuevas y que una sesión terminada no las aplique).
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `domain/assistant/AssistantRepository.kt` y `data/assistant/AssistantRepositoryImpl.kt`: sin conexión `Offline` sin llamar; no guarda nada; tras un `200` fija la cuota compartida y tras un 429 la deja agotada. `AiSuggestionsRepository` gana `usageMark()`, `updateUsage(usage, mark)` y `markUsageExhausted(familyId, resetsAt, mark)`: la marca es la época de sesión tomada antes de la petición, así que lo que llega tras `clear()` se descarta (precisión sobre el PLAN, anotada en él). `AppContainer.assistantRepository` lo crea (nada que vaciar en `onSessionEnded`). Los fakes de `AiTabViewModelTest`, `AiTextViewModelTest` y `AiTextLifecycleTest` implementan las tres operaciones. `AssistantRepositoryImplTest` (con el repositorio real de la IA sobre un backend simulado): 5 tests, 0 fallos (sin conexión no llama; `200` actualiza la cuota compartida; 429 la deja en 0 con `resetsAt`; 503 no la toca; respuesta tras terminar la sesión no la fija). `AiSuggestionsRepositoryImplTest`: 22 tests, 0 fallos (4 nuevos: `updateUsage` sin llamar; agotar con cuota conocida sin llamar; sin hora conserva la conocida y sin cuota la consulta; con la marca de una sesión terminada no se aplica).
 
 ## Chat
 

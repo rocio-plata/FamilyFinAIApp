@@ -6,6 +6,7 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.UsageMark
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -81,7 +83,7 @@ class AiSuggestionsRepositoryImpl(
                 refreshUsage(familyId)
             }
             is AiSuggestionResult.Failure -> (result.failure as? AiSuggestionFailure.UsageLimit)?.let {
-                markExhausted(familyId, it)
+                markExhausted(familyId, it.resetsAt)
             }
         }
         return result
@@ -119,6 +121,16 @@ class AiSuggestionsRepositoryImpl(
             result
         }
 
+    override fun usageMark(): UsageMark = UsageMark(epoch.get())
+
+    override fun updateUsage(usage: AiUsage, mark: UsageMark) {
+        if (mark.epoch == epoch.get()) usageState.value = usage
+    }
+
+    override suspend fun markUsageExhausted(familyId: String, resetsAt: Instant?, mark: UsageMark) {
+        if (mark.epoch == epoch.get()) markExhausted(familyId, resetsAt)
+    }
+
     override suspend fun clear() {
         epoch.incrementAndGet()
         usageState.value = null
@@ -134,7 +146,7 @@ class AiSuggestionsRepositoryImpl(
     }
 
     /** Un 429 deja la cuota agotada sin esperar otra consulta; si aún no se conocía, se consulta. */
-    private suspend fun markExhausted(familyId: String, limit: AiSuggestionFailure.UsageLimit) {
+    private suspend fun markExhausted(familyId: String, resetsAt: Instant?) {
         val current = usageState.value ?: run {
             refreshUsage(familyId)
             return
@@ -142,7 +154,7 @@ class AiSuggestionsRepositoryImpl(
         usageState.value = current.copy(
             used = current.limit,
             remaining = 0,
-            resetsAt = limit.resetsAt ?: current.resetsAt,
+            resetsAt = resetsAt ?: current.resetsAt,
         )
     }
 

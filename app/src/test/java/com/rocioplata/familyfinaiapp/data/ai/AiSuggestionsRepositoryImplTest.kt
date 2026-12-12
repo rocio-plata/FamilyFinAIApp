@@ -429,4 +429,56 @@ class AiSuggestionsRepositoryImplTest {
         assertNull(env.repository.pending("f-1").first())
         assertEquals(emptyList<Any>(), env.movements.recorded)
     }
+
+    // --- Cuota compartida con el Asistente (018: T-07) ---
+
+    private val otherUsage = AiUsage(30, 9, 21, Instant.parse("2026-12-09T03:00:00Z"))
+
+    @Test
+    fun updateUsage_fijaLaCuotaSinLlamar() = runTest {
+        val env = env()
+
+        env.repository.updateUsage(otherUsage, env.repository.usageMark())
+
+        assertEquals(otherUsage, env.repository.usage.first())
+        assertEquals(emptyList<Pair<HttpMethod, String>>(), env.backend.requests)
+    }
+
+    @Test
+    fun markUsageExhausted_conCuotaConocida_laDejaEnCeroSinLlamar() = runTest {
+        val env = env()
+        env.repository.updateUsage(otherUsage, env.repository.usageMark())
+
+        env.repository.markUsageExhausted("f-1", Instant.parse("2026-12-09T04:00:00Z"), env.repository.usageMark())
+
+        assertEquals(AiUsage(30, 30, 0, Instant.parse("2026-12-09T04:00:00Z")), env.repository.usage.first())
+        assertEquals(emptyList<Pair<HttpMethod, String>>(), env.backend.requests)
+    }
+
+    @Test
+    fun markUsageExhausted_sinHora_conservaLaConocida_ySinCuotaLaConsulta() = runTest {
+        val env = env()
+        env.repository.updateUsage(otherUsage, env.repository.usageMark())
+        env.repository.markUsageExhausted("f-1", null, env.repository.usageMark())
+        assertEquals(otherUsage.resetsAt, env.repository.usage.first()?.resetsAt)
+
+        val fresh = env()
+        fresh.backend.usage = """{"limit":30,"used":30,"remaining":0,"resetsAt":"$resetsAt"}"""
+        fresh.repository.markUsageExhausted("f-1", null, fresh.repository.usageMark())
+        assertEquals(0, fresh.repository.usage.first()?.remaining)
+        assertEquals(listOf(HttpMethod.Get to "/families/f-1/ai-usage"), fresh.backend.requests)
+    }
+
+    @Test
+    fun conLaMarcaDeUnaSesionTerminada_noSeAplica() = runTest {
+        val env = env()
+        val before = env.repository.usageMark()
+        env.repository.clear()
+
+        env.repository.updateUsage(otherUsage, before)
+        env.repository.markUsageExhausted("f-1", null, before)
+
+        assertNull(env.repository.usage.first())
+        assertEquals(emptyList<Pair<HttpMethod, String>>(), env.backend.requests)
+    }
 }

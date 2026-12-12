@@ -3,6 +3,7 @@ package com.rocioplata.familyfinaiapp.domain.ai
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 /**
  * Sugerencias de movimientos a partir de texto (015) o de la foto de un recibo (017). Nada se guarda en disco: la cuota y las pendientes viven en
@@ -34,6 +35,22 @@ interface AiSuggestionsRepository {
     /** Descarta la sugerencia (RF-10); si ya no existe ([AiSuggestionFailure.Gone]) también deja de estar pendiente. */
     suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit>
 
+    /**
+     * Marca de la sesión en curso, para quien actualiza la cuota tras su propia llamada (el Asistente, 018): se toma
+     * antes de llamar y [updateUsage] y [markUsageExhausted] descartan lo que llegue después de [clear].
+     */
+    fun usageMark(): UsageMark
+
+    /** Fija la cuota que devolvió otra operación de IA que la comparte (RF-09 de la 018). */
+    fun updateUsage(usage: AiUsage, mark: UsageMark)
+
+    /** Deja la cuota agotada tras un 429 de otra operación que la comparte; si aún no se conocía, la consulta. */
+    suspend fun markUsageExhausted(familyId: String, resetsAt: Instant?, mark: UsageMark)
+
     /** Olvida la cuota y las pendientes al terminar la sesión. */
     suspend fun clear()
 }
+
+/** Ver [AiSuggestionsRepository.usageMark]. */
+@JvmInline
+value class UsageMark(val epoch: Int)
