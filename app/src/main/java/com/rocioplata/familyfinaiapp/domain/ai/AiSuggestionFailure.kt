@@ -14,6 +14,15 @@ sealed interface AiSuggestionFailure {
     /** Se agotó la cuota del día; vuelve a estar disponible en [resetsAt] (nulo si el backend no lo informa). */
     data class UsageLimit(val resetsAt: Instant?) : AiSuggestionFailure
 
+    /** La IA no encontró un total legible en el recibo (017). */
+    data object UnreadableReceipt : AiSuggestionFailure
+
+    /** El backend rechazó la imagen por su formato o su tamaño (017). */
+    data object UnsupportedImage : AiSuggestionFailure
+
+    /** No se pudo abrir o preparar la imagen en el dispositivo; no se envió nada (017). */
+    data object UnreadableImage : AiSuggestionFailure
+
     /** El servicio de IA no está disponible; se puede reintentar. */
     data object ProviderUnavailable : AiSuggestionFailure
 

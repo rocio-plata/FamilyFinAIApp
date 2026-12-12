@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
 import com.rocioplata.familyfinaiapp.domain.money.Money
@@ -40,7 +41,7 @@ class AiTabContentTest {
     private fun suggestion(id: String, minutes: Long, text: String = "texto $id") = AiSuggestion(
         id = id, type = MovementType.EXPENSE, amount = Money(12_500, "CLP"), categoryId = null, tagId = null,
         date = LocalDate.of(2026, 12, 8), title = null, confidence = 0.5, expiresAt = now.plusSeconds(minutes * 60),
-        rawText = text,
+        input = SuggestionInput.Text(text),
     )
 
     private fun show(state: AiTabUiState) = rule.setContent {
@@ -102,6 +103,18 @@ class AiTabContentTest {
         tag("ai_tab_row_a").performClick()
         rule.onNodeWithContentDescription("Descartar la sugerencia «almuerzo 12500 ayer»").performClick()
         assertEquals(listOf("open:a", "discard:a"), calls)
+    }
+
+    @Test
+    fun reciboJuntoATexto_seIdentificaPorElComercio() {
+        val receipt = suggestion("r", 60).copy(input = SuggestionInput.Receipt("Lider"))
+        show(AiTabUiState(pending = AiPendingState.Content(listOf(suggestion("a", 90, "almuerzo 12500"), receipt))))
+
+        rule.onNodeWithText("almuerzo 12500").assertIsDisplayed()
+        rule.onNodeWithText("Recibo · Lider").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Descartar la sugerencia «Recibo · Lider»").performClick()
+        tag("ai_tab_row_r").performClick()
+        assertEquals(listOf("discard:r", "open:r"), calls)
     }
 
     @Test

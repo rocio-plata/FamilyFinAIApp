@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
@@ -71,7 +72,7 @@ class MovementFormSuggestionTest {
         confidence: Double = 0.9,
     ) = AiSuggestion(
         id = "s-1", type = type, amount = amount, categoryId = categoryId, tagId = tagId, date = date, title = title,
-        confidence = confidence, expiresAt = Instant.parse("2026-12-09T15:00:00Z"), rawText = "almuerzo 12500 ayer",
+        confidence = confidence, expiresAt = Instant.parse("2026-12-09T15:00:00Z"), input = SuggestionInput.Text("almuerzo 12500 ayer"),
     )
 
     private class Rig(
@@ -135,7 +136,7 @@ class MovementFormSuggestionTest {
         assertEquals("t-lunch", s.tagId)
         assertEquals(today.minusDays(1), s.date)
         assertEquals("", s.note)
-        assertEquals(SuggestionReview("almuerzo 12500 ayer", lowConfidence = false, otherCurrency = false), s.suggestion)
+        assertEquals(SuggestionReview(ReviewReference.Text("almuerzo 12500 ayer"), lowConfidence = false, otherCurrency = false), s.suggestion)
 
         rig.vm.requestClose()
 

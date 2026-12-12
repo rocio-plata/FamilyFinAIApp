@@ -202,7 +202,12 @@ paths:
               type: object
               required: [name]
               properties:
-                name: { type: string, minLength: 1 }
+                name:
+                  type: string
+                  minLength: 1
+                  description: >-
+                    Se recortan los espacios al inicio y al final; el resultado debe tener
+                    entre 1 y 60 caracteres. No se exige unicidad.
       responses:
         '201':
           description: Familia creada
@@ -362,15 +367,20 @@ paths:
         - { $ref: '#/components/parameters/FamilyId' }
         - name: status
           in: query
-          schema: { type: string, enum: [PENDING, ALL] }
+          schema: { type: string, enum: [PENDING, ALL], default: PENDING }
       responses:
         '200':
-          description: Invitaciones
+          description: >-
+            Invitaciones. Las vencidas conservan status PENDING; el cliente las distingue
+            por expiresAt.
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Invitation' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403': { description: FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER) }
     post:
       tags: [Families]
       summary: Invita a un miembro
@@ -403,6 +413,10 @@ paths:
       parameters: [{ $ref: '#/components/parameters/InvitationId' }]
       responses:
         '204': { description: Invitacion aceptada }
+        '400': { description: FAMILY_ACCESS.INVITATION_NOT_PENDING o FAMILY_ACCESS.INVITATION_EXPIRED }
+        '403': { description: FAMILY.INVITATION_NOT_FOR_USER }
+        '404': { description: FAMILY_ACCESS.INVITATION_NOT_FOUND o FAMILY_ACCESS.FAMILY_NOT_FOUND }
+        '409': { description: FAMILY_ACCESS.ALREADY_MEMBER (la invitacion sigue PENDING) }
 
   /invitations/{invitationId}/decline:
     post:
@@ -413,6 +427,9 @@ paths:
       parameters: [{ $ref: '#/components/parameters/InvitationId' }]
       responses:
         '204': { description: Invitacion rechazada }
+        '400': { description: FAMILY_ACCESS.INVITATION_NOT_PENDING o FAMILY_ACCESS.INVITATION_EXPIRED }
+        '403': { description: FAMILY.INVITATION_NOT_FOR_USER }
+        '404': { description: FAMILY_ACCESS.INVITATION_NOT_FOUND }
 
   /invitations/{invitationId}:
     delete:
@@ -624,6 +641,11 @@ paths:
                 paymentMethodId: { $ref: '#/components/schemas/Id' }
       responses:
         '204': { description: Medio de pago predeterminado actualizado }
+        '400':
+          description: >-
+            HTTP.INVALID_REQUEST_BODY o FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE
+        '403': { description: FAMILY.NOT_A_MEMBER }
+        '404': { description: FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND (no existe o es de otra familia) }
 
   /families/{familyId}/items:
     get:
@@ -770,6 +792,27 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Category' }
 
+  /families/{familyId}/categories/order:
+    put:
+      tags: [Financial Tracking]
+      summary: Reordena las categorias de un tipo
+      operationId: reorderCategories
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderedCategoryIds]
+              properties:
+                orderedCategoryIds:
+                  type: array
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '204': { description: Categorias reordenadas }
+
   /families/{familyId}/categories/{categoryId}:
     patch:
       tags: [Financial Tracking]
@@ -822,7 +865,7 @@ paths:
   /families/{familyId}/categories/{categoryId}/reactivate:
     post:
       tags: [Financial Tracking]
-      summary: Reactiva una categoria obsoleta (conserva su posicion)
+      summary: Reactiva una categoria archivada (conserva su posicion)
       operationId: reactivateCategory
       security: [{ bearerAuth: [] }]
       parameters:
@@ -830,26 +873,6 @@ paths:
         - { $ref: '#/components/parameters/CategoryIdPath' }
       responses:
         '204': { description: Categoria reactivada }
-
-  /families/{familyId}/categories/order:
-    put:
-      tags: [Financial Tracking]
-      summary: Ordena las categorias de un tipo
-      operationId: reorderCategories
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { $ref: '#/components/parameters/FamilyId' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [orderedCategoryIds]
-              properties:
-                orderedCategoryIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
-      responses:
-        '204': { description: Orden guardado }
 
   /families/{familyId}/categories/{categoryId}/tags:
     post:
@@ -929,7 +952,7 @@ paths:
   /families/{familyId}/categories/{categoryId}/tags/{tagId}/reactivate:
     post:
       tags: [Financial Tracking]
-      summary: Reactiva un tag obsoleto (conserva su posicion)
+      summary: Reactiva un tag archivado (conserva su posicion)
       operationId: reactivateTag
       security: [{ bearerAuth: [] }]
       parameters:
@@ -1299,6 +1322,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429': { description: AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED }
+        '503': { description: AI_ASSISTANCE.PROVIDER_UNAVAILABLE (proveedor de IA caido, lento o limitando; reintentable) }
 
   /families/{familyId}/suggestions/{suggestionId}/confirm:
     post:
@@ -1450,12 +1474,16 @@ components:
         memberCount: { type: integer, minimum: 1 }
     Member:
       type: object
+      required: [userId, role, joinedAt, displayName]
       properties:
         userId: { $ref: '#/components/schemas/Id' }
         role: { $ref: '#/components/schemas/Role' }
         joinedAt: { $ref: '#/components/schemas/DateValue' }
-        displayName: { type: string }
-        email: { type: string, format: email }
+        displayName: { type: [string, 'null'] }
+        email:
+          type: [string, 'null']
+          format: email
+          description: Solo se incluye cuando quien consulta es OWNER; puede ser null.
     Membership:
       type: object
       properties:
@@ -1469,8 +1497,11 @@ components:
         id: { $ref: '#/components/schemas/Id' }
         familyId: { $ref: '#/components/schemas/Id' }
         invitedEmail: { type: string, format: email }
+        invitedBy:
+          allOf: [{ $ref: '#/components/schemas/Id' }]
+          description: Solo en GET /families/{familyId}/invitations.
         role: { $ref: '#/components/schemas/Role' }
-        status: { type: string }
+        status: { type: string, enum: [PENDING, ACCEPTED, DECLINED, REVOKED, EXPIRED] }
         expiresAt: { $ref: '#/components/schemas/DateValue' }
     NotificationsPage:
       type: object
@@ -1705,7 +1736,9 @@ components:
         expiresAt: { $ref: '#/components/schemas/DateValue' }
         rawInput: { type: string }
         merchantName: { type: string }
-        receiptImageRef: { type: string }
+        receiptImageRef:
+          type: string
+          description: Nombre de archivo enviado por el cliente; la imagen no se almacena.
     SuggestionEdits:
       type: object
       properties:

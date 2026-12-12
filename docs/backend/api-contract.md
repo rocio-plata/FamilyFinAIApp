@@ -1415,6 +1415,10 @@ Procesa una descripción en lenguaje natural y extrae la sugerencia estructurada
 
 #### `POST /families/:familyId/suggestions/receipt`
 Sube y escanea una imagen de recibo o boleta.
+
+- **Campos**: igual que en texto. `amount` está en la moneda de la familia; `categoryId` y `tagId` salen de las categorías de gasto activas (o de lo que la familia confirmó antes para ese comercio) y pueden ser `null`; `merchantName` y `title` son "Comercio desconocido" si no se reconoce. `confidence`: 0,5 de base; +0,3 con categoría, +0,05 con etiqueta, +0,1 con comercio; −0,1 si el modelo nombró una categoría inexistente o no se leyó la fecha (en ese caso `occurredOn` es hoy).
+- **Proveedor**: `AI_RECEIPT_PROVIDER` (`fake`, `groq` o `gemini`), independiente del de texto. Con IA real la imagen, la fecha de hoy, la moneda y los nombres de categorías y etiquetas de gasto se envían a Groq o a Google. Con `fake` (predeterminado) no se lee la imagen.
+- **Imagen**: no se almacena. `receiptImageRef` es solo el nombre de archivo enviado, no una referencia descargable.
 - **Autenticación**: Bearer Token + Miembro.
 - **Content-Type**: `multipart/form-data`.
 - **Payload**: Campo de archivo con la imagen (límite máximo: 10 MB, 1 archivo).
@@ -1442,6 +1446,8 @@ Sube y escanea una imagen de recibo o boleta.
   - `400`: `HTTP.INVALID_REQUEST_BODY` (si no se envía el archivo).
   - `400`: `AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE` (el archivo no es un JPEG, PNG o WebP válido según su firma de bytes).
   - `400`: `AI_ASSISTANCE.UNREADABLE_RECEIPT` (la imagen no contiene texto legible ni datos financieros reconocibles).
+  - `429`: `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED`.
+  - `503`: `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (proveedor de IA caído, lento o limitando; reintentable).
 
 ---
 

@@ -2,6 +2,8 @@ package com.rocioplata.familyfinaiapp.ui.movements
 
 import com.rocioplata.familyfinaiapp.domain.ai.AiReview
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.MoneyInput
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
@@ -24,7 +26,13 @@ data class MovementPrefill(
     val review: SuggestionReview,
 ) {
     companion object {
-        fun fromSuggestion(suggestion: AiSuggestion, familyCurrency: String?, today: LocalDate): MovementPrefill {
+        /** [receiptImage]: la foto del recibo si sigue en memoria (RF-05 de la 017); nula desde la lista. */
+        fun fromSuggestion(
+            suggestion: AiSuggestion,
+            familyCurrency: String?,
+            today: LocalDate,
+            receiptImage: ReceiptImage? = null,
+        ): MovementPrefill {
             val otherCurrency = familyCurrency != null && AiReview.isOtherCurrency(suggestion, familyCurrency)
             return MovementPrefill(
                 type = suggestion.type,
@@ -38,7 +46,10 @@ data class MovementPrefill(
                 tagId = suggestion.tagId,
                 date = AiReview.reviewDate(suggestion, today),
                 review = SuggestionReview(
-                    rawText = suggestion.rawText,
+                    reference = when (val input = suggestion.input) {
+                        is SuggestionInput.Text -> ReviewReference.Text(input.rawText)
+                        is SuggestionInput.Receipt -> ReviewReference.Receipt(input.merchantName, receiptImage)
+                    },
                     lowConfidence = AiReview.isLowConfidence(suggestion),
                     otherCurrency = otherCurrency,
                 ),
@@ -49,11 +60,23 @@ data class MovementPrefill(
 
 /** Lo que el formulario muestra de la sugerencia que se revisa (RF-04, RF-06, CA-19). */
 data class SuggestionReview(
-    val rawText: String,
+    val reference: ReviewReference,
     val lowConfidence: Boolean,
     val otherCurrency: Boolean,
 ) {
     override fun toString(): String = "SuggestionReview(lowConfidence=$lowConfidence, otherCurrency=$otherCurrency)"
+}
+
+/** Lo que se envió a la IA, como referencia en la revisión: el texto o el recibo (RF-05 de la 017). */
+sealed interface ReviewReference {
+    data class Text(val rawText: String) : ReviewReference {
+        override fun toString(): String = "Text(length=${rawText.length})"
+    }
+
+    /** [image] es nula si la foto ya no está en memoria (abierta desde la lista de pendientes). */
+    data class Receipt(val merchantName: String, val image: ReceiptImage?) : ReviewReference {
+        override fun toString(): String = "Receipt(hasImage=${image != null})"
+    }
 }
 
 /** Resultado de guardar un alta por otra vía que [com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository.createMovement]. */

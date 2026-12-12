@@ -23,6 +23,9 @@ fun AiSuggestionFailure.messageRes(): Int = when (this) {
     AiSuggestionFailure.Unparseable -> R.string.ai_error_unparseable
     is AiSuggestionFailure.UsageLimit -> R.string.ai_error_usage_limit
     AiSuggestionFailure.ProviderUnavailable -> R.string.ai_error_provider
+    AiSuggestionFailure.UnreadableReceipt -> R.string.ai_error_unreadable_receipt
+    AiSuggestionFailure.UnsupportedImage -> R.string.ai_error_unsupported_image
+    AiSuggestionFailure.UnreadableImage -> R.string.ai_error_unreadable_image
     AiSuggestionFailure.Gone -> R.string.ai_notice_gone
     is AiSuggestionFailure.Movement ->
         if (failure == MovementFailure.NotAllowed) R.string.ai_error_not_allowed else R.string.ai_error_generic

@@ -5,10 +5,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Ver si hay diálogo de voz del sistema para «Dictar» (016); no hace falta el permiso de micrófono. -->
+    <!-- Ver si hay diálogo de voz para «Dictar» (016) y cámara para «Tomar foto» (017); no hacen falta los permisos de
+         micrófono ni de cámara (con CAMERA declarado, ACTION_IMAGE_CAPTURE exigiría concederlo). -->
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
     </queries>
 
@@ -35,6 +39,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Fotos de recibos de la cámara del sistema (017): solo cache/receipts/, con permiso por URI. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.receipts"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/receipt_file_paths" />
+        </provider>
     </application>
 
 </manifest>

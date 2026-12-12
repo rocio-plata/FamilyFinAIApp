@@ -10,7 +10,13 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.app.ActivityOptionsCompat
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.performScrollTo
+import androidx.core.net.toUri
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
+import java.io.ByteArrayOutputStream
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -25,10 +31,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptCaptureFiles
+import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -45,8 +54,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Recrear la actividad con lo escrito y con una revisión abierta, con el ViewModel real (T-12 de la 015, CA-16), y con el
- * diálogo de voz abierto (T-06 de la 016, CA-09).
+ * Recrear la actividad con lo escrito y con una revisión abierta, con el ViewModel real (T-12 de la 015, CA-16), con el
+ * diálogo de voz abierto (T-06 de la 016, CA-09) y con la cámara o la galería abiertas (T-11 de la 017, CA-12, CA-13).
  */
 @RunWith(AndroidJUnit4::class)
 class AiTextLifecycleTest {
@@ -57,7 +66,7 @@ class AiTextLifecycleTest {
         val suggestion = AiSuggestion(
             id = "s-1", type = MovementType.EXPENSE, amount = Money(12_500, "CLP"), categoryId = null, tagId = null,
             date = LocalDate.now(), title = "Almuerzo", confidence = 0.9, expiresAt = Instant.now().plusSeconds(3600),
-            rawText = "almuerzo 12500",
+            input = SuggestionInput.Text("almuerzo 12500"),
         )
         val usageFlow = MutableStateFlow<AiUsage?>(AiUsage(30, 1, 29, Instant.now().plusSeconds(3600)))
         var suggestions = 0
@@ -69,6 +78,8 @@ class AiTextLifecycleTest {
             suggestions++
             return AiSuggestionResult.Success(suggestion)
         }
+        override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
+            error("No se usa")
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement):
             AiSuggestionResult<Movement> = AiSuggestionResult.Failure(AiSuggestionFailure.Unknown)
         override suspend fun discard(familyId: String, suggestionId: String) = AiSuggestionResult.Success(Unit)
@@ -97,12 +108,36 @@ class AiTextLifecycleTest {
         override val activityResultRegistry: ActivityResultRegistry = registry
     }
 
+    /** Archivos de la cámara en memoria: recuerda los creados y los borrados. */
+    private class FakeFiles : ReceiptCaptureFiles {
+        private var next = 0
+        val deleted = mutableListOf<String>()
+        override fun newCaptureUri(): String = "content://receipts/capture-${++next}.jpg"
+        override fun delete(uri: String) {
+            deleted += uri
+        }
+    }
+
     private val repository = FakeAi()
+    private val files = FakeFiles()
+    private val prepared = mutableListOf<String>()
+    private val preparer = ReceiptImagePreparer { uri ->
+        prepared += uri
+        AiSuggestionResult.Success(ReceiptImage(jpeg()))
+    }
     private lateinit var viewModel: AiTextViewModel
+
+    private fun jpeg(): ByteArray {
+        val bitmap = Bitmap.createBitmap(60, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    }
 
     private fun show() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            viewModel = AiTextViewModel(repository, "f-1", "CLP", MovementDates(), NoConnectivity, onExit = {})
+            viewModel = AiTextViewModel(
+                repository, "f-1", "CLP", MovementDates(), NoConnectivity, onExit = {},
+                receiptPreparer = preparer, receiptFiles = files,
+            )
         }
         setContent()
     }
@@ -112,15 +147,26 @@ class AiTextLifecycleTest {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
             FamilyFinAIAppTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
+                // Igual que en `AiTextScreen`.
+                val receiptPickers = rememberReceiptPickers(
+                    newCaptureUri = files::newCaptureUri,
+                    onCaptureRequested = viewModel::onCaptureRequested,
+                    onCaptureResult = viewModel::onCaptureResult,
+                    onPicked = viewModel::onReceiptPicked,
+                    onCameraUnavailable = {},
+                )
                 AiTextContent(
                     state = state,
                     actions = AiTextActions(
                         onTextChange = viewModel::onTextChange,
                         onSuggest = viewModel::suggest,
                         onDictate = rememberDictateAction(onResult = viewModel::onDictationResult, onUnavailable = {}),
+                        onTakePhoto = receiptPickers.takePhoto,
+                        onPickFromGallery = receiptPickers.pickFromGallery,
                     ),
                     review = { Text("Revisión de ${it.suggestion.id} n.º ${it.opening}") },
                     dictationAvailable = true,
+                    cameraAvailable = true,
                 )
             }
         }
@@ -185,5 +231,63 @@ class AiTextLifecycleTest {
         rule.onNodeWithText("Revisión de s-1 n.º 1").assertIsDisplayed()
         assertEquals(1, repository.suggestions)
         assertEquals("almuerzo 12500", viewModel.uiState.value.text)
+    }
+
+    // --- Recibo (017) ---
+
+    private fun dispatch(requestCode: Int, resultCode: Int, data: Intent? = null) =
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { registry.dispatchResult(requestCode, resultCode, data) }
+
+    private fun openMenuAndChoose(option: String) {
+        Espresso.closeSoftKeyboard()
+        rule.onNodeWithTag("ai_receipt_button").performScrollTo().performClick()
+        rule.onNodeWithTag(option).performClick()
+    }
+
+    @Test
+    fun fotoDeLaGaleria_llegaALaVistaPrevia_yElTextoSeConserva() {
+        show()
+        tag("ai_text_field").performTextInput("almuerzo")
+        openMenuAndChoose("ai_receipt_pick_gallery")
+        val requestCode = registry.launched.single()
+
+        dispatch(requestCode, Activity.RESULT_OK, Intent().setData("content://media/picker/0/7".toUri()))
+        rule.onNodeWithTag("ai_receipt_preview").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf("content://media/picker/0/7"), prepared)
+        assertEquals("almuerzo", viewModel.uiState.value.text)
+        assertEquals(0, repository.suggestions)
+    }
+
+    @Test
+    fun conLaCamaraAbierta_recrearYTomarLaFoto_preparaElArchivoGuardado() {
+        show()
+        openMenuAndChoose("ai_receipt_take_photo")
+        val requestCode = registry.launched.single()
+        assertEquals("content://receipts/capture-1.jpg", viewModel.uiState.value.pendingCaptureUri)
+
+        rule.activityRule.scenario.recreate()
+        setContent()
+        dispatch(requestCode, Activity.RESULT_OK)
+        rule.onNodeWithTag("ai_receipt_preview").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf("content://receipts/capture-1.jpg"), prepared)
+        // Preparada la foto, su archivo se borra: solo quedan los bytes en memoria (RF-10).
+        assertEquals(listOf("content://receipts/capture-1.jpg"), files.deleted)
+        assertEquals(null, viewModel.uiState.value.pendingCaptureUri)
+    }
+
+    @Test
+    fun cancelarLaCamaraOElSelector_noCambiaNada() {
+        show()
+        openMenuAndChoose("ai_receipt_take_photo")
+        dispatch(registry.launched.last(), Activity.RESULT_CANCELED)
+        openMenuAndChoose("ai_receipt_pick_gallery")
+        dispatch(registry.launched.last(), Activity.RESULT_CANCELED)
+
+        rule.onNodeWithTag("ai_receipt_preview").assertDoesNotExist()
+        rule.onNodeWithTag("ai_receipt_button").assertIsDisplayed()
+        assertEquals(emptyList<String>(), prepared)
+        // El archivo vacío de la cámara cancelada se borra.
+        assertEquals(listOf("content://receipts/capture-1.jpg"), files.deleted)
+        assertEquals(null, viewModel.uiState.value.notice)
     }
 }
