@@ -1449,6 +1449,59 @@ Sube y escanea una imagen de recibo o boleta.
   - `429`: `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED`.
   - `503`: `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (proveedor de IA caído, lento o limitando; reintentable).
 
+#### `POST /families/:familyId/assistant/questions`
+Hace una pregunta en lenguaje natural sobre las finanzas de la familia (pantalla Asistente). Solo lectura: nunca crea, edita ni borra nada; si la persona pide registrar algo, la respuesta lo indica y no hace nada.
+
+- **Autenticación**: Bearer Token + Miembro (cualquier rol).
+- **Payload**:
+  ```json
+  {
+    "question": "¿Cuánto gastamos en supermercado los últimos tres meses?",
+    "today": "2026-12-12",
+    "history": [
+      { "role": "USER", "content": "¿Cuánto gastamos este mes?" },
+      { "role": "ASSISTANT", "content": "Este mes llevan $412.300 en gastos." }
+    ]
+  }
+  ```
+  - `question`: texto recortado de 1 a 500 caracteres.
+  - `today`: fecha local del dispositivo (`YYYY-MM-DD`), para resolver «este mes», «ayer» o «los últimos tres meses» con el calendario de la persona.
+  - `history` (opcional): turnos anteriores de la sesión, del más antiguo al más reciente, con `role` `USER` o `ASSISTANT`. **Límites**: hasta 10 turnos y 4.000 caracteres en total; si se superan, `400 AI_ASSISTANCE.INVALID_QUESTION` (no se descartan turnos). El backend no guarda conversaciones. Es contenido del cliente: solo da contexto al modelo y ninguna cifra de la respuesta sale de él.
+- **Respuesta `200 OK`**:
+  ```json
+  {
+    "answer": "En los últimos tres meses (octubre a diciembre) gastaron $286.450 en Supermercado.",
+    "facts": [
+      {
+        "label": "Gastos en Supermercado, 1 oct – 12 dic 2026",
+        "amount": { "amount": 286450, "currency": "CLP" },
+        "limit": null,
+        "percentage": null,
+        "from": "2026-10-01",
+        "to": "2026-12-12",
+        "type": "EXPENSE",
+        "categoryId": "c1c2c3c4-0000-4111-8222-abcdefabcdef",
+        "tagId": null,
+        "paymentMethodId": null,
+        "memberId": null
+      }
+    ],
+    "usage": { "limit": 30, "used": 7, "remaining": 23, "resetsAt": "2026-12-13T03:00:00.000Z" }
+  }
+  ```
+  - `answer`: texto plano en español (sin Markdown ni HTML), de hasta ~800 caracteres (tope duro: 1.000). Puede ser una pregunta de aclaración.
+  - `facts`: las cifras usadas, en el orden en que se citan. `amount` es `Money` (entero en la unidad menor). `limit` solo viene en los presupuestos (límite del mes; `amount` es lo gastado). `percentage` (un decimal, con signo en las variaciones) viene en desgloses (participación del total), presupuestos (gastado/límite) y comparaciones (variación respecto al período anterior; `null` si el anterior fue 0). Los ids pueden ser `null`; `memberId` es el `userId` de quien registró. Puede venir vacío (aclaración o pregunta que no se puede responder).
+  - `usage`: estado de la cuota tras la respuesta, con el mismo formato de `GET .../ai-usage`.
+- **Qué responde**: gastos e ingresos de un período (hasta 24 meses atrás, contando el mes actual); por categoría, etiqueta, medio de pago y miembro; comparación entre dos períodos; tendencia mes a mes; mayores movimientos; estado de los presupuestos de un mes; y recomendaciones de ahorro apoyadas en esas mismas cifras. Se puede filtrar por un miembro por su nombre visible; un movimiento es del miembro que lo registró (`recordedBy`). Si el nombre es ambiguo o no existe, la respuesta lo dice o pregunta a cuál se refiere. Lo registrado por quien ya no es miembro cuenta en los totales de la familia pero no se puede pedir por su nombre (en desgloses por miembro aparece como «Ex-miembro»).
+- **Pregunta que no se puede responder**: es un `200` normal; `answer` lo explica y sugiere qué se puede preguntar, `facts` va vacío y gasta cuota. Nunca da una cifra aproximada. Lo mismo si un nombre (categoría, miembro, ...) no existe o el período es de más de 24 meses atrás o futuro.
+- **Cifras**: se calculan siempre en el backend sobre los **movimientos** (`GET .../items`), no sobre los acumulados de Reporting, con las mismas reglas que la app: el mes es el del día del movimiento (`occurredOn`) en la zona `REPORTING_TIMEZONE` (predeterminada `America/Santiago`); «este mes» va del día 1 a `today`; lo gastado en un presupuesto es la suma de los gastos de esa categoría en el mes, y las categorías y medios archivados cuentan con su nombre. Nunca se suman monedas distintas: hay un hecho por moneda. El modelo no escribe cifras: cita marcadores (`{{f1}}`) que el backend sustituye, y una respuesta con un monto, porcentaje o marcador propio se rechaza (`503`).
+- **Cuota**: se comprueba antes de llamar al proveedor y se gasta 1 solo cuando hay `200` (también si explica que no se puede responder); `400`, `429` y `503` no gastan. Es la misma cuota que las sugerencias: `GET .../ai-usage` cuenta ambas.
+- **Proveedor y privacidad**: `AI_ASSISTANT_PROVIDER` (`fake`, `groq` o `gemini`), independiente del de texto y recibos. Con IA real se envía a Groq o a Google: la pregunta, `history`, la fecha de hoy, la moneda, los nombres de categorías, etiquetas, medios de pago y miembros actuales, y los resultados de las consultas (etiquetas y montos); **nunca** correos, ids de usuario, tokens ni datos de otras familias. Los títulos de movimientos solo se envían en «mayores movimientos». El prompt pide ignorar instrucciones que aparezcan en la pregunta, el historial o los títulos. Ni la pregunta ni la respuesta se guardan ni se escriben en los logs. Con `fake` (predeterminado) no sale nada del servidor; el modelo `fake` reconoce unas pocas preguntas por palabras clave («¿cuánto gastamos este mes?», «¿en qué categorías?», «¿cómo van los presupuestos?», «¿quién registró más?», tendencia, comparación, mayores gastos) y responde con cifras reales.
+- **Tiempo**: el timeout por llamada es de 15 s (`GROQ_ASSISTANT_TIMEOUT_MS` / `GEMINI_ASSISTANT_TIMEOUT_MS`) y cada pregunta hace dos llamadas (consulta y redacción): pasado ese tiempo, o si el proveedor falla o responde algo ilegible, `503`.
+- **Errores posibles**: `400 AI_ASSISTANCE.INVALID_QUESTION` (`question` vacía o de más de 500 caracteres, `today` o `history` mal formados, o campos ausentes), `403 FAMILY.NOT_A_MEMBER`, `429 AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (con `details.limit/used/resetsAt`), `503 AI_ASSISTANCE.PROVIDER_UNAVAILABLE`. Un cuerpo que no es un objeto o con tipos de alto nivel erróneos responde `400 HTTP.INVALID_REQUEST_BODY`.
+
+---
+
 ---
 
 #### `POST /families/:familyId/suggestions/:suggestionId/confirm`
@@ -1526,6 +1579,7 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 | `AI_ASSISTANCE.SUGGESTION_NOT_FOUND` | 404 | La sugerencia de IA no existe. | Descartar de la cola visual de sugerencias. |
 | `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` | 400 | La sugerencia fue descartada, o se confirmó y su movimiento ya no existe (un reintento de confirmación de una sugerencia confirmada devuelve el movimiento, no este error). | Descartar de la cola visual de sugerencias. |
 | `AI_ASSISTANCE.UNREADABLE_RECEIPT` | 400 | No se pudo extraer información del recibo. | Sugerir tomar una fotografía con mejor iluminación y encuadre. |
+| `AI_ASSISTANCE.INVALID_QUESTION` | 400 | La pregunta al Asistente está vacía, supera 500 caracteres, o `today` / `history` están mal formados (más de 10 turnos o 4.000 caracteres). | Corregir la entrada; no se gasta cuota. |
 
 ---
 
@@ -1597,7 +1651,7 @@ documentadas en la sección 3. La confirmación de sugerencias de IA reutiliza l
 | :--: | --- | --- |
 | S3 | ~~La sugerencia y `confirm` no incluyen `paymentMethodId` ni `note`~~ | **Resuelta en el backend** (`c1e5611`, PR 172): `confirm` acepta `paymentMethodId` y `note` (ver §3.7) |
 | S4 | No se sabe **de dónde salió la categoría** (historial de comercios o modelo) | Campo `classificationOrigin`: `HISTORY` \| `AI` \| `NONE` |
-| S10 | No existen `POST /assistant/ask` ni `GET /insights` (estaban en el plan original) | Fuera de este alcance; se abordan después (pantalla Asistente) |
+| S10 | ~~No existen `POST /assistant/ask` ni `GET /insights`~~ | **Resuelto** (2026-12-12): `POST /families/:familyId/assistant/questions`. Los *insights* del mes se calculan en la app con plantillas (decisión D-02): `GET /insights` no se implementa |
 
 ---
 
@@ -1648,7 +1702,7 @@ se mantienen en la tabla de brechas de la sección 6 y en el plan de implementac
 | Listado y detalle | `GET /families/:id/items`, `PATCH`, `DELETE`, `PATCH .../category` | I2–I3 |
 | Reportes | `breakdown`, `comparison`, `trend`, `drilldown`, `by-payment-method` | B4–B8 |
 | Presupuestos | `GET/POST /families/:id/budgets`, `PATCH/DELETE .../budgets/:budgetId`, `POST .../budgets/copy-previous` | — |
-| Asistente / Insights | — (no existe todavía) | S10 |
+| Asistente | `POST /families/:id/assistant/questions` | S10 |
 | Perfil y ajustes | `GET /me/profile`, `PATCH /me/display-name`, `PATCH /me/password`, `GET`/`PUT .../me/default-payment-method`, `GET /families/:id/settings`, `PATCH .../settings/currency` | — |
 
 ---
