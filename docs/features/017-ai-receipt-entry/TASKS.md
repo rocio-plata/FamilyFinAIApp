@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-12):** T-01 a T-12 hechas; T-13 en curso (documentación actualizada, falta registrar la suite instrumentada completa).
+**Estado (2026-12-12):** T-01 a T-13 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -139,9 +139,9 @@ la persona lo pide.
     - **Observaciones:** (1) al terminar una sugerencia, también la del recibo, vuelve a abrirse el teclado porque el campo de texto conserva el foco y deja de ser de solo lectura; es el mismo comportamiento de la 015 y no se cambió. (2) Un modelo que rechaza la imagen llega como 500 genérico en vez de un fallo del proveedor; es del backend.
     - **Validación tras el arreglo:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 24 avisos, ninguno nuevo. Capturas en el scratchpad de la sesión (no versionadas).
 
-- [ ] **T-13 · Regresión completa y documentación final**
+- [x] **T-13 · Regresión completa y documentación final**
   - **Cubre:** — · **Depende de:** T-12
   - **Alcance:** suite JVM e instrumentada completas y lint; `AGENTS.md` (registro por recibo en la arquitectura, `SuggestionInput`, `ReviewReference`, archivos temporales y `FileProvider`), `docs/ROADMAP.md` y `README.md`. `CLAUDE.md` no se toca.
   - **Validación:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` y `./gradlew :app:connectedDebugAndroidTest`; revisar que cada CA apunte a su evidencia.
   - **Hecho cuando:** todo pasa (o los fallos previos ajenos quedan identificados) y los documentos coinciden con lo implementado.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `./gradlew :app:connectedDebugAndroidTest` completa en `Pixel_9` (API 37): 738 tests, 0 fallos (los intermitentes de T-01 y T-08 no aparecieron). `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` (tras el último cambio de código, el diálogo de T-12): 2078 tests JVM, 0 fallos; lint con 24 avisos, ninguno nuevo ni en archivos de la 017. Documentación: `AGENTS.md` (párrafo «Registro por recibo (017)»: cámara y galería sin permisos, `FileProvider` y archivos temporales, preparación de la imagen, `SuggestionInput`, `ReviewReference`, vista previa y reintento), `docs/ROADMAP.md` (017 hecha y sus decisiones) y `README.md` (estado, recuento de pruebas y sin «Imágenes y cámara» por decidir); `CLAUDE.md` no se tocó. Cada CA apunta a su evidencia: CA-01 a CA-14 en la tabla de T-12, y los cubiertos también por tests en T-02 a T-11 (CA-04 y la variante sin cámara de CA-01, solo por tests).

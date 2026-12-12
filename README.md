@@ -327,7 +327,7 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 16 (dictado por voz) | ✅ probada en el emulador; falta el dictado con voz real y TalkBack en un dispositivo |
 | Feature 17 (registro por recibo con IA) | ✅ probada en el emulador con IA real y dos cuentas; falta TalkBack con voz y una boleta real con la cámara de un teléfono |
 | Feature 18 (asistente) | ⏳ pendiente |
-| Pruebas | Unas 1.800 pruebas JVM y unas 650 instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
+| Pruebas | Unas 2.080 pruebas JVM y unas 740 instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
 | Producción | ⏳ sin URL de backend de producción ni licencia definidas |
 
