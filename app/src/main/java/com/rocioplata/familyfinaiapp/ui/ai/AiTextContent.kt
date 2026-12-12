@@ -133,11 +133,22 @@ fun AiTextContent(
     }
 
     if (state.confirmingExit) {
+        // Lo que se pierde: lo escrito, la foto del recibo o las dos cosas (CA-12 de la 017).
+        val hasPhoto = state.receipt != null || state.isPreparingReceipt
+        val hasText = state.text.isNotBlank()
         ConfirmDialog(
-            title = R.string.ai_text_exit_title,
-            message = R.string.ai_text_exit_message,
+            title = when {
+                hasPhoto && hasText -> R.string.ai_text_exit_title_both
+                hasPhoto -> R.string.ai_text_exit_title_photo
+                else -> R.string.ai_text_exit_title
+            },
+            message = when {
+                hasPhoto && hasText -> R.string.ai_text_exit_message_both
+                hasPhoto -> R.string.ai_text_exit_message_photo
+                else -> R.string.ai_text_exit_message
+            },
             confirm = R.string.ai_text_exit_confirm,
-            dismiss = R.string.ai_text_exit_dismiss,
+            dismiss = if (hasPhoto) R.string.ai_text_exit_dismiss_photo else R.string.ai_text_exit_dismiss,
             onConfirm = actions.onConfirmExit,
             onDismiss = actions.onDismissExit,
             tag = "ai_text_exit_dialog",

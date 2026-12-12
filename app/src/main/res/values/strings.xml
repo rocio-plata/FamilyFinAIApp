@@ -134,6 +134,11 @@
     <string name="ai_text_exit_message">Lo que escribiste no se enviará ni se guardará.</string>
     <string name="ai_text_exit_confirm">Descartar</string>
     <string name="ai_text_exit_dismiss">Seguir escribiendo</string>
+    <string name="ai_text_exit_title_photo">¿Descartar la foto del recibo?</string>
+    <string name="ai_text_exit_message_photo">La foto no se enviará ni se guardará.</string>
+    <string name="ai_text_exit_title_both">¿Descartar lo escrito y la foto?</string>
+    <string name="ai_text_exit_message_both">Lo que escribiste y la foto del recibo no se enviarán ni se guardarán.</string>
+    <string name="ai_text_exit_dismiss_photo">Seguir aquí</string>
     <string name="ai_discard_title">¿Descartar la sugerencia?</string>
     <string name="ai_discard_message">No se creará el movimiento. La sugerencia ya cuenta en tu cuota de hoy.</string>
     <string name="ai_discard_confirm">Descartar</string>

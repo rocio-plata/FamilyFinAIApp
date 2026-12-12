@@ -396,4 +396,15 @@ class AiTextContentTest {
         rule.onNodeWithText("No se pudo leer el recibo", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Reintentar").assertDoesNotExist()
     }
+
+    @Test
+    fun alSalirConFoto_elDialogoNombraLaFoto() {
+        val update = show(AiTextUiState(receipt = receipt, confirmingExit = true))
+        rule.onNodeWithText("¿Descartar la foto del recibo?").assertIsDisplayed()
+        rule.onNodeWithText("Seguir aquí").assertIsDisplayed()
+        update(AiTextUiState(text = "almuerzo", receipt = receipt, confirmingExit = true))
+        rule.onNodeWithText("¿Descartar lo escrito y la foto?").assertIsDisplayed()
+        update(AiTextUiState(text = "almuerzo", receipt = receipt))
+        rule.onNodeWithTag("ai_text_exit_dialog").assertDoesNotExist()
+    }
 }

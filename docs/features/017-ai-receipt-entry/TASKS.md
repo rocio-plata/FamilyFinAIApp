@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-11):** T-01 a T-11 hechas.
+**Estado (2026-12-12):** T-01 a T-12 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -110,12 +110,34 @@ la persona lo pide.
 
 ## Prueba en el emulador y cierre
 
-- [ ] **T-12 · Prueba manual en el emulador**
+- [x] **T-12 · Prueba manual en el emulador**
   - **Cubre:** CA-01 a CA-14 · **Depende de:** T-11
   - **Alcance:** emulador con la app debug, backend local en `main` con `AI_RECEIPT_PROVIDER` real (anotar proveedor y modelo) y boletas en la galería: elegir y fotografiar (cámara virtual), cambiar y quitar, sugerir y confirmar (comprobar en Movimientos), descartar y cerrar, pendiente de recibo en la lista, cuota agotada, modo avión, imagen sin texto, cancelar cámara y selector, atrás con foto, cambiar el tema con la cámara abierta, `adb shell am kill` con la cámara abierta (Inicio y `cache/receipts` vacío), galería sin la foto tomada, fuente máxima. CA-09 con dos cuentas. Revisar si la lectura empeora por la reducción (riesgo del PLAN). TalkBack con voz y una boleta real con la cámara de un teléfono los prueba la persona.
   - **Validación:** tabla por criterio con resultado y captura, o «no verificado» con su motivo.
   - **Hecho cuando:** cada criterio está verificado o marcado como no verificado con su motivo.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-12. `Pixel_9` (API 37) con la app debug, `adb reverse` y el backend local en `main` (`732c869`, migraciones 18/18) con `AI_RECEIPT_PROVIDER=groq`. Boletas sintéticas generadas para la prueba en la galería (`Pictures/Boletas`): Líder (1200×1800), farmacia (3000×4000 píxeles con EXIF orientación 6, GPS y modelo de cámara), una sin texto y un JPEG truncado. Usuario `DEV_TEST` (y `DEV_TEST2` para CA-09).
+    - **Primer intento:** el recibo devolvía 500 `INTERNAL.UNEXPECTED_ERROR` en 0,16 s (reproducido con curl) porque `GROQ_RECEIPT_MODEL=openai/gpt-oss-20b` es un modelo solo de texto: Groq rechaza la imagen y el backend traduce ese rechazo (`LlmRequestRejectedError`) a 500, que la app muestra como «Algo salió mal». La persona lo cambió a `qwen/qwen3.8-27b` (el predeterminado, con visión) y todo lo que sigue usa ese modelo.
+
+    | Criterio | Resultado | Cómo y captura |
+    |---|---|---|
+    | CA-01 | ✅ | «Recibo» abre «Tomar foto» y «Elegir de la galería»; ninguna pide permisos (`dumpsys package` sin permisos de cámara ni almacenamiento). La cámara virtual y el selector de fotos del sistema se abren directamente. «Solo galería sin cámara» no se simuló en el emulador: lo cubre `AiTextContentTest.recibo_sinCamara_soloGaleria`. `02_menu` |
+    | CA-02 | ✅ | Vista previa con la miniatura; la cuota sigue en 30/30 hasta enviar; «Cambiar foto» abre el mismo menú y sustituye la foto; «Quitar» vuelve al botón «Recibo»; «Nota de prueba» se conserva en el campo. `04_vista_previa`, `08_farmacia` |
+    | CA-03 | ✅ | La farmacia con EXIF 6 se ve derecha en la vista previa, en la revisión y ampliada, y el modelo la leyó bien (6.490). El original de la galería no cambia (md5 igual antes y después). El tamaño y la ausencia de metadatos de lo enviado no se miraron en el tráfico: los comprueba `AndroidReceiptImagePreparerTest` (T-05). `25_foto_ampliada` |
+    | CA-04 | No verificado a mano | Agotar la cuota exigía unas 25 llamadas más al proveedor. Lo cubren `AiTextContentTest.cuotaAgotada_sugerirDesdeElReciboDesactivadoConElMotivo` y `AiTextViewModelTest` (cuota agotada al enviar). |
+    | CA-05 | ✅ | Farmacia desde la app: revisión con «Sugerido por IA», miniatura (se amplía y se cierra), «Recibo de FARMACIAS DEL BARRIO», gasto 6.490 CLP, concepto igual al comercio, categoría Salud. Unos 3 s de espera. `24_revision_recibo` |
+    | CA-06 | ✅ | Concepto corregido a «FARMACIAS DEL BARRIO prueba 017» y «Confirmar»: vuelve a la pestaña «IA» con «Movimiento guardado.» y aparece en Movimientos con -6.490. `27_confirmado`, `28_movimientos` |
+    | CA-07 | ✅ | Cerrar la revisión vuelve a «Escribir con IA» con la foto en vista previa y la sugerencia queda pendiente («Recibo · FARMACIAS DEL BARRIO» en la lista); «Descartar sugerencia» con confirmación vuelve con la foto y avisa «Sugerencia descartada.». `26_descartada` |
+    | CA-08 | ✅ | La lista muestra «Recibo · SUPERMERCADO LIDER», -10.700 y «Vence en 23 horas» junto a «almuerzo 12500 hoy»; al abrirla, la revisión muestra «Recibo de» + comercio sin miniatura. `22_pendiente_recibo` |
+    | CA-09 | ✅ | `DEV_TEST2` se invitó a la familia y aceptó (por la API local); `DEV_TEST2` veía 0 pendientes y `DEV_TEST` sus 4; tras un recibo de `DEV_TEST2`, este ve solo el suyo y `DEV_TEST` sigue con 4; en la app, `DEV_TEST` solo ve su Líder. Después se quitó a `DEV_TEST2` de la familia (vuelve a 1 miembro). |
+    | CA-10 | ✅ | El aviso de privacidad de la imagen se ve bajo «Recibo». Tras tomar una foto con la cámara, la galería sigue con 4 imágenes y `cache/receipts` queda vacío (`run-as … ls`). `01_escribir` |
+    | CA-11 | ✅ | Modo avión: «Necesitas conexión para usar la IA…» con «Reintentar», que vuelve a enviar al recuperar la conexión. Imagen sin texto: «No se pudo leer el recibo…», foto conservada y sin gastar cuota. JPEG truncado: «No se pudo abrir la imagen…» y queda la foto anterior. Fallo del backend (el 500 de arriba): «Algo salió mal», foto conservada. Cuota agotada al enviar: no verificado a mano (ver CA-04). |
+    | CA-12 | ✅ | Cancelar la cámara y el selector no cambia nada ni avisa y borra el archivo vacío; atrás con foto pide confirmar. **Corregido durante la prueba:** con solo foto el diálogo decía «¿Descartar lo escrito?» / «Seguir escribiendo»; ahora dice «¿Descartar la foto del recibo?» / «Seguir aquí», y con texto y foto «¿Descartar lo escrito y la foto?» (test nuevo `alSalirConFoto_elDialogoNombraLaFoto`, clase 24/24). `29_dialogo_foto` |
+    | CA-13 | ✅ | Con la cámara abierta, `cmd uimode night yes` recrea la actividad y la foto tomada llega a la vista previa (tema oscuro). Con la cámara abierta, `am kill` y volver desde recientes: tras disparar se abre Inicio y `cache/receipts` está vacío. `10_camara_oscuro`, `18_tras_kill` |
+    | CA-14 | Parcial | Con `font_scale 2.0` el menú, la tarjeta, sus botones y el aviso se ajustan sin cortes. Las descripciones («Foto del recibo», «Cambiar foto», «Quitar», …) se ven en el árbol de accesibilidad. TalkBack con voz y una boleta real con la cámara de un teléfono quedan para la persona. `20_menu_fuente_max`, `21_vista_previa_fuente_max` |
+
+    - **Lectura y reducción (riesgo del PLAN):** las dos boletas, una de ellas reducida desde 3000×4000, se leyeron con monto, comercio y categoría correctos; no se vio pérdida de lectura.
+    - **Observaciones:** (1) al terminar una sugerencia, también la del recibo, vuelve a abrirse el teclado porque el campo de texto conserva el foco y deja de ser de solo lectura; es el mismo comportamiento de la 015 y no se cambió. (2) Un modelo que rechaza la imagen llega como 500 genérico en vez de un fallo del proveedor; es del backend.
+    - **Validación tras el arreglo:** `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2078 tests JVM, 0 fallos; lint con 24 avisos, ninguno nuevo. Capturas en el scratchpad de la sesión (no versionadas).
 
 - [ ] **T-13 · Regresión completa y documentación final**
   - **Cubre:** — · **Depende de:** T-12
