@@ -285,6 +285,25 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   resultado aunque la actividad se recree. Cuando el diálogo de Google muestra su propio error, devuelve `RESULT_CANCELED` y
   la app no avisa (visto en el emulador). Los tests del lanzador usan un `ActivityResultRegistry` de prueba
   (`AiTextLifecycleTest`).
+  **Registro por recibo (017)**: en «Escribir con IA», «Recibo» abre un menú con «Tomar foto» (cámara del sistema,
+  `TakePicture`; solo si alguna actividad atiende `ACTION_IMAGE_CAPTURE`, con `<queries>` y recalculado en `ON_START`) y
+  «Elegir de la galería» (`PickVisualMedia(ImageOnly)`); la app **no declara `CAMERA`** (con él declarado, la cámara del
+  sistema exigiría concederlo) ni permisos de almacenamiento (`ui/ai/ReceiptCapture.kt`). La cámara escribe en
+  `cache/receipts/` mediante el `FileProvider` `<paquete>.receipts` (`data/ai/ReceiptFiles.kt`, `res/xml/receipt_file_paths.xml`);
+  el URI se guarda en `AiTextUiState.pendingCaptureUri` **antes** de lanzar, porque el resultado solo dice si se tomó. Los
+  archivos se borran al preparar la foto, al cancelar, en `onCleared` y al arrancar (`AppContainer`, corrutina de E/S).
+  `AndroidReceiptImagePreparer` (`ReceiptImagePreparer` en `domain/ai`) decodifica con `ImageDecoder` (aplica la orientación
+  EXIF), reduce el lado mayor a 2048 px y recodifica en JPEG 85, lo que quita los metadatos; si pasa de 9 MB repite con 1600 px y
+  calidad 75; el original nunca se escribe. La foto preparada (`ReceiptImage`, solo bytes en memoria, `toString` sin
+  contenido) queda en vista previa (`ReceiptDraft`) y nada se envía hasta «Sugerir desde el recibo»: `suggestFromReceipt` manda
+  `multipart` (campo `file`, `receipt.jpg`, `image/jpeg`, 60 s) a `…/suggestions/receipt`, comparte cuota y operación única
+  con el texto (`isSuggestingReceipt` solo decide dónde se ve el indicador) y un fallo de red o del servicio ofrece
+  «Reintentar». El origen de una sugerencia es `AiSuggestion.input: SuggestionInput` (`Text(rawText)` o
+  `Receipt(merchantName)`; `source` `RECEIPT` sin comercio es «Comercio desconocido») y la revisión muestra
+  `ReviewReference` (`Text` o `Receipt(merchantName, image)`): con la foto aún en memoria, miniatura ampliable
+  (`ui/common/ReceiptPhoto.kt`) y comercio; abierta desde la lista, solo el comercio. Las pendientes de recibo se ven como
+  «Recibo · <comercio>». Descartar o cerrar la revisión vuelve con la foto en vista previa; salir con foto pide confirmar.
+  El modelo de recibos del backend debe leer imágenes: uno solo de texto responde 500 (visto en T-12).
 - **Color de categoría** (`ui/categories/CategoryColors.kt`, `ui/theme/Color.kt`): el backend guarda una clave de
   paleta en `color` (1 a 40 caracteres, `null` para quitarla; BG-01 de la 008). La paleta tiene 16 claves con valores
   claro/oscuro. Una clave nula o desconocida usa un color de respaldo estable por posición entre las categorías del

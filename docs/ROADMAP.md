@@ -43,7 +43,7 @@ las TASKS de cada una.
 | 14 | Reportes | `014-reports` | Hecha | Desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico (T-01 a T-15, 2026-12-04). Sin verificar: TalkBack con voz (lo prueba la persona) y el cambio de familia en el emulador. Un test de acceso («atrás del sistema») falló en la suite completa y pasa aislado |
 | 15 | Registro por texto con IA | `015-ai-text-entry` | Hecha | Implementada y probada de extremo a extremo con IA real y con TalkBack (T-01 a T-18, 2026-12-08): pestaña «IA» (antes «Asistente») con la cuota y las sugerencias pendientes y su propio «+», «Escribir con IA» y revisión con el formulario de la 007 (badge «Sugerido por IA», texto original, avisos de confianza baja y de otra moneda) antes de «Confirmar»; el «+» de Inicio y Movimientos sigue abriendo el alta manual. Brechas del backend BG-01 a BG-10 resueltas en su `main` (`87fa7ef`). Sin verificar en ejecución CA-12 (dos cuentas), CA-19 (cambio de moneda) y la cuota agotada |
 | 16 | Dictado por voz en «Escribir con IA» | `016-ai-voice-dictation` | Hecha | Botón «Dictar» que abre el diálogo de voz del sistema y añade lo reconocido al campo, sin permiso de micrófono ni dependencias nuevas (T-01 a T-08, 2026-12-08). Probada en el emulador salvo el dictado con voz real: el micrófono del host no funcionó. Sin verificar: dictado real (CA-03, CA-05 y lo añadido tras recrear de CA-09), reconocimiento en español y TalkBack con voz; los prueba la persona en un dispositivo. Cuando el diálogo de Google muestra su propio error, la app lo recibe como cancelación y no avisa |
-| 17 | Registro por recibo con IA | `017-ai-receipt-entry` | Tareas | SPEC y PLAN aprobados y TASKS derivadas (2026-12-11). Foto con la cámara o la galería del sistema desde «Escribir con IA», sin permisos. El backend ya lee recibos con un modelo con visión (BG-01 a BG-04 de la 017, en `main` del backend con el PR 175) |
+| 17 | Registro por recibo con IA | `017-ai-receipt-entry` | Hecha | Foto con la cámara o la galería del sistema desde «Escribir con IA», sin permisos; la app reduce la imagen y quita sus metadatos, y la sugerencia se revisa con la miniatura y el comercio antes de guardar (T-01 a T-12, 2026-12-12; T-13, la regresión completa, en curso). Probada en el emulador con Groq (`qwen/qwen3.8-27b`) de extremo a extremo, dos cuentas incluidas. Sin verificar a mano: la cuota agotada (cubierta por tests); quedan para la persona TalkBack con voz y una boleta real con la cámara de un teléfono |
 | 18 | Asistente | `assistant` | Pendiente | |
 
 ## Detalle por paso
@@ -199,7 +199,8 @@ el sistema muestre el icono nuevo (CA-06).
 
 - **Alcance orientativo:** foto de recibo → un gasto sugerido por recibo.
 - **Depende de:** registro por texto (mismo flujo de confirmación).
-- **Decisiones que fuerza:** cámara, permisos y compresión previa al envío.
+- **Decisiones que fuerza:** cámara, permisos y compresión previa al envío. Resueltas en el PLAN de la 017: cámara y
+  selector de fotos del sistema sin permisos, `FileProvider` sobre la caché y JPEG de 2048 px sin metadatos.
 - **Backend:** AI Assistance.
 
 ### 18. Asistente
