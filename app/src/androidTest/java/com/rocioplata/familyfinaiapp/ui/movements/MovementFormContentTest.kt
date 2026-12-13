@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.movements
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
@@ -421,8 +423,13 @@ class MovementFormContentTest {
     @Test
     fun backWithTheDiscardDialogOpenKeepsEditing() {
         val calls = show(state(confirmingDiscard = true))
+        composeTestRule.onNodeWithTag("movement_form_discard_dialog").assertIsDisplayed()
+        composeTestRule.waitForIdle()
 
-        pressBack()
+        // Como en `MovementDetailContentTest`: `pressBack()` de Espresso puede elegir la ventana de la actividad antes de que
+        // el diálogo exista y esperar en vano a que recupere el foco, así que se envía la tecla y se espera el resultado.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        composeTestRule.waitUntil(timeoutMillis = 10_000) { calls.dismissDiscard == 1 }
 
         assertEquals(1, calls.dismissDiscard)
         assertEquals(0, calls.close)
