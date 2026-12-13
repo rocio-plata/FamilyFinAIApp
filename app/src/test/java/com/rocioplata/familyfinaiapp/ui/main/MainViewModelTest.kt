@@ -1,5 +1,10 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import com.rocioplata.familyfinaiapp.domain.categories.Category
+import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
+import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.proposals.BudgetPlanItem
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
@@ -813,6 +818,25 @@ class MainViewModelTest {
     }
 
     @Test
+    fun movimiento_registrarUnRecurrente_abreElAltaConLaPropuesta() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        val category = Category("c-subs", CategoryType.EXPENSE, "Suscripciones", null, CategoryStatus.ACTIVE, emptyList())
+        val proposal = Proposal.MissingRecurring(
+            key = "recurring|netflix|c-subs|2026-12", title = "Netflix", category = category, tagId = null,
+            paymentMethodId = "p-1", lastAmount = Money(9_990, "CLP"), usualDay = 5,
+        )
+
+        vm.openRecurringCreate(proposal)
+        vm.openRecurringCreate(proposal)
+        advanceUntilIdle()
+
+        assertEquals(MovementRoute.Create(recurring = proposal), vm.route())
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
+    }
+
+    @Test
     fun movimiento_nuevoConElMas_sigueSinCategoriaNiTipo() = runTest {
         val (_, vm) = createWithFamilies(plata)
 
@@ -1117,6 +1141,106 @@ class MainViewModelTest {
         vm.closeManagement()
         advanceUntilIdle()
         assertNull(vm.route())
+    }
+
+    // --- Revisión de presupuestos propuestos (019: T-11) ---
+
+    private val plan = Proposal.BudgetPlan(
+        key = "budgets|2026-12", month = java.time.YearMonth.of(2026, 12),
+        items = listOf(
+            BudgetPlanItem(
+                Category("c-food", CategoryType.EXPENSE, "Comida", null, CategoryStatus.ACTIVE, emptyList()),
+                Money(320_000, "CLP"),
+            ),
+        ),
+    )
+
+    @Test
+    fun propuestaDePresupuestos_seAbre_yAlTerminarVuelveConElAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openBudgetProposal(plan)
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+        assertEquals(ProposalRoute.Budgets(plan), vm.route())
+
+        vm.onBudgetProposalDone(created = 2, skipped = 1)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.ProposalBudgetsCreated(2, 1), vm.uiState.value.notice)
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun propuestaDePresupuestos_atrasVuelveSinAviso_yTerminarSinRutaNoHaceNada() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertNull(vm.uiState.value.notice)
+
+        vm.onBudgetProposalDone(created = 1, skipped = 0)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun propuestaDePresupuestos_siLaFamiliaDesaparece_seCierraConSuAviso() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.NoLongerMember("Depto"), vm.uiState.value.notice)
+    }
+
+    private val recategorize = Proposal.Recategorize(
+        key = "recategorize|uber|EXPENSE|c-transport", title = "Uber", type = MovementType.EXPENSE,
+        target = Category("c-transport", CategoryType.EXPENSE, "Transporte", null, CategoryStatus.ACTIVE, emptyList()),
+        targetTagId = null, movements = emptyList(), habitualCount = 12,
+    )
+
+    @Test
+    fun propuestaDeOrdenar_seAbre_yAlTerminarVuelveConElAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openRecategorize(recategorize)
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+        assertEquals("No se abre otra ruta encima", ProposalRoute.Recategorize(recategorize), vm.route())
+
+        // El aviso de otra revisión no la cierra.
+        vm.onBudgetProposalDone(created = 1, skipped = 0)
+        advanceUntilIdle()
+        assertEquals(ProposalRoute.Recategorize(recategorize), vm.route())
+
+        vm.onRecategorizeDone(moved = 3)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.ProposalMovementsMoved(3), vm.uiState.value.notice)
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun propuestaDeOrdenar_atrasVuelveSinAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openRecategorize(recategorize)
+        advanceUntilIdle()
+
+        vm.managementBack()
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertNull(vm.uiState.value.notice)
     }
 
     @Test

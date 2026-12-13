@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 
 /**
  * Pantallas de un movimiento (RF-04, RF-08 y RF-09), a pantalla completa y sin cabecera ni barra inferior.
@@ -10,9 +11,14 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 sealed interface MovementRoute : ManagementRoute {
     /**
      * "Nuevo movimiento": el botón "+" de Inicio y de Movimientos lo abre vacío; una tarjeta de categoría del
-     * dashboard lo abre con el [type] y la [categoryId] ya elegidos (RF-11 de la 008).
+     * dashboard lo abre con el [type] y la [categoryId] ya elegidos (RF-11 de la 008); «Registrar» en un recurrente que
+     * falta de la pestaña «IA», con los datos de su último registro ([recurring], RF-08 de la 019).
      */
-    data class Create(val categoryId: String? = null, val type: MovementType? = null) : MovementRoute
+    data class Create(
+        val categoryId: String? = null,
+        val type: MovementType? = null,
+        val recurring: Proposal.MissingRecurring? = null,
+    ) : MovementRoute
 
     /** Detalle de un movimiento del listado. */
     data class Detail(val movementId: String) : MovementRoute

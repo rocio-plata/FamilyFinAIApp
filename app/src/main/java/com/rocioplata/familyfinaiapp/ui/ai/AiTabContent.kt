@@ -58,11 +58,13 @@ data class AiTabActions(
     val onOpenMovement: (movementId: String) -> Unit = {},
     /** «Preguntar al Asistente» (018); sin él, el botón no aparece. */
     val onOpenAssistant: (() -> Unit)? = null,
+    /** Tarjetas de «Propuestas» (019). */
+    val proposals: ProposalsActions = ProposalsActions(),
 )
 
 /**
- * Pestaña «IA» sin estado propio (RF-01, RF-03, RF-09): la cuota, «Lo destacado del mes» y el acceso al Asistente (018) y
- * las pendientes, en una sola lista desplazable. [now] marca el tiempo restante de cada pendiente y oculta las que vencen
+ * Pestaña «IA» sin estado propio (RF-01, RF-03, RF-09): la cuota, «Lo destacado del mes» (018), las «Propuestas» (019),
+ * el acceso al Asistente (018) y las pendientes, en una sola lista desplazable. [now] marca el tiempo restante de cada pendiente y oculta las que vencen
  * mientras se mira. El «+» lo pone la pantalla principal.
  */
 @Composable
@@ -72,6 +74,7 @@ fun AiTabContent(
     actions: AiTabActions,
     modifier: Modifier = Modifier,
     highlights: HighlightsUiState? = null,
+    proposals: ProposalsUiState? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val message = state.notice?.let { stringResource(it.messageRes()) }
@@ -101,6 +104,7 @@ fun AiTabContent(
                 )
             }
             if (highlights != null) highlightsSection(highlights, actions.onOpenMovement)
+            if (proposals != null) proposalsSection(proposals, actions.proposals)
             actions.onOpenAssistant?.let { open ->
                 item(key = "ask") {
                     FilledTonalButton(

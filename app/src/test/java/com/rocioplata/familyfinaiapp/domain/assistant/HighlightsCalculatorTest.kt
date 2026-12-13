@@ -313,4 +313,88 @@ class HighlightsCalculatorTest {
 
         assertTrue(highlights(current).only<Highlight.MonthTotals>().isEmpty())
     }
+
+    // --- Proyección de cierre de mes (RF-14, RF-15 de la 019, CA-10) ---
+
+    // Noviembre de 2026 tiene 30 días.
+    private fun november(day: Int) = LocalDate.of(2026, 11, day)
+
+    private fun projectionCase(day: Int, spent: Long, limit: Long = 150_000, categoryId: String = "food"): List<Highlight> {
+        val at = november(day)
+        val current = listOf(movement(at.withDayOfMonth(1), spent, categoryId = categoryId))
+        val budgets = listOf(Budget("b-$categoryId", categoryId, YearMonth.from(at), Money(limit, "CLP")))
+        return highlights(current, previous = null, budgets = budgets, at = at)
+    }
+
+    @Test
+    fun proyeccion_dia10_superaraElLimiteElDia25() {
+        val projected = projectionCase(day = 10, spent = 60_000).only<Highlight.BudgetProjected>().single()
+
+        assertEquals("food", projected.category.id)
+        assertEquals(Money(180_000, "CLP"), projected.projected)
+        assertEquals(Money(150_000, "CLP"), projected.limit)
+        assertEquals(Money(60_000, "CLP"), projected.spent)
+        assertEquals(25, projected.reachDay)
+    }
+
+    @Test
+    fun proyeccion_soloDesdeElDia7() {
+        assertTrue(projectionCase(day = 5, spent = 60_000).only<Highlight.BudgetProjected>().isEmpty())
+        assertTrue(projectionCase(day = 6, spent = 60_000).only<Highlight.BudgetProjected>().isEmpty())
+        // 60.000 × 30 / 7 = 257.142,9 → 257.143; 150.000 × 7 / 60.000 = 17,5 → 18.
+        val projected = projectionCase(day = 7, spent = 60_000).only<Highlight.BudgetProjected>().single()
+        assertEquals(Money(257_143, "CLP"), projected.projected)
+        assertEquals(18, projected.reachDay)
+    }
+
+    @Test
+    fun proyeccion_queNoSuperaElLimite_noSeMuestra() {
+        // 50.000 × 30 / 10 = 150.000: alcanza el límite sin superarlo.
+        assertTrue(projectionCase(day = 10, spent = 50_000).only<Highlight.BudgetProjected>().isEmpty())
+    }
+
+    @Test
+    fun proyeccion_categoriaCercaOExcedida_noSeRepite() {
+        val near = projectionCase(day = 10, spent = 125_000)
+        val exceeded = projectionCase(day = 10, spent = 160_000)
+
+        assertEquals(1, near.only<Highlight.BudgetNear>().size)
+        assertTrue(near.only<Highlight.BudgetProjected>().isEmpty())
+        assertEquals(1, exceeded.only<Highlight.BudgetExceeded>().size)
+        assertTrue(exceeded.only<Highlight.BudgetProjected>().isEmpty())
+    }
+
+    @Test
+    fun proyeccion_sinGasto_noSeMuestra() {
+        val at = november(10)
+        val current = listOf(movement(at.withDayOfMonth(1), 1_000, categoryId = "home"))
+        val budgets = listOf(Budget("b-food", "food", YearMonth.from(at), Money(100, "CLP")))
+
+        assertTrue(highlights(current, previous = null, budgets = budgets, at = at).only<Highlight.BudgetProjected>().isEmpty())
+    }
+
+    @Test
+    fun proyeccion_ordenTrasCercaPorDiaYRecorteA5() {
+        val at = november(10)
+        val current = listOf(
+            movement(at.withDayOfMonth(1), 200_000, categoryId = "food"), // excedido
+            movement(at.withDayOfMonth(1), 85_000, categoryId = "home"), // cerca
+            movement(at.withDayOfMonth(1), 60_000, categoryId = "fun"), // proyección día 25
+            movement(at.withDayOfMonth(1), 40_000, categoryId = "old"), // proyección día 19
+        )
+        val budgets = listOf(
+            Budget("b1", "food", YearMonth.from(at), Money(100_000, "CLP")),
+            Budget("b2", "home", YearMonth.from(at), Money(100_000, "CLP")),
+            Budget("b3", "fun", YearMonth.from(at), Money(150_000, "CLP")),
+            Budget("b4", "old", YearMonth.from(at), Money(75_000, "CLP")),
+        )
+
+        val result = highlights(current, previous = null, budgets = budgets, at = at)
+
+        assertEquals(5, result.size)
+        assertTrue(result[0] is Highlight.BudgetExceeded)
+        assertTrue(result[1] is Highlight.BudgetNear)
+        assertEquals(listOf("old", "fun"), result.subList(2, 4).map { (it as Highlight.BudgetProjected).category.id })
+        assertTrue(result[4] is Highlight.MonthTotals)
+    }
 }

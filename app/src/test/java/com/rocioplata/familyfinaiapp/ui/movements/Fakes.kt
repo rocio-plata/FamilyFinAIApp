@@ -57,6 +57,9 @@ internal class FakeMovements : MovementsRepository {
     var editFailure: MovementFailure? = null
     var editPartialFailure: MovementFailure? = null
 
+    /** Fallo de la edición de un movimiento concreto; tiene prioridad sobre [editFailure]. */
+    val editFailures = mutableMapOf<String, MovementFailure>()
+
     fun flowOf(month: YearMonth) = data.getOrPut(month) { MutableStateFlow(MovementsData()) }
 
     override fun movements(familyId: String, month: YearMonth): Flow<MovementsData> = flowOf(month)
@@ -87,7 +90,7 @@ internal class FakeMovements : MovementsRepository {
     ): MovementEditResult {
         edited += Edit(movementId, changes)
         editGate?.await()
-        editFailure?.let { return MovementEditResult.Failure(it) }
+        (editFailures[movementId] ?: editFailure)?.let { return MovementEditResult.Failure(it) }
         editPartialFailure?.let { return MovementEditResult.Partial(it) }
         return MovementEditResult.Success
     }

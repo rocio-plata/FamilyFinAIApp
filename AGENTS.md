@@ -325,6 +325,31 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   contando cada mensaje dos veces más la espera (la respuesta sustituye a «Pensando…» sin cambiar el número de elementos) y lo
   guarda con `rememberSaveable` para no saltar al recrear. Cada burbuja se lee como «Tú: …»/«Asistente: …» con sus cifras y la
   última respuesta es región viva. Límites del backend en `docs/features/018-assistant/BACKEND_GAPS.md`.
+- **Bandeja de propuestas** (`domain/proposals`, `data/proposals`, `ui/ai/Proposals*`, `ui/proposals`; 019): propuestas
+  accionables en la pestaña «IA», bajo «Lo destacado», **calculadas en la app** sin IA, sin cuota y sin backend nuevo (P-01).
+  `ProposalsCalculator` (puro, sin `Double`, solo movimientos en la moneda de la familia) mira el mes en curso y los 3
+  anteriores y da, en este orden, `Proposal.MissingRecurring` (un gasto con el mismo concepto normalizado, `ConceptKey`, y la
+  misma categoría en los 3 meses, montos dentro del 10 % del más reciente, que no está este mes pasados 3 días del día
+  habitual), `Proposal.BudgetPlan` (el mes en curso sin presupuestos, o el siguiente en los últimos 7 días: un límite por
+  categoría de gasto con gasto en 2 de los 3 meses, promedio redondeado hacia arriba a 2 cifras) y `Proposal.Recategorize` (un
+  concepto con 4 o más movimientos y el 75 % o más en una categoría activa: los demás se proponen ahí, con su etiqueta habitual).
+  Cada propuesta tiene una `key` (las del recurrente y los presupuestos llevan el mes, así que en otro mes vuelven a salir).
+  **Descartar** guarda solo la huella SHA-256 de la clave (`DismissedProposals`) con el día, por persona y familia, en
+  `proposal_dismissals` (DataStore excluido de las copias de seguridad); caducan a los 183 días, se borran al terminar la
+  sesión y con `retainFamilies`. `ProposalsViewModel` (clave `main-<generación>-proposals-<familia>-<activeFamilyInstance>-<moneda>`)
+  combina movimientos de los 4 meses (como mucho 3 descargas a la vez), presupuestos, categorías y descartes; refresca al
+  iniciar, en `ON_START` y al recuperar la conexión, y funciona con la copia local. **Aplicar** siempre pasa por una revisión:
+  el recurrente abre `MovementRoute.Create(…, recurring)` con `MovementPrefill.fromRecurring` (monto, concepto, categoría y
+  medio de pago del último, fecha de hoy, sin marcas de IA; con `paymentMethodFromHistory = false` no se propone el
+  predeterminado); los presupuestos y el ordenar son rutas en memoria `ProposalRoute.Budgets(plan)` y
+  `ProposalRoute.Recategorize(proposal)` (`ManagementRoute.kt`), con `BudgetProposalViewModel` (casilla y monto por fila; crea
+  en secuencia, un duplicado queda omitido y `Offline`, rol o moneda paran el resto, con «Reintentar» solo lo que falta) y
+  `RecategorizeViewModel` (edita la categoría y la etiqueta con `editMovement`; un movimiento borrado queda «ya no existe» y un
+  destino archivado para todo y vuelve a leer las categorías). Ambas terminan en «IA» con `MainNotice.ProposalBudgetsCreated`
+  o `ProposalMovementsMoved`. Sus avisos usan el patrón de `MainScreen`: el texto se guarda aparte antes de confirmar el aviso,
+  porque confirmarlo cancelaría el efecto que muestra el `Snackbar`. **Proyección** (RF-14): `HighlightsCalculator` añade
+  `Highlight.BudgetProjected` para un presupuesto aún por debajo del 80 % cuando, desde el día 7, lo gastado × días del mes ÷ día
+  de hoy supera el límite («A este ritmo, «X» superará su presupuesto alrededor del día N»).
 - **Color de categoría** (`ui/categories/CategoryColors.kt`, `ui/theme/Color.kt`): el backend guarda una clave de
   paleta en `color` (1 a 40 caracteres, `null` para quitarla; BG-01 de la 008). La paleta tiene 16 claves con valores
   claro/oscuro. Una clave nula o desconocida usa un color de respaldo estable por posición entre las categorías del
@@ -436,7 +461,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `MovementsScreen` mediante el hueco `movementsContent` de `MainScreen` (nulo en los tests de UI, que usan
   `TabPlaceholder`) y la pestaña Presupuestos, `BudgetsScreen` mediante `budgetsContent`
   y la pestaña Reportes, `ReportsScreen` mediante `reportsContent`; la quinta pestaña (`MainDestination.Assistant`, rotulada
-  «IA») muestra `AiTabScreen` (lo destacado del mes, cuota, acceso al Asistente y pendientes) mediante `assistantContent`. La gestión de categorías
+  «IA») muestra `AiTabScreen` (lo destacado del mes, propuestas, cuota, acceso al Asistente y pendientes) mediante `assistantContent`. La gestión de categorías
   (`CategoriesRoute`: listado, alta o edición) y la de medios de pago (`PaymentMethodsRoute`) son
   rutas **en memoria** de `MainViewModel` (`managementRoute`, ligada a la familia con la que se
   abrió), no pestañas ni una librería de navegación: se abren desde «Gestionar» en Inicio, ocultan

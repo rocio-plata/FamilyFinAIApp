@@ -40,6 +40,7 @@ import com.rocioplata.familyfinaiapp.data.paymentmethods.PaymentMethodsRemoteDat
 import com.rocioplata.familyfinaiapp.data.paymentmethods.PaymentMethodsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.profile.ProfileRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.profile.ProfileRepositoryImpl
+import com.rocioplata.familyfinaiapp.data.proposals.ProposalDismissalsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
@@ -57,6 +58,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
 import com.rocioplata.familyfinaiapp.domain.profile.ProfileRepository
+import com.rocioplata.familyfinaiapp.domain.proposals.ProposalDismissalsRepository
 import com.rocioplata.familyfinaiapp.session.SessionManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -82,6 +84,8 @@ private val Context.membersCacheStore: DataStore<Preferences> by preferencesData
 
 private val Context.budgetsCacheStore: DataStore<Preferences> by preferencesDataStore(name = BUDGETS_CACHE_NAME)
 
+private val Context.proposalDismissalsStore: DataStore<Preferences> by preferencesDataStore(name = PROPOSAL_DISMISSALS_NAME)
+
 private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = SESSION_STORE_NAME)
 
 const val HEADER_CACHE_NAME = "header_cache"
@@ -90,6 +94,7 @@ const val PAYMENT_METHODS_CACHE_NAME = "payment_methods_cache"
 const val MOVEMENTS_CACHE_NAME = "movements_cache"
 const val MEMBERS_CACHE_NAME = "members_cache"
 const val BUDGETS_CACHE_NAME = "budgets_cache"
+const val PROPOSAL_DISMISSALS_NAME = "proposal_dismissals"
 const val SESSION_STORE_NAME = "session"
 private const val CONNECT_TIMEOUT_MS = 10_000L
 private const val REQUEST_TIMEOUT_MS = 15_000L
@@ -101,6 +106,7 @@ class AppContainer(context: Context) {
     val movementsCacheStore: DataStore<Preferences> = context.applicationContext.movementsCacheStore
     val membersCacheStore: DataStore<Preferences> = context.applicationContext.membersCacheStore
     val budgetsCacheStore: DataStore<Preferences> = context.applicationContext.budgetsCacheStore
+    val proposalDismissalsStore: DataStore<Preferences> = context.applicationContext.proposalDismissalsStore
 
     /** Cliente sin Bearer, para `/auth/login`, `/auth/register` y `/auth/refresh`. */
     val publicClient: HttpClient = HttpClient(OkHttp) {
@@ -141,6 +147,7 @@ class AppContainer(context: Context) {
                 membersRepository.clear()
                 budgetsRepository.clear()
                 aiSuggestionsRepository.clear()
+                proposalDismissalsRepository.clear()
             },
         )
     }
@@ -159,6 +166,7 @@ class AppContainer(context: Context) {
                 movementsRepository.retainFamilies(familyIds)
                 membersRepository.retainFamilies(familyIds)
                 budgetsRepository.retainFamilies(familyIds)
+                proposalDismissalsRepository.retainFamilies(familyIds)
             },
         )
     }
@@ -200,6 +208,15 @@ class AppContainer(context: Context) {
             local = BudgetsLocalDataSource(budgetsCacheStore),
             sessionProvider = sessionManager,
             connectivity = connectivityObserver,
+        )
+    }
+
+    /** Propuestas descartadas de la pestaña «IA» (019): solo huellas, por persona y familia. */
+    val proposalDismissalsRepository: ProposalDismissalsRepository by lazy {
+        ProposalDismissalsRepositoryImpl(
+            store = proposalDismissalsStore,
+            sessionProvider = sessionManager,
+            today = movementDates::today,
         )
     }
 

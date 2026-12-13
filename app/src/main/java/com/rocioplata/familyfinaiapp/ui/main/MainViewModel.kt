@@ -12,6 +12,7 @@ import com.rocioplata.familyfinaiapp.domain.header.HeaderData
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRefreshResult
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRepository
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,6 +163,10 @@ class MainViewModel(
     fun openMovementCreate(categoryId: String? = null, type: MovementType? = null) =
         openRoute(MovementRoute.Create(categoryId, type))
 
+    /** «Registrar» en un recurrente que falta (RF-08 de la 019): el alta con los datos de su último registro. */
+    fun openRecurringCreate(proposal: Proposal.MissingRecurring) =
+        openRoute(MovementRoute.Create(recurring = proposal))
+
     /** Tocar un movimiento del listado (RF-08). */
     fun openMovementDetail(movementId: String) = openRoute(MovementRoute.Detail(movementId))
 
@@ -186,6 +191,26 @@ class MainViewModel(
             AiTextExit.Gone -> MainNotice.AiSuggestionGone
             AiTextExit.Closed, AiTextExit.ManualEntry -> null
         }
+    }
+
+    /** «Revisar y crear» en una propuesta de presupuestos de la pestaña «IA» (RF-10 de la 019). */
+    fun openBudgetProposal(plan: Proposal.BudgetPlan) = openRoute(ProposalRoute.Budgets(plan))
+
+    /** La revisión de presupuestos creó u omitió algo: se vuelve a la pestaña con cuántos. */
+    fun onBudgetProposalDone(created: Int, skipped: Int) {
+        if (managementRoute.value?.route !is ProposalRoute.Budgets) return
+        managementRoute.value = null
+        notice.value = MainNotice.ProposalBudgetsCreated(created, skipped)
+    }
+
+    /** «Mover» en una propuesta de ordenar categorías de la pestaña «IA» (RF-13 de la 019). */
+    fun openRecategorize(proposal: Proposal.Recategorize) = openRoute(ProposalRoute.Recategorize(proposal))
+
+    /** La revisión movió algún movimiento: se vuelve a la pestaña con cuántos. */
+    fun onRecategorizeDone(moved: Int) {
+        if (managementRoute.value?.route !is ProposalRoute.Recategorize) return
+        managementRoute.value = null
+        notice.value = MainNotice.ProposalMovementsMoved(moved)
     }
 
     /** «Preguntar al Asistente» en la pestaña «IA» (RF-05 de la 018); cada apertura empieza con el chat vacío. */
@@ -245,7 +270,7 @@ class MainViewModel(
     fun managementBack() {
         val open = managementRoute.value ?: return
         managementRoute.value = when (open.route) {
-            CategoriesRoute.List, PaymentMethodsRoute, AssistantRoute -> null
+            CategoriesRoute.List, PaymentMethodsRoute, AssistantRoute, is ProposalRoute -> null
             FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> null
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> open.copy(route = CategoriesRoute.List)
             is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> null
@@ -274,6 +299,7 @@ class MainViewModel(
             is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> current == null
             is MovementRoute.Edit -> current == MovementRoute.Detail(route.movementId)
             FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute, AssistantRoute -> current == null
+            is ProposalRoute -> current == null
         }
         if (!allowed) return
         // `uiState` se recalcula de forma asíncrona: la elección más reciente está en `activeFamilyId`.

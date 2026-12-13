@@ -15,6 +15,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import org.junit.Assert.assertTrue
+import com.rocioplata.familyfinaiapp.ui.movements.formatMonth
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
+import com.rocioplata.familyfinaiapp.domain.proposals.BudgetPlanItem
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.runtime.mutableStateOf
 import com.rocioplata.familyfinaiapp.domain.assistant.Highlight
 import com.rocioplata.familyfinaiapp.domain.categories.Category
@@ -64,6 +70,7 @@ class AiTabContentTest {
         state: AiTabUiState,
         highlights: HighlightsUiState? = null,
         withAssistant: Boolean = false,
+        proposals: ProposalsUiState? = null,
     ) = rule.setContent {
         FamilyFinAIAppTheme {
             AiTabContent(
@@ -76,8 +83,15 @@ class AiTabContentTest {
                     onRetry = { calls += "retry" },
                     onOpenMovement = { calls += "movement:$it" },
                     onOpenAssistant = if (withAssistant) ({ calls += "assistant" }) else null,
+                    proposals = ProposalsActions(
+                        onRegisterRecurring = { calls += "register:${it.key}" },
+                        onReviewBudgets = { calls += "budgets:${it.key}" },
+                        onReviewRecategorize = { calls += "recategorize:${it.key}" },
+                        onDismiss = { calls += "dismiss:$it" },
+                    ),
                 ),
                 highlights = highlights,
+                proposals = proposals,
             )
         }
     }
@@ -250,5 +264,121 @@ class AiTabContentTest {
     fun sinAccionDelAsistente_noHayBoton() {
         show(AiTabUiState(pending = AiPendingState.Empty))
         tag("ai_tab_ask").assertDoesNotExist()
+    }
+
+    // --- Propuestas y proyección (019: T-08) ---
+
+    private val subs = category("c-subs", "Suscripciones")
+    private val transport = category("c-transport", "Transporte")
+    private val recurring = Proposal.MissingRecurring(
+        key = "recurring|netflix|c-subs|2026-12", title = "Netflix", category = subs, tagId = null,
+        paymentMethodId = "p-1", lastAmount = clp(9_990), usualDay = 5,
+    )
+    private val plan = Proposal.BudgetPlan(
+        key = "budgets|2026-12", month = month,
+        items = listOf(BudgetPlanItem(food, clp(320_000)), BudgetPlanItem(subs, clp(10_000))),
+    )
+    private val recategorize = Proposal.Recategorize(
+        key = "recategorize|uber|EXPENSE|c-transport", title = "Uber", type = MovementType.EXPENSE, target = transport,
+        targetTagId = null, movements = listOf(big.copy(id = "m-u1"), big.copy(id = "m-u2"), big.copy(id = "m-u3")),
+        habitualCount = 12,
+    )
+
+    // El texto de una tarjeta: título y detalle forman un nodo combinado dentro de ella.
+    private fun cardText(key: String, text: String) =
+        rule.onNode(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("ai_proposal_$key"))).assertExists()
+
+    @Test
+    fun propuestas_entreLoDestacadoYElAsistente() {
+        show(
+            AiTabUiState(pending = AiPendingState.Empty),
+            HighlightsUiState.Empty(isStale = false),
+            withAssistant = true,
+            proposals = ProposalsUiState.Empty(isStale = false),
+        )
+
+        val highlights = rule.onNodeWithText("Lo destacado del mes").fetchSemanticsNode().boundsInRoot.top
+        val proposals = rule.onNodeWithText("Propuestas").fetchSemanticsNode().boundsInRoot.top
+        val ask = tag("ai_tab_ask").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(highlights < proposals && proposals < ask)
+        tag("ai_proposals_empty").assertTextContains("No hay propuestas por ahora")
+    }
+
+    @Test
+    fun propuestas_tarjetasConSuFraseYAcciones() {
+        show(
+            AiTabUiState(pending = AiPendingState.Empty),
+            proposals = ProposalsUiState.Content(listOf(recurring, plan, recategorize), isStale = false),
+        )
+
+        cardText(recurring.key, "«Netflix» aún no está registrado este mes")
+        cardText(recurring.key, "Suele registrarse por ${clp(9_990).formatted()} en «Suscripciones» cerca del día 5.")
+        rule.onNode(hasTestTag("ai_proposal_action") and hasAnyAncestor(hasTestTag("ai_proposal_${recurring.key}")))
+            .assertTextContains("Registrar").performClick()
+
+        scrollTo("ai_proposal_${plan.key}")
+        cardText(plan.key, "Presupuestos para ${formatMonth(month)}")
+        cardText(plan.key, "Te propongo 2 presupuestos según lo que gastaron los últimos 3 meses.")
+        rule.onNode(hasTestTag("ai_proposal_action") and hasAnyAncestor(hasTestTag("ai_proposal_${plan.key}")))
+            .assertTextContains("Revisar y crear").performClick()
+
+        scrollTo("ai_proposal_${recategorize.key}")
+        cardText(recategorize.key, "«Uber» está en otras categorías")
+        cardText(recategorize.key, "3 movimientos no están en «Transporte», donde están los otros 12.")
+        rule.onNode(hasTestTag("ai_proposal_action") and hasAnyAncestor(hasTestTag("ai_proposal_${recategorize.key}")))
+            .assertTextContains("Mover").performClick()
+        rule.onNode(hasTestTag("ai_proposal_dismiss") and hasAnyAncestor(hasTestTag("ai_proposal_${recategorize.key}")))
+            .assertTextContains("Descartar").performClick()
+
+        assertEquals(
+            listOf("register:${recurring.key}", "budgets:${plan.key}", "recategorize:${recategorize.key}", "dismiss:${recategorize.key}"),
+            calls,
+        )
+    }
+
+    @Test
+    fun propuestas_fraseSeLeeComoUnaUnidad() {
+        show(AiTabUiState(pending = AiPendingState.Empty), proposals = ProposalsUiState.Content(listOf(recurring), isStale = false))
+
+        // Título y detalle en un solo nodo para el lector de pantalla; los botones, aparte.
+        rule.onNode(
+            hasText("«Netflix» aún no está registrado este mes", substring = true) and hasText("Suele registrarse", substring = true),
+        ).assertExists()
+    }
+
+    @Test
+    fun propuestas_vacio_cargando_noDisponible_yDatosAntiguos() {
+        val state = mutableStateOf<ProposalsUiState>(ProposalsUiState.Empty(isStale = true))
+        rule.setContent {
+            FamilyFinAIAppTheme {
+                AiTabContent(AiTabUiState(pending = AiPendingState.Empty), now, AiTabActions(), proposals = state.value)
+            }
+        }
+        tag("ai_proposals_empty").assertIsDisplayed()
+        tag("ai_proposals_stale").assertIsDisplayed()
+
+        state.value = ProposalsUiState.Content(listOf(recurring), isStale = true)
+        tag("ai_proposals_stale").assertIsDisplayed()
+        tag("ai_proposals_empty").assertDoesNotExist()
+
+        state.value = ProposalsUiState.Loading
+        tag("ai_proposals_loading").assertIsDisplayed()
+
+        state.value = ProposalsUiState.Unavailable
+        tag("ai_proposals_unavailable").assertIsDisplayed()
+        tag("ai_proposals_stale").assertDoesNotExist()
+    }
+
+    @Test
+    fun proyeccion_fraseConDiaYMontos() {
+        val projected = Highlight.BudgetProjected(food, spent = clp(60_000), limit = clp(150_000), projected = clp(180_000), reachDay = 25)
+        show(AiTabUiState(pending = AiPendingState.Empty), HighlightsUiState.Content(listOf(projected), isStale = false))
+
+        rule.onNodeWithTag("ai_highlight_0").assertTextContains("A este ritmo, «Comida» superará su presupuesto alrededor del día 25", substring = true)
+        rule.onNodeWithTag("ai_highlight_0").assertTextContains(
+            "Se proyectan ${clp(180_000).formatted()} de ${clp(150_000).formatted()} (llevas ${clp(60_000).formatted()})",
+            substring = true,
+        )
+        tag("ai_highlight_0").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
     }
 }

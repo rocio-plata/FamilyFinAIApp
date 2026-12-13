@@ -31,6 +31,12 @@ sealed interface MainNotice {
 
     /** La sugerencia abierta desde la lista ya no está (CA-14 de la 015). */
     data object AiSuggestionGone : MainNotice
+
+    /** Se terminó la revisión de presupuestos propuestos: [created] creados y [skipped] que ya tenían (RF-10 de la 019). */
+    data class ProposalBudgetsCreated(val created: Int, val skipped: Int) : MainNotice
+
+    /** Se movieron [moved] movimientos a su categoría habitual (RF-13 de la 019). */
+    data class ProposalMovementsMoved(val moved: Int) : MainNotice
 }
 
 data class MainUiState(

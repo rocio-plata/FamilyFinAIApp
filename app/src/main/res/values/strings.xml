@@ -186,6 +186,82 @@
     <string name="ai_highlights_budget_exceeded_detail">Excedido en %1$s · gastado %2$s de %3$s</string>
     <string name="ai_highlights_budget_near_title">«%1$s» está cerca de su presupuesto</string>
     <string name="ai_highlights_budget_near_detail">Quedan %1$s de %2$s</string>
+    <string name="ai_highlights_budget_projected_title">A este ritmo, «%1$s» superará su presupuesto alrededor del día %2$d</string>
+    <string name="ai_highlights_budget_projected_detail">Se proyectan %1$s de %2$s (llevas %3$s)</string>
+    <string name="ai_proposals_title">Propuestas</string>
+    <string name="ai_proposals_loading">Buscando propuestas…</string>
+    <string name="ai_proposals_unavailable">No se pudieron cargar los meses necesarios para las propuestas.</string>
+    <string name="ai_proposals_empty">No hay propuestas por ahora</string>
+    <string name="ai_proposals_dismiss">Descartar</string>
+    <string name="ai_proposals_register">Registrar</string>
+    <string name="ai_proposals_review_budgets">Revisar y crear</string>
+    <string name="ai_proposals_move">Mover</string>
+    <string name="ai_proposals_recurring_title">«%1$s» aún no está registrado este mes</string>
+    <string name="ai_proposals_recurring_detail">Suele registrarse por %2$s en «%3$s» cerca del día %1$d.</string>
+    <string name="ai_proposals_budgets_title">Presupuestos para %1$s</string>
+    <plurals name="ai_proposals_budgets_detail">
+        <item quantity="one">Te propongo %1$d presupuesto según lo que gastaron los últimos 3 meses.</item>
+        <item quantity="other">Te propongo %1$d presupuestos según lo que gastaron los últimos 3 meses.</item>
+    </plurals>
+    <string name="ai_proposals_recategorize_title">«%1$s» está en otras categorías</string>
+    <plurals name="ai_proposals_recategorize_detail">
+        <item quantity="one">%1$d movimiento no está en «%2$s», donde están los otros %3$d.</item>
+        <item quantity="other">%1$d movimientos no están en «%2$s», donde están los otros %3$d.</item>
+    </plurals>
+    <!-- Revisión de presupuestos propuestos (019, RF-10) -->
+    <string name="proposal_back_description">Volver a la pestaña IA</string>
+    <string name="proposal_budgets_intro">Límites según lo que gastaron los últimos 3 meses. Puedes cambiarlos o dejar fuera una categoría.</string>
+    <string name="proposal_budgets_amount_label">Límite de «%1$s»</string>
+    <string name="proposal_budgets_already">Ya tiene presupuesto este mes</string>
+    <string name="proposal_budgets_created">Creado</string>
+    <string name="proposal_budgets_skipped">Ya tenía presupuesto: se omitió</string>
+    <string name="proposal_budgets_failed">No se creó. %1$s</string>
+    <plurals name="proposal_budgets_create">
+        <item quantity="one">Crear %d presupuesto</item>
+        <item quantity="other">Crear %d presupuestos</item>
+    </plurals>
+    <plurals name="proposal_budgets_retry">
+        <item quantity="one">Reintentar %d presupuesto</item>
+        <item quantity="other">Reintentar %d presupuestos</item>
+    </plurals>
+    <string name="proposal_budgets_creating">Creando presupuestos</string>
+    <string name="proposal_budgets_month_not_editable">Ese mes ya pasó: sus presupuestos no se pueden crear.</string>
+    <string name="proposal_discard_title">¿Descartar la revisión?</string>
+    <string name="proposal_budgets_discard_message">Los cambios de los presupuestos que no se crearon se perderán.</string>
+    <string name="proposal_discard_confirm">Descartar</string>
+    <string name="proposal_discard_dismiss">Seguir revisando</string>
+    <plurals name="main_notice_proposal_budgets_created">
+        <item quantity="one">Se creó %d presupuesto.</item>
+        <item quantity="other">Se crearon %d presupuestos.</item>
+    </plurals>
+    <string name="main_notice_proposal_budgets_none_created">No se creó ningún presupuesto.</string>
+    <!-- Revisión de movimientos para ordenar categorías (019, RF-13) -->
+    <string name="proposal_recategorize_title">Ordenar «%1$s»</string>
+    <string name="proposal_recategorize_intro">Estos movimientos de «%1$s» no están en «%2$s», donde suelen ir. Marca los que quieras pasar a «%2$s».</string>
+    <string name="proposal_recategorize_intro_tag">Estos movimientos de «%1$s» no están en «%2$s», donde suelen ir. Marca los que quieras pasar a «%2$s» con la etiqueta «%3$s».</string>
+    <string name="proposal_recategorize_row">%1$s · %2$s · en «%3$s»</string>
+    <string name="proposal_recategorize_unknown_category">Categoría no disponible</string>
+    <string name="proposal_recategorize_moved">Movido</string>
+    <string name="proposal_recategorize_gone">Ya no existe: se omitió</string>
+    <string name="proposal_recategorize_failed">No se movió. %1$s</string>
+    <string name="proposal_recategorize_target_unavailable">«%1$s» ya no está activa: no se puede mover nada a ella.</string>
+    <plurals name="proposal_recategorize_move">
+        <item quantity="one">Mover %d movimiento</item>
+        <item quantity="other">Mover %d movimientos</item>
+    </plurals>
+    <plurals name="proposal_recategorize_retry">
+        <item quantity="one">Reintentar %d movimiento</item>
+        <item quantity="other">Reintentar %d movimientos</item>
+    </plurals>
+    <string name="proposal_recategorize_moving">Moviendo movimientos</string>
+    <plurals name="main_notice_proposal_movements_moved">
+        <item quantity="one">Se movió %d movimiento.</item>
+        <item quantity="other">Se movieron %d movimientos.</item>
+    </plurals>
+    <plurals name="main_notice_proposal_budgets_skipped">
+        <item quantity="one">%d categoría ya tenía presupuesto.</item>
+        <item quantity="other">%d categorías ya tenían presupuesto.</item>
+    </plurals>
     <string name="ai_highlights_month_expenses">Gastos del mes: %1$s</string>
     <string name="ai_highlights_month_income">Ingresos del mes: %1$s</string>
     <string name="ai_highlights_category_title">«%1$s»: %2$s este mes</string>

@@ -21,6 +21,19 @@ sealed interface Highlight {
     }
 
     /**
+     * Al ritmo de lo gastado hasta hoy, la categoría superará su límite antes de fin de mes (RF-14 de la 019). Solo
+     * para presupuestos que aún no están excedidos ni cerca. [reachDay] es el día del mes en que, a ese ritmo, se
+     * alcanza el límite; [projected], lo que se gastaría en todo el mes.
+     */
+    data class BudgetProjected(
+        val category: Category,
+        val spent: Money,
+        val limit: Money,
+        val projected: Money,
+        val reachDay: Int,
+    ) : Highlight
+
+    /**
      * Gastos e ingresos del mes en curso. Cada comparación con el mes anterior es la del chip del dashboard (del día 1
      * a hoy en los dos meses) y es nula cuando el dashboard no la muestra.
      */
