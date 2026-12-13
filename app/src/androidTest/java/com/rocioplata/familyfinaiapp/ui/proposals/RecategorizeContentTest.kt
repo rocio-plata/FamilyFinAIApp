@@ -143,4 +143,17 @@ class RecategorizeContentTest {
         rule.onNodeWithTag("proposal_move_check_m-1").assertIsOff()
         rule.onNodeWithTag("proposal_recategorize_move").assertTextContains("Mover 1 movimiento")
     }
+
+    @Test
+    fun aviso_seMuestraUnaVez_yQuedaConfirmado() {
+        val shown = mutableStateOf(state().copy(notice = RecategorizeNotice.TargetUnavailable))
+        rule.setContent {
+            FamilyFinAIAppTheme {
+                RecategorizeContent(shown.value, RecategorizeActions(onNoticeConsumed = { shown.value = shown.value.copy(notice = null) }))
+            }
+        }
+
+        rule.onNodeWithText("«Transporte» ya no está activa: no se puede mover nada a ella.").assertIsDisplayed()
+        assertEquals(null, shown.value.notice)
+    }
 }

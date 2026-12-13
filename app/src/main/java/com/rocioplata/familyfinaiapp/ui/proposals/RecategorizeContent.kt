@@ -33,7 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -77,11 +80,19 @@ fun RecategorizeContent(
             is RecategorizeNotice.Failed -> stringResource(notice.failure.messageRes())
         }
     }
+    // Como en `MainScreen`: confirmar el aviso cambia `state.notice` y cancelaría el efecto que lo muestra, así que el
+    // texto se guarda aparte y se muestra en otro efecto.
+    var pendingMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.notice) {
         if (noticeText != null) {
+            pendingMessage = noticeText
             actions.onNoticeConsumed()
-            snackbar.showSnackbar(noticeText)
         }
+    }
+    LaunchedEffect(pendingMessage) {
+        val message = pendingMessage ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        pendingMessage = null
     }
     Scaffold(
         modifier = modifier.testTag("proposal_recategorize_screen"),

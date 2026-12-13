@@ -250,4 +250,16 @@ class BudgetProposalContentTest {
         rule.onNodeWithTag("proposal_discard_confirm").assertDoesNotExist()
         assertEquals(1, closed)
     }
+
+    @Test
+    fun sinConexion_muestraElAviso_yNoCambiaNada() {
+        budgets.failures["c-food"] = BudgetFailure.Offline
+        show()
+
+        rule.onNodeWithTag("proposal_budgets_create").performClick()
+
+        rule.onNodeWithText("No hay conexión", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("proposal_budgets_create").assertTextContains("Crear 3 presupuestos")
+        assertEquals(emptyList<Pair<Int, Int>>(), done)
+    }
 }
