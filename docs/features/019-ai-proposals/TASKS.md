@@ -17,7 +17,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 `DEV_TEST*` y `DEV_TEST2*` de `local.properties` para CA-06 y CA-13; 4 meses de movimientos sembrados
 desde la app o el backend local.
 
-**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08.
+**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08. Sección «Descartes» (T-05, T-06) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2193 tests y 0 fallos, `lintDebug` sin avisos).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -54,19 +54,19 @@ la persona lo pide.
 
 ## Descartes
 
-- [ ] **T-05 · Repositorio de descartes**
+- [x] **T-05 · Repositorio de descartes**
   - **Cubre:** RF-05 · CA-09 · **Depende de:** —
   - **Alcance:** `domain/proposals/ProposalDismissalsRepository.kt` (`dismissed(familyId)`, `dismiss(familyId, key)`, `clear()`, `retainFamilies(ids)`) y `data/proposals/ProposalDismissalsRepositoryImpl.kt`: DataStore con una clave por `<userId>_<familyId>` (usuario de `SessionProvider`), entradas `<sha256(clave)>@<díaEpoch>`, se olvidan las de más de 183 días al leer y al escribir; entrada ilegible ignorada.
   - **Validación:** tests de `ProposalDismissalsRepositoryImplTest` (DataStore en archivo temporal, como `PaymentMethodsLocalDataSourceTest`): persistencia entre instancias; separación por usuario y familia; caducidad; el archivo no contiene la clave en claro; `clear`; `retainFamilies`; entrada ilegible.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `domain/proposals/ProposalDismissalsRepository.kt` (contrato y `DismissedProposals`: huellas SHA-256 en hexadecimal con `key in descartadas`; `ProposalsInput.dismissed` pasa a ser `DismissedProposals` en vez de un conjunto de claves, así el cálculo compara sin conocer las claves en claro) y `data/proposals/ProposalDismissalsRepositoryImpl.kt`: `stringSet` por `dismissed_<usuario>_<familia>` con `<huella>@<día epoch>`, usuario de `SessionProvider` (sin sesión: nada descartado y no guarda), vigencia de 183 días (se ignoran al leer y se borran al escribir), entradas mal formadas ignoradas, `retainFamilies` por el último segmento de la clave (ids UUID sin «_»). `ProposalDismissalsRepositoryImplTest`: 9 tests, 0 fallos (persistencia en otra instancia sobre el mismo archivo; separación por usuario y familia; sin sesión; día 183 sí y 184 no; borrado al escribir; el archivo no contiene «netflix» y sí la huella; `clear`; `retainFamilies`; entradas ilegibles). Regresión: `ProposalsCalculatorTest` 25 tests, 0 fallos.
 
-- [ ] **T-06 · Contenedor y copias de seguridad**
+- [x] **T-06 · Contenedor y copias de seguridad**
   - **Cubre:** RF-05 · CA-09 · **Depende de:** T-05
   - **Alcance:** `AppContainer`: DataStore `proposal_dismissals`, `proposalDismissalsRepository`, `clear()` en `onSessionEnded` y `retainFamilies` en `onFamiliesKnown`. Exclusión en `res/xml/backup_rules.xml` y `res/xml/data_extraction_rules.xml`.
   - **Validación:** `./gradlew :app:assembleDebug` y `:app:lintDebug`; revisión de los dos XML.
   - **Hecho cuando:** compila, lint sin avisos nuevos y el almacén está excluido.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `AppContainer`: DataStore `proposal_dismissals` (`PROPOSAL_DISMISSALS_NAME`), `proposalDismissalsRepository` con `sessionManager` y `movementDates::today`, `clear()` en `onSessionEnded` y `retainFamilies` en `onFamiliesKnown`. `datastore/proposal_dismissals.preferences_pb` excluido en `backup_rules.xml` y en `cloud-backup` y `device-transfer` de `data_extraction_rules.xml`. `assembleDebug` correcto y `lintDebug` sin avisos.
 
 ## Pestaña
 

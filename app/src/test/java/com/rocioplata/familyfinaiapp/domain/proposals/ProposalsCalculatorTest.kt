@@ -73,7 +73,7 @@ class ProposalsCalculatorTest {
                 nextBudgets = nextBudgets,
                 categories = categories,
                 familyCurrency = familyCurrency,
-                dismissed = dismissed,
+                dismissed = DismissedProposals.of(dismissed),
             ),
         )
     }

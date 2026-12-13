@@ -67,8 +67,8 @@ data class ProposalsInput(
     /** Categorías de la familia, archivadas incluidas, en el orden de la gestión. */
     val categories: List<Category>,
     val familyCurrency: String?,
-    /** Claves de las propuestas descartadas. */
-    val dismissed: Set<String> = emptySet(),
+    /** Propuestas descartadas (RF-05). */
+    val dismissed: DismissedProposals = DismissedProposals.NONE,
 ) {
     init {
         require(previous.size == ProposalsCalculator.PREVIOUS_MONTHS) { "Se necesitan ${ProposalsCalculator.PREVIOUS_MONTHS} meses anteriores" }
