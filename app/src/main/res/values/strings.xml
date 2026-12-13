@@ -235,6 +235,29 @@
         <item quantity="other">Se crearon %d presupuestos.</item>
     </plurals>
     <string name="main_notice_proposal_budgets_none_created">No se creó ningún presupuesto.</string>
+    <!-- Revisión de movimientos para ordenar categorías (019, RF-13) -->
+    <string name="proposal_recategorize_title">Ordenar «%1$s»</string>
+    <string name="proposal_recategorize_intro">Estos movimientos de «%1$s» no están en «%2$s», donde suelen ir. Marca los que quieras pasar a «%2$s».</string>
+    <string name="proposal_recategorize_intro_tag">Estos movimientos de «%1$s» no están en «%2$s», donde suelen ir. Marca los que quieras pasar a «%2$s» con la etiqueta «%3$s».</string>
+    <string name="proposal_recategorize_row">%1$s · %2$s · en «%3$s»</string>
+    <string name="proposal_recategorize_unknown_category">Categoría no disponible</string>
+    <string name="proposal_recategorize_moved">Movido</string>
+    <string name="proposal_recategorize_gone">Ya no existe: se omitió</string>
+    <string name="proposal_recategorize_failed">No se movió. %1$s</string>
+    <string name="proposal_recategorize_target_unavailable">«%1$s» ya no está activa: no se puede mover nada a ella.</string>
+    <plurals name="proposal_recategorize_move">
+        <item quantity="one">Mover %d movimiento</item>
+        <item quantity="other">Mover %d movimientos</item>
+    </plurals>
+    <plurals name="proposal_recategorize_retry">
+        <item quantity="one">Reintentar %d movimiento</item>
+        <item quantity="other">Reintentar %d movimientos</item>
+    </plurals>
+    <string name="proposal_recategorize_moving">Moviendo movimientos</string>
+    <plurals name="main_notice_proposal_movements_moved">
+        <item quantity="one">Se movió %d movimiento.</item>
+        <item quantity="other">Se movieron %d movimientos.</item>
+    </plurals>
     <plurals name="main_notice_proposal_budgets_skipped">
         <item quantity="one">%d categoría ya tenía presupuesto.</item>
         <item quantity="other">%d categorías ya tenían presupuesto.</item>

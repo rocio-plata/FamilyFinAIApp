@@ -47,6 +47,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.MovementDetailScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 import com.rocioplata.familyfinaiapp.ui.proposals.BudgetProposalScreen
+import com.rocioplata.familyfinaiapp.ui.proposals.RecategorizeScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
 import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
@@ -174,6 +175,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onOpenAssistant = viewModel::openAssistant,
                     onRegisterRecurring = viewModel::openRecurringCreate,
                     onReviewBudgets = viewModel::openBudgetProposal,
+                    onReviewRecategorize = viewModel::openRecategorize,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
@@ -214,7 +216,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     modifier = modifier,
                 )
                 // Sin moneda no hay propuestas de presupuestos (RF-09); si la moneda se quitó, solo se puede volver.
-                route is ProposalRoute && family.currency == null ->
+                route is ProposalRoute.Budgets && family.currency == null ->
                     ManagementPlaceholder(route, onBack = viewModel::managementBack, modifier = modifier)
                 route is ProposalRoute.Budgets && family.currency != null -> BudgetProposalScreen(
                     familyId = family.id,
@@ -225,6 +227,15 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onClose = viewModel::managementBack,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     onCurrencyMismatch = viewModel::onInsufficientRole,
+                    modifier = modifier,
+                )
+                route is ProposalRoute.Recategorize -> RecategorizeScreen(
+                    familyId = family.id,
+                    proposal = route.proposal,
+                    viewModelKey = "${viewModelKey ?: "main"}-proposal-recategorize-${family.id}-${uiState.managementRouteInstance}",
+                    onDone = viewModel::onRecategorizeDone,
+                    onClose = viewModel::managementBack,
+                    onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = modifier,
                 )
                 route == FamilyRoute.Manage -> FamilyManagementScreen(
@@ -443,6 +454,8 @@ fun MainScreenContent(
         MainNotice.AiSuggestionDiscarded -> stringResource(R.string.ai_notice_discarded)
         MainNotice.AiSuggestionGone -> stringResource(R.string.ai_notice_gone)
         is MainNotice.ProposalBudgetsCreated -> proposalBudgetsText(notice)
+        is MainNotice.ProposalMovementsMoved ->
+            pluralStringResource(R.plurals.main_notice_proposal_movements_moved, notice.moved, notice.moved)
         null -> null
     }
     // Se confirma al recibirlo y se muestra aparte: confirmarlo limpia el estado y recompone, lo que cancelaría un efecto

@@ -27,6 +27,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.formatMonth
 fun ProposalRoutePlaceholder(route: ProposalRoute, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val title = when (route) {
         is ProposalRoute.Budgets -> stringResource(R.string.ai_proposals_budgets_title, formatMonth(route.plan.month))
+        is ProposalRoute.Recategorize -> stringResource(R.string.proposal_recategorize_title, route.proposal.title)
     }
     Scaffold(
         modifier = modifier.testTag("proposal_route_screen"),

@@ -34,6 +34,9 @@ sealed interface MainNotice {
 
     /** Se terminó la revisión de presupuestos propuestos: [created] creados y [skipped] que ya tenían (RF-10 de la 019). */
     data class ProposalBudgetsCreated(val created: Int, val skipped: Int) : MainNotice
+
+    /** Se movieron [moved] movimientos a su categoría habitual (RF-13 de la 019). */
+    data class ProposalMovementsMoved(val moved: Int) : MainNotice
 }
 
 data class MainUiState(

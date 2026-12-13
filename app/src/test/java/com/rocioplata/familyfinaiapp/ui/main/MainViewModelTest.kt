@@ -1202,6 +1202,47 @@ class MainViewModelTest {
         assertEquals(MainNotice.NoLongerMember("Depto"), vm.uiState.value.notice)
     }
 
+    private val recategorize = Proposal.Recategorize(
+        key = "recategorize|uber|EXPENSE|c-transport", title = "Uber", type = MovementType.EXPENSE,
+        target = Category("c-transport", CategoryType.EXPENSE, "Transporte", null, CategoryStatus.ACTIVE, emptyList()),
+        targetTagId = null, movements = emptyList(), habitualCount = 12,
+    )
+
+    @Test
+    fun propuestaDeOrdenar_seAbre_yAlTerminarVuelveConElAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openRecategorize(recategorize)
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+        assertEquals("No se abre otra ruta encima", ProposalRoute.Recategorize(recategorize), vm.route())
+
+        // El aviso de otra revisión no la cierra.
+        vm.onBudgetProposalDone(created = 1, skipped = 0)
+        advanceUntilIdle()
+        assertEquals(ProposalRoute.Recategorize(recategorize), vm.route())
+
+        vm.onRecategorizeDone(moved = 3)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.ProposalMovementsMoved(3), vm.uiState.value.notice)
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun propuestaDeOrdenar_atrasVuelveSinAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openRecategorize(recategorize)
+        advanceUntilIdle()
+
+        vm.managementBack()
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertNull(vm.uiState.value.notice)
+    }
+
     @Test
     fun asistente_siLaFamiliaDesaparece_seCierra() = runTest {
         val (repo, vm) = createWithFamilies(plata, depto)

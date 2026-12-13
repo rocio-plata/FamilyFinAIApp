@@ -203,6 +203,16 @@ class MainViewModel(
         notice.value = MainNotice.ProposalBudgetsCreated(created, skipped)
     }
 
+    /** «Mover» en una propuesta de ordenar categorías de la pestaña «IA» (RF-13 de la 019). */
+    fun openRecategorize(proposal: Proposal.Recategorize) = openRoute(ProposalRoute.Recategorize(proposal))
+
+    /** La revisión movió algún movimiento: se vuelve a la pestaña con cuántos. */
+    fun onRecategorizeDone(moved: Int) {
+        if (managementRoute.value?.route !is ProposalRoute.Recategorize) return
+        managementRoute.value = null
+        notice.value = MainNotice.ProposalMovementsMoved(moved)
+    }
+
     /** «Preguntar al Asistente» en la pestaña «IA» (RF-05 de la 018); cada apertura empieza con el chat vacío. */
     fun openAssistant() = openRoute(AssistantRoute)
 

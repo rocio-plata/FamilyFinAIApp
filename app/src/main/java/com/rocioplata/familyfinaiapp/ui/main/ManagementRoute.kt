@@ -28,4 +28,7 @@ data object AssistantRoute : ManagementRoute
 sealed interface ProposalRoute : ManagementRoute {
     /** «Revisar y crear» de una propuesta de presupuestos (RF-10). */
     data class Budgets(val plan: Proposal.BudgetPlan) : ProposalRoute
+
+    /** «Mover» de una propuesta de ordenar categorías (RF-13). */
+    data class Recategorize(val proposal: Proposal.Recategorize) : ProposalRoute
 }
