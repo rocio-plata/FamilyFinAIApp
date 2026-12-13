@@ -8,11 +8,13 @@ import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.MoneyInput
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import java.time.LocalDate
 
 /**
- * Valores con los que empieza el formulario al revisar una sugerencia de IA (RF-04 de la 015). Son lo que el
- * descarte da por «sin cambios». Una categoría o etiqueta que ya no está activa la quita el propio formulario.
+ * Valores con los que empieza un alta: al revisar una sugerencia de IA (RF-04 de la 015) o al registrar un recurrente
+ * que falta (RF-08 de la 019). Son lo que el descarte da por «sin cambios». Una categoría, etiqueta o medio de pago
+ * que ya no está activo lo deja vacío el propio formulario.
  */
 data class MovementPrefill(
     val type: MovementType,
@@ -23,9 +25,29 @@ data class MovementPrefill(
     val tagId: String?,
     /** Nunca futura: una fecha propuesta posterior a hoy ya llega como hoy (CA-05). */
     val date: LocalDate,
-    val review: SuggestionReview,
+    /** Lo que se muestra de la sugerencia de IA; nulo fuera de una revisión (sin badge «Sugerido por IA» ni avisos). */
+    val review: SuggestionReview?,
+    /**
+     * Medio de pago propuesto. Con [paymentMethodFromHistory] el formulario propone el último usado y, si no sirve, el
+     * predeterminado; sin él, solo este medio si está activo (si no, el campo queda vacío).
+     */
+    val paymentMethodId: String? = null,
+    val paymentMethodFromHistory: Boolean = true,
 ) {
     companion object {
+        /** Alta de un gasto recurrente que falta (RF-08 de la 019): los datos de su último registro, con la fecha de hoy. */
+        fun fromRecurring(proposal: Proposal.MissingRecurring, today: LocalDate) = MovementPrefill(
+            type = MovementType.EXPENSE,
+            amountText = MoneyInput.format(proposal.lastAmount.amountMinor, Money.fractionDigitsOf(proposal.lastAmount.currency)),
+            title = proposal.title,
+            categoryId = proposal.category.id,
+            tagId = proposal.tagId,
+            date = today,
+            review = null,
+            paymentMethodId = proposal.paymentMethodId,
+            paymentMethodFromHistory = false,
+        )
+
         /** [receiptImage]: la foto del recibo si sigue en memoria (RF-05 de la 017); nula desde la lista. */
         fun fromSuggestion(
             suggestion: AiSuggestion,

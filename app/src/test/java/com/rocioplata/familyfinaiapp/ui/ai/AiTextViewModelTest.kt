@@ -910,7 +910,7 @@ class AiTextViewModelTest {
         assertEquals(listOf(image), ai.receiptsSent)
         val reviewing = vm.uiState.value.reviewing!!
         assertEquals(ReviewOrigin.TEXT, reviewing.origin)
-        assertEquals(ReviewReference.Receipt("Lider", image), reviewing.prefill.review.reference)
+        assertEquals(ReviewReference.Receipt("Lider", image), reviewing.prefill.review?.reference)
         assertEquals("Lider", reviewing.prefill.title)
         assertEquals(MovementType.EXPENSE, reviewing.prefill.type)
         assertFalse(vm.uiState.value.isSuggesting)
@@ -1025,7 +1025,7 @@ class AiTextViewModelTest {
 
         val reviewing = vm.uiState.value.reviewing!!
         assertEquals(ReviewOrigin.LIST, reviewing.origin)
-        assertEquals(ReviewReference.Receipt("Lider", null), reviewing.prefill.review.reference)
+        assertEquals(ReviewReference.Receipt("Lider", null), reviewing.prefill.review?.reference)
     }
 
     @Test

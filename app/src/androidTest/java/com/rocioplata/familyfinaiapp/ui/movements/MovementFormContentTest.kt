@@ -736,6 +736,19 @@ class MovementFormContentTest {
     }
 
     @Test
+    fun recurringPrefill_isAPlainCreateWithoutAiMarks() {
+        // Alta de un recurrente que falta (019): datos ya puestos, pero sin badge, texto original, avisos ni «Confirmar».
+        show(state(amount = "9990", title = "Netflix", categoryId = "c-food", methodId = "m-card"))
+
+        composeTestRule.onNodeWithText("Nuevo movimiento").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Revisar sugerencia").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ai_review_header").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ai_review_badge").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ai_review_discard").assertDoesNotExist()
+        tag("movement_form_save").assertTextContains("Guardar movimiento")
+    }
+
+    @Test
     fun suggestionShowsItsTitleBadgeRawTextAndConfirm() {
         show(state(amount = "18500", title = "Farmacia", categoryId = "c-food", suggestion = review))
 

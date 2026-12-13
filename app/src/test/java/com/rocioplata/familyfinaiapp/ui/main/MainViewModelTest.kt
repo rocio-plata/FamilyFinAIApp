@@ -1,5 +1,9 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import com.rocioplata.familyfinaiapp.domain.categories.Category
+import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
+import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
@@ -810,6 +814,25 @@ class MainViewModelTest {
         advanceUntilIdle()
 
         assertEquals(MovementRoute.Create("c-food", MovementType.INCOME), vm.route())
+    }
+
+    @Test
+    fun movimiento_registrarUnRecurrente_abreElAltaConLaPropuesta() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        val category = Category("c-subs", CategoryType.EXPENSE, "Suscripciones", null, CategoryStatus.ACTIVE, emptyList())
+        val proposal = Proposal.MissingRecurring(
+            key = "recurring|netflix|c-subs|2026-12", title = "Netflix", category = category, tagId = null,
+            paymentMethodId = "p-1", lastAmount = Money(9_990, "CLP"), usualDay = 5,
+        )
+
+        vm.openRecurringCreate(proposal)
+        vm.openRecurringCreate(proposal)
+        advanceUntilIdle()
+
+        assertEquals(MovementRoute.Create(recurring = proposal), vm.route())
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
     }
 
     @Test

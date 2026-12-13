@@ -83,8 +83,9 @@ class MovementFormViewModel(
     private val initialType: MovementType = MovementType.EXPENSE,
     private val initialCategoryId: String? = null,
     /**
-     * Revisión de una sugerencia de IA (015): valores con los que empieza el alta, en lugar de [initialType] e
-     * [initialCategoryId]. El medio propuesto es el último usado si está activo y, si no, el predeterminado del backend.
+     * Valores con los que empieza el alta, en lugar de [initialType] e [initialCategoryId]: una sugerencia de IA (015),
+     * cuyo medio propuesto es el último usado si está activo y, si no, el predeterminado del backend; o un recurrente que
+     * falta (019), que propone solo su propio medio si sigue activo.
      */
     private val prefill: MovementPrefill? = null,
     /** Cómo se guarda el alta; nulo para el alta normal ([MovementsRepository.createMovement]). Se ignora al editar. */
@@ -149,7 +150,7 @@ class MovementFormViewModel(
             viewModelScope.launch {
                 val lastUsed = movements.lastUsedPaymentMethodId(familyId)
                 lastUsedPaymentMethodId.value = lastUsed
-                if (prefill != null) loadDefaultPaymentMethodUnless(lastUsed)
+                if (prefill?.paymentMethodFromHistory == true) loadDefaultPaymentMethodUnless(lastUsed)
             }
         } else {
             viewModelScope.launch { loadMovement(movementId) }
@@ -544,10 +545,15 @@ class MovementFormViewModel(
         }
     }
 
-    // El último usado si sigue activo (RF-07) y, en la revisión de una sugerencia, si no, el predeterminado.
-    private fun proposedPaymentMethod(sources: ProposalSources, active: List<PaymentMethod>) =
-        sources.lastUsed?.takeIf { id -> active.any { it.id == id } }
+    // El último usado si sigue activo (RF-07) y, en la revisión de una sugerencia, si no, el predeterminado. Un recurrente
+    // (019) propone solo su medio, y nada si ya no está activo.
+    private fun proposedPaymentMethod(sources: ProposalSources, active: List<PaymentMethod>): String? {
+        if (prefill != null && !prefill.paymentMethodFromHistory) {
+            return prefill.paymentMethodId?.takeIf { id -> active.any { it.id == id } }
+        }
+        return sources.lastUsed?.takeIf { id -> active.any { it.id == id } }
             ?: sources.default?.takeIf { id -> prefill != null && active.any { it.id == id } }
+    }
 
     private fun buildState(
         fields: Fields,

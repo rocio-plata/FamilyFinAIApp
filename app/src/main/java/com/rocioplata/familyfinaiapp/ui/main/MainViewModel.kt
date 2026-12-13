@@ -12,6 +12,7 @@ import com.rocioplata.familyfinaiapp.domain.header.HeaderData
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRefreshResult
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRepository
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -161,6 +162,10 @@ class MainViewModel(
      */
     fun openMovementCreate(categoryId: String? = null, type: MovementType? = null) =
         openRoute(MovementRoute.Create(categoryId, type))
+
+    /** «Registrar» en un recurrente que falta (RF-08 de la 019): el alta con los datos de su último registro. */
+    fun openRecurringCreate(proposal: Proposal.MissingRecurring) =
+        openRoute(MovementRoute.Create(recurring = proposal))
 
     /** Tocar un movimiento del listado (RF-08). */
     fun openMovementDetail(movementId: String) = openRoute(MovementRoute.Detail(movementId))

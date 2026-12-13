@@ -17,7 +17,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 `DEV_TEST*` y `DEV_TEST2*` de `local.properties` para CA-06 y CA-13; 4 meses de movimientos sembrados
 desde la app o el backend local.
 
-**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08. Sección «Descartes» (T-05, T-06) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2193 tests y 0 fallos, `lintDebug` sin avisos). Sección «Pestaña» (T-07, T-08) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2205 tests y 0 fallos, `lintDebug` sin avisos, `connectedDebugAndroidTest` del paquete `ui` en el emulador Pixel_9 728 tests y 0 fallos).
+**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08. Sección «Descartes» (T-05, T-06) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2193 tests y 0 fallos, `lintDebug` sin avisos). Sección «Pestaña» (T-07, T-08) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2205 tests y 0 fallos, `lintDebug` sin avisos, `connectedDebugAndroidTest` del paquete `ui` en el emulador Pixel_9 728 tests y 0 fallos). Sección «Recurrente» (T-09) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2213 tests y 0 fallos, `lintDebug` sin avisos, `MovementFormContentTest` en el emulador 51 tests y 0 fallos).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -86,12 +86,12 @@ la persona lo pide.
 
 ## Recurrente
 
-- [ ] **T-09 · Alta prellenada del recurrente**
+- [x] **T-09 · Alta prellenada del recurrente**
   - **Cubre:** RF-08 · CA-02 · **Depende de:** T-08
   - **Alcance:** `MovementPrefill` gana `paymentMethodId` y `review` opcional (con una fábrica para el recurrente: concepto, categoría, etiqueta, medio, monto y hoy); `MovementFormViewModel`: con medio en el prefill, ese si está activo y, si no, vacío (sin último usado ni predeterminado); sin `review`, sin badge ni avisos. `MovementRoute.Create(…, prefill)`, `MainViewModel.openMovementCreate(prefill)` y montaje en `MainScreen`; la tarjeta llama a la ruta.
   - **Validación:** tests de `MovementFormViewModelTest`: prefill del recurrente con medio activo, archivado y categoría o etiqueta archivadas; descarte sin cambios; regresión de la revisión de sugerencias (badge, predeterminado). `MainViewModelTest`: la ruta lleva el prefill. Instrumentado del formulario sin badge.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `MovementPrefill` gana `paymentMethodId`, `paymentMethodFromHistory` y `review` opcional, con la fábrica `fromRecurring(propuesta, hoy)` (gasto, concepto, categoría, etiqueta, medio, último monto con los decimales de su moneda y la fecha de hoy). `MovementFormViewModel`: con `paymentMethodFromHistory = false` propone solo su medio si está activo, si no lo deja vacío, y no pide el predeterminado; sin `review`, sin badge ni avisos. Cambios respecto al PLAN: la ruta lleva la propuesta y no el prefill (`MovementRoute.Create(recurring = …)`, abierta con `MainViewModel.openRecurringCreate`) y `MainScreen` arma el prefill al montarla con `movementDates.today()`, para que la fecha sea la del momento de abrir; los tests del formulario van en un archivo propio, `MovementFormRecurringTest` (7: datos y fecha de hoy sin marcas de IA; su medio y no el último usado ni el predeterminado; medio archivado o nulo vacío; categoría o etiqueta archivadas vacías; decimales en USD; descarte sin cambios y con cambios; guardar crea el movimiento propuesto). `MainViewModelTest`: la ruta lleva la propuesta, dos pulsaciones abren una sola y atrás vuelve. Regresión de `MovementFormSuggestionTest` y `AiTextViewModelTest` (ajustado a `review` nulable), 188 tests de las cuatro clases sin fallos. Instrumentado `MovementFormContentTest` en el emulador Pixel_9: 51 tests, 0 fallos (nuevo: el alta del recurrente dice «Nuevo movimiento» y «Guardar movimiento», sin badge, cabecera de revisión ni «Descartar»). Cierre: `assembleDebug`, `testDebugUnitTest` 2213 tests y 0 fallos, `lintDebug` sin avisos.
 
 ## Revisión de presupuestos
 

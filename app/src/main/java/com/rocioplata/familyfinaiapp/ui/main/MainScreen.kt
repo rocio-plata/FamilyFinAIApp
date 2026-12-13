@@ -44,6 +44,7 @@ import com.rocioplata.familyfinaiapp.ui.family.FamilyManagementScreen
 import com.rocioplata.familyfinaiapp.ui.notifications.NotificationsScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementDetailScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
+import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
 import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
@@ -169,6 +170,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onOpenSuggestion = viewModel::openAiText,
                     onOpenMovement = viewModel::openMovementDetail,
                     onOpenAssistant = viewModel::openAssistant,
+                    onRegisterRecurring = viewModel::openRecurringCreate,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
@@ -221,6 +223,8 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     currency = family.currency,
                     initialType = route.type ?: MovementType.EXPENSE,
                     initialCategoryId = route.categoryId,
+                    // El ViewModel lo lee una sola vez, así que la fecha es la del momento de abrir.
+                    prefill = route.recurring?.let { MovementPrefill.fromRecurring(it, container.movementDates.today()) },
                     viewModelKey = "${viewModelKey ?: "main"}-movement-form-${family.id}-${uiState.managementRouteInstance}",
                     onClose = viewModel::managementBack,
                     onInsufficientRole = viewModel::onInsufficientRole,
