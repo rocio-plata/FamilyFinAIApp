@@ -165,6 +165,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     viewModelKey = "${viewModelKey ?: "main"}-ai-tab-${family.id}-${uiState.activeFamilyInstance}",
                     // Con la moneda, como Presupuestos: cambiarla vuelve a calcular lo destacado.
                     highlightsViewModelKey = "${viewModelKey ?: "main"}-highlights-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
+                    proposalsViewModelKey = "${viewModelKey ?: "main"}-proposals-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
                     onOpenSuggestion = viewModel::openAiText,
                     onOpenMovement = viewModel::openMovementDetail,
                     onOpenAssistant = viewModel::openAssistant,

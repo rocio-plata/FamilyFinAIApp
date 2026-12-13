@@ -17,7 +17,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 `DEV_TEST*` y `DEV_TEST2*` de `local.properties` para CA-06 y CA-13; 4 meses de movimientos sembrados
 desde la app o el backend local.
 
-**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08. Sección «Descartes» (T-05, T-06) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2193 tests y 0 fallos, `lintDebug` sin avisos).
+**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08. Sección «Descartes» (T-05, T-06) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2193 tests y 0 fallos, `lintDebug` sin avisos). Sección «Pestaña» (T-07, T-08) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2205 tests y 0 fallos, `lintDebug` sin avisos, `connectedDebugAndroidTest` del paquete `ui` en el emulador Pixel_9 728 tests y 0 fallos).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -70,19 +70,19 @@ la persona lo pide.
 
 ## Pestaña
 
-- [ ] **T-07 · `ProposalsViewModel`**
+- [x] **T-07 · `ProposalsViewModel`**
   - **Cubre:** RF-01, RF-04, RF-05, RF-06, RF-17 · CA-01, CA-09, CA-11 · **Depende de:** T-03, T-06
   - **Alcance:** `ui/ai/ProposalsViewModel.kt` y `ProposalsUiState.kt` (`Loading`, `Unavailable`, `Empty(isStale)`, `Content(items, isStale)`), como `HighlightsViewModel`: `today` releído en `onStart`, `flatMapLatest`, cálculo en `Dispatchers.Default`, refresco al iniciar, en `ON_START` y al recuperar conexión (4 meses con `Semaphore(3)`, presupuestos del mes y del siguiente, categorías y medios); `dismiss(key)`; `NotAllowed` → `onInsufficientRole`. No recibe el repositorio de IA.
   - **Validación:** tests de `ProposalsViewModelTest` con los fakes de `ui/movements/Fakes.kt` y uno de descartes: contenido desde la copia sin conexión; `isStale`; vacío; no disponible; descartar quita la tarjeta; un cambio en los movimientos la hace desaparecer (RF-06); `onStart` en otro mes; máximo 3 descargas a la vez.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `ui/ai/ProposalsViewModel.kt` y `ProposalsUiState.kt`: `today` releído en `onStart`, `flatMapLatest` sobre los 4 meses de movimientos, los presupuestos del mes y del siguiente, categorías, descartes y meses fallidos; cálculo en `calculationDispatcher`; refresco al iniciar, en `onStart` y al recuperar conexión con `Semaphore(3)` para los movimientos y sin repetir cargas en curso; `Loading` mientras falta un mes, `Unavailable` si ese mes falló; `isStale` si algún mes es antiguo; `dismiss(key)`; `NotAllowed` → `onInsufficientRole`. No recibe el repositorio de IA (RF-17). Cambio respecto al PLAN: no refresca los medios de pago, porque el cálculo no los usa (T-01). Fakes compartidos nuevos en `app/src/test/…/ui/proposals/ProposalFakes.kt` (`FakeBudgets` con altas configurables para T-10 y `FakeDismissals`). `ProposalsViewModelTest`: 12 tests, 0 fallos (copia y refrescos de 4 meses, presupuestos de dos meses; sin conexión con copia antigua; vacío; cargando y no disponible; descartar; registrar el recurrente lo quita (RF-06); presupuestos que aparecen quitan la propuesta; `onStart` en enero; máximo 3 descargas; reconexión; sin permiso; no pide el mes de hace 4).
 
-- [ ] **T-08 · Sección «Propuestas» y frase de la proyección**
+- [x] **T-08 · Sección «Propuestas» y frase de la proyección**
   - **Cubre:** RF-01 a RF-04, RF-14 · CA-01, CA-10, CA-11, CA-15 · **Depende de:** T-04, T-07
   - **Alcance:** `ui/ai/ProposalsSection.kt` (una tarjeta por propuesta con su frase, acción principal y «Descartar»; cargando, no disponible, vacío y datos antiguos; tarjeta como una unidad para el lector de pantalla). `AiTabContent`: sección entre «Lo destacado» y «Preguntar al Asistente»; acciones `onRegisterRecurring`, `onReviewBudgets`, `onReviewRecategorize` (sin ruta todavía). `AiTabScreen` crea el ViewModel con la clave `main-<generación>-proposals-<familia>-<activeFamilyInstance>-<moneda>`. `HighlightsSection`: frase de `BudgetProjected`. Textos y plurales en `strings.xml`.
   - **Validación:** instrumentado `AiTabContentTest` (nuevos casos): orden de las secciones; tarjetas de los tres tipos con sus textos; vacío y datos antiguos; «Descartar» y acciones llaman a sus callbacks; frase de la proyección. Regresión de la clase.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `ui/ai/ProposalsSection.kt` (título, cargando, no disponible, vacío «No hay propuestas por ahora», aviso de datos antiguos y una `OutlinedCard` por propuesta con frase combinada para el lector de pantalla, «Descartar» y la acción principal en `FlowRow`, botones de 48 dp) con `ProposalsActions`; `AiTabContent` la coloca entre «Lo destacado» y «Preguntar al Asistente»; `AiTabScreen` crea `ProposalsViewModel` (clave `main-<gen>-proposals-<familia>-<activeFamilyInstance>-<moneda>` desde `MainScreen`) y llama a su `onStart`; las acciones de las tarjetas aún no abren rutas (T-09, T-11, T-13). Textos y plurales en `strings.xml`; la frase del recurrente se escribió «Suele registrarse por X en «Y» cerca del día N» para que lint no la tome por un plural. `AiTabContentTest` en el emulador Pixel_9: 18 tests, 0 fallos (5 nuevos: orden de las secciones; textos y acciones de los tres tipos y «Descartar»; frase como una unidad; vacío/datos antiguos/cargando/no disponible; frase de la proyección no tocable). Regresión `connectedDebugAndroidTest` del paquete `ui`: 728 tests, 0 fallos (antes del cambio de redacción, tras el cual se repitió `AiTabContentTest`).
 
 ## Recurrente
 

@@ -12,13 +12,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import kotlinx.coroutines.delay
 import java.time.Instant
 
 /**
  * Entrada con estado de la pestaña «IA» (RF-01, RF-03, RF-09). [viewModelKey] lleva la sesión, la familia y su instancia
  * activa (`main-<generación>-ai-tab-<familia>-<activeFamilyInstance>`), como las demás pestañas; [highlightsViewModelKey]
- * añade la moneda, como Presupuestos y Reportes, para «Lo destacado del mes» (018).
+ * añade la moneda, como Presupuestos y Reportes, para «Lo destacado del mes» (018); [proposalsViewModelKey] es la
+ * equivalente para «Propuestas» (019).
  */
 @Composable
 fun AiTabScreen(
@@ -26,11 +28,15 @@ fun AiTabScreen(
     currency: String?,
     viewModelKey: String,
     highlightsViewModelKey: String,
+    proposalsViewModelKey: String,
     onOpenSuggestion: (suggestionId: String) -> Unit,
     onOpenMovement: (movementId: String) -> Unit,
     onInsufficientRole: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenAssistant: (() -> Unit)? = null,
+    onRegisterRecurring: (Proposal.MissingRecurring) -> Unit = {},
+    onReviewBudgets: (Proposal.BudgetPlan) -> Unit = {},
+    onReviewRecategorize: (Proposal.Recategorize) -> Unit = {},
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: AiTabViewModel = viewModel(
@@ -63,11 +69,31 @@ fun AiTabScreen(
             }
         },
     )
+    val proposalsViewModel: ProposalsViewModel = viewModel(
+        key = proposalsViewModelKey,
+        factory = viewModelFactory {
+            initializer {
+                ProposalsViewModel(
+                    movements = container.movementsRepository,
+                    categories = container.categoriesRepository,
+                    budgets = container.budgetsRepository,
+                    dismissals = container.proposalDismissalsRepository,
+                    familyId = familyId,
+                    currency = currency,
+                    dates = container.movementDates,
+                    connectivity = container.connectivityObserver,
+                    onInsufficientRole = onInsufficientRole,
+                )
+            }
+        },
+    )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val proposals by proposalsViewModel.uiState.collectAsStateWithLifecycle()
     val highlights by highlightsViewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.onStart()
         highlightsViewModel.onStart()
+        proposalsViewModel.onStart()
     }
     // El tiempo restante avanza mientras se mira la lista.
     val now by produceState(Instant.now()) {
@@ -89,9 +115,16 @@ fun AiTabScreen(
             onNoticeConsumed = viewModel::consumeNotice,
             onOpenMovement = onOpenMovement,
             onOpenAssistant = onOpenAssistant,
+            proposals = ProposalsActions(
+                onRegisterRecurring = onRegisterRecurring,
+                onReviewBudgets = onReviewBudgets,
+                onReviewRecategorize = onReviewRecategorize,
+                onDismiss = proposalsViewModel::dismiss,
+            ),
         ),
         modifier = modifier,
         highlights = highlights,
+        proposals = proposals,
     )
 }
 
