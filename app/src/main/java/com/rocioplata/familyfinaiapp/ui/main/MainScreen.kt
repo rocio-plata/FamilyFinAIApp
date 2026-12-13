@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -45,6 +46,7 @@ import com.rocioplata.familyfinaiapp.ui.notifications.NotificationsScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementDetailScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
+import com.rocioplata.familyfinaiapp.ui.proposals.BudgetProposalScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
 import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
@@ -171,6 +173,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onOpenMovement = viewModel::openMovementDetail,
                     onOpenAssistant = viewModel::openAssistant,
                     onRegisterRecurring = viewModel::openRecurringCreate,
+                    onReviewBudgets = viewModel::openBudgetProposal,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
@@ -208,6 +211,20 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     viewModelKey = "${viewModelKey ?: "main"}-assistant-${family.id}-${uiState.managementRouteInstance}",
                     onBack = viewModel::managementBack,
                     onInsufficientRole = viewModel::onInsufficientRole,
+                    modifier = modifier,
+                )
+                // Sin moneda no hay propuestas de presupuestos (RF-09); si la moneda se quitó, solo se puede volver.
+                route is ProposalRoute && family.currency == null ->
+                    ManagementPlaceholder(route, onBack = viewModel::managementBack, modifier = modifier)
+                route is ProposalRoute.Budgets && family.currency != null -> BudgetProposalScreen(
+                    familyId = family.id,
+                    plan = route.plan,
+                    currency = family.currency,
+                    viewModelKey = "${viewModelKey ?: "main"}-proposal-budgets-${family.id}-${uiState.managementRouteInstance}",
+                    onDone = viewModel::onBudgetProposalDone,
+                    onClose = viewModel::managementBack,
+                    onInsufficientRole = viewModel::onInsufficientRole,
+                    onCurrencyMismatch = viewModel::onInsufficientRole,
                     modifier = modifier,
                 )
                 route == FamilyRoute.Manage -> FamilyManagementScreen(
@@ -381,6 +398,7 @@ private fun ManagementPlaceholder(route: ManagementRoute, onBack: () -> Unit, mo
         is FamilyRoute, NotificationsRoute -> FamilyRoutePlaceholder(route, onBack = onBack, modifier = modifier)
         ProfileRoute -> ProfilePlaceholder(onBack = onBack, modifier = modifier)
         AssistantRoute -> AssistantPlaceholder(onBack = onBack, modifier = modifier)
+        is ProposalRoute -> ProposalRoutePlaceholder(route, onBack = onBack, modifier = modifier)
     }
 }
 
@@ -424,6 +442,7 @@ fun MainScreenContent(
         MainNotice.AiMovementSaved -> stringResource(R.string.main_notice_ai_movement_saved)
         MainNotice.AiSuggestionDiscarded -> stringResource(R.string.ai_notice_discarded)
         MainNotice.AiSuggestionGone -> stringResource(R.string.ai_notice_gone)
+        is MainNotice.ProposalBudgetsCreated -> proposalBudgetsText(notice)
         null -> null
     }
     // Se confirma al recibirlo y se muestra aparte: confirmarlo limpia el estado y recompone, lo que cancelaría un efecto
@@ -515,4 +534,15 @@ fun MainScreenContent(
 @Composable
 private fun MainScreenPreview() {
     FamilyFinAIAppTheme { MainScreenContent(selected = MainDestination.Home, onSelect = {}) }
+}
+
+@Composable
+private fun proposalBudgetsText(notice: MainNotice.ProposalBudgetsCreated): String {
+    val created = if (notice.created == 0) {
+        stringResource(R.string.main_notice_proposal_budgets_none_created)
+    } else {
+        pluralStringResource(R.plurals.main_notice_proposal_budgets_created, notice.created, notice.created)
+    }
+    if (notice.skipped == 0) return created
+    return created + " " + pluralStringResource(R.plurals.main_notice_proposal_budgets_skipped, notice.skipped, notice.skipped)
 }

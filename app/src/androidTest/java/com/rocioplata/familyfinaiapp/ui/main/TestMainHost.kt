@@ -154,6 +154,7 @@ fun TestMainHost(
                 is FamilyRoute, NotificationsRoute -> FamilyRoutePlaceholder(route, onBack = back)
                 ProfileRoute -> ProfilePlaceholder(onBack = back)
                 AssistantRoute -> AssistantPlaceholder(onBack = back)
+                is ProposalRoute -> ProposalRoutePlaceholder(route, onBack = back)
             }
         },
         modifier = modifier,

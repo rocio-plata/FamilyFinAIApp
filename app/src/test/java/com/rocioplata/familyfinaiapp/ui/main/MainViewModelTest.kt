@@ -3,6 +3,7 @@ package com.rocioplata.familyfinaiapp.ui.main
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.proposals.BudgetPlanItem
 import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextExit
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
@@ -1140,6 +1141,65 @@ class MainViewModelTest {
         vm.closeManagement()
         advanceUntilIdle()
         assertNull(vm.route())
+    }
+
+    // --- Revisión de presupuestos propuestos (019: T-11) ---
+
+    private val plan = Proposal.BudgetPlan(
+        key = "budgets|2026-12", month = java.time.YearMonth.of(2026, 12),
+        items = listOf(
+            BudgetPlanItem(
+                Category("c-food", CategoryType.EXPENSE, "Comida", null, CategoryStatus.ACTIVE, emptyList()),
+                Money(320_000, "CLP"),
+            ),
+        ),
+    )
+
+    @Test
+    fun propuestaDePresupuestos_seAbre_yAlTerminarVuelveConElAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openBudgetProposal(plan)
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+        assertEquals(ProposalRoute.Budgets(plan), vm.route())
+
+        vm.onBudgetProposalDone(created = 2, skipped = 1)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.ProposalBudgetsCreated(2, 1), vm.uiState.value.notice)
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun propuestaDePresupuestos_atrasVuelveSinAviso_yTerminarSinRutaNoHaceNada() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertNull(vm.uiState.value.notice)
+
+        vm.onBudgetProposalDone(created = 1, skipped = 0)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun propuestaDePresupuestos_siLaFamiliaDesaparece_seCierraConSuAviso() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openBudgetProposal(plan)
+        advanceUntilIdle()
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.NoLongerMember("Depto"), vm.uiState.value.notice)
     }
 
     @Test
