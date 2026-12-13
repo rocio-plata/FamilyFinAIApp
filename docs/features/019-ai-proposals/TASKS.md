@@ -17,40 +17,40 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 `DEV_TEST*` y `DEV_TEST2*` de `local.properties` para CA-06 y CA-13; 4 meses de movimientos sembrados
 desde la app o el backend local.
 
-**Estado (2026-12-13):** tareas derivadas; ninguna empezada.
+**Estado (2026-12-13):** sección «Cálculo» (T-01 a T-04) terminada (cierre: `assembleDebug`, `testDebugUnitTest` 2184 tests y 0 fallos, `lintDebug` sin avisos). Sin instrumentados en esta sección: la frase de la proyección se prueba en T-08.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
 
 ## Cálculo
 
-- [ ] **T-01 · Concepto normalizado y recurrente que falta**
+- [x] **T-01 · Concepto normalizado y recurrente que falta**
   - **Cubre:** RF-07 · CA-02, CA-03 · **Depende de:** —
   - **Alcance:** `domain/proposals/ConceptKey.kt` (recorte, espacios colapsados, minúsculas `Locale.ROOT`, sin diacríticos con `Normalizer` NFD); `domain/proposals/Proposal.kt` (sellado, con `key` estable) con `MissingRecurring` (concepto original, categoría, etiqueta, medio, último monto, día habitual); `domain/proposals/ProposalsCalculator.kt` con la entrada (hoy, mes en curso y 3 anteriores, presupuestos del mes y del siguiente, categorías, medios, moneda, descartadas) y, por ahora, solo los recurrentes: (concepto, categoría) en cada uno de los 3 meses, montos a ±10 % del más reciente, día habitual = mayor día con tope en la longitud del mes, falta si no hay gasto con ese concepto este mes (en cualquier categoría) y `hoy > habitual + 3`; solo moneda de la familia; `null` si falta algún mes; orden por día habitual.
   - **Validación:** tests de `ConceptKeyTest` (mayúsculas, tildes, espacios) y `ProposalsCalculatorTest`: caso de CA-02 (día 9 sí, día 8 no); 2 de 3 meses; +15 % y justo 10 %; ya registrado en otra categoría; otra moneda ignorada; tope del día habitual en un mes corto; mes faltante → `null`; clave `recurring|…|<mes>`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `domain/proposals/ConceptKey.kt` (recorte, espacios colapsados, NFD sin marcas, minúsculas `Locale.ROOT`), `Proposal.kt` (sellado con `key`: `MissingRecurring`, `BudgetPlan`, `Recategorize`; `ProposalsInput` con los 3 meses anteriores obligatorios) y `ProposalsCalculator.kt`. Recurrente: (concepto, categoría) en los 3 meses, montos a ±10 % del más reciente con aritmética entera, día habitual = mayor día con tope en el mes en curso, falta si este mes no hay gasto con ese concepto en ninguna categoría y `hoy > habitual + 3`; solo moneda de la familia (sin moneda de la familia, ninguna propuesta); categoría desconocida → sin propuesta. Cambio respecto al PLAN: la entrada no lleva los medios de pago, porque el formulario ya decide si el medio sigue activo (T-09); y el cálculo no devuelve `null` con meses faltantes: lo decide el ViewModel (T-07), que solo calcula con los 4 meses cargados. `ConceptKeyTest`: 3 tests, 0 fallos. `ProposalsCalculatorTest` (recurrente): 9 tests, 0 fallos (CA-02 día 8 no y día 9 sí; datos del último; 2 de 3 meses; +15 % y justo 10 %; ya registrado en otra categoría; otra moneda; tope en febrero; orden; sin moneda de la familia).
 
-- [ ] **T-02 · Propuesta de presupuestos**
+- [x] **T-02 · Propuesta de presupuestos**
   - **Cubre:** RF-09 · CA-05 · **Depende de:** T-01
   - **Alcance:** `BudgetPlan(month, items)` en `ProposalsCalculator`: mes destino (en curso cargado y vacío; si no, el siguiente cargado y vacío cuando faltan 7 días o menos; ambos con `BudgetMonths.isEditable`); categorías de gasto activas con gasto en al menos 2 de los 3 meses anteriores; límite `ceil(suma / 3)` redondeado hacia arriba a 2 cifras significativas en la unidad menor; sin categorías, sin propuesta; clave `budgets|<mes>`.
   - **Validación:** tests de `ProposalsCalculatorTest`: 300.000/310.000/345.000 → 320.000; un solo mes con gasto → fuera; categoría archivada fuera; mes en curso con presupuestos y día 23 de 31 (no) frente a día 25 (siguiente); presupuestos aún no cargados → sin propuesta; USD en centavos; montos menores de 100.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `BudgetPlan` en `ProposalsCalculator`: mes destino en curso si su lista está cargada y vacía; si no, el siguiente cargado y vacío cuando faltan 7 días o menos (ambos con `BudgetMonths.isEditable`); sin datos del mes en curso, ninguna. Categorías de gasto activas con gasto en al menos 2 de los 3 meses; `proposedLimit`: promedio con techo y `BigDecimal.round(MathContext(2, CEILING))`. `ProposalsCalculatorTest` (presupuestos): 6 tests, 0 fallos (300.000/310.000/345.000 → 320.000 y la de un solo mes fuera; mes sin gasto cuenta 0; archivada e ingresos fuera; día 23 no y 24 sí con 31 días; sin datos del mes en curso o del siguiente; redondeos: USD 318,45 → 320,00, montos pequeños y 995.334 → 1.000.000).
 
-- [ ] **T-03 · Ordenar categorías, orden y descartes**
+- [x] **T-03 · Ordenar categorías, orden y descartes**
   - **Cubre:** RF-03, RF-05, RF-12 · CA-07, CA-08, CA-09, CA-11 · **Depende de:** T-02
   - **Alcance:** `Recategorize(concept, type, target, targetTagId, movements, habitualCount)`: 4 meses agrupados por (concepto, tipo), al menos 4 movimientos, habitual con ≥ 75 % y activa, al menos 1 fuera; etiqueta destino la más frecuente de la habitual si está activa (empate: la del más reciente). Orden final: recurrentes, presupuestos, ordenar (más movimientos afectados primero). Se filtran las claves descartadas. Clave `recategorize|<concepto>|<tipo>|<destino>`.
   - **Validación:** tests de `ProposalsCalculatorTest`: 12 + 3 «Uber» (CA-07); 60/40 y habitual archivada (CA-08); etiqueta destino (activa, archivada, empate); orden de los tres tipos; una descartada no sale y otra de otro mes u otro concepto sí; sin propuestas → lista vacía.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `Recategorize` en `ProposalsCalculator`: los 4 meses por (concepto, tipo), al menos 4 movimientos, habitual con ≥ 75 % (comparación entera) y activa, al menos 1 fuera, ordenados del más reciente al más antiguo; etiqueta destino la más frecuente (contando «sin etiqueta») con empate por el más reciente y solo si está activa. Orden final recurrentes, presupuestos y ordenar por movimientos afectados; las descartadas se filtran. `ProposalsCalculatorTest` (ordenar, orden y descartes): 10 tests, 0 fallos (12 + 3 «Uber» con etiqueta y orden de los movidos; 60/40; justo 75 % sí y 3 movimientos no; habitual archivada; etiqueta archivada o mayoría sin etiqueta; empate de etiquetas; gastos e ingresos separados; orden de los tres tipos; descartada no sale y otra sí; lista vacía). Total de la clase: 25 tests, 0 fallos.
 
-- [ ] **T-04 · Proyección en «Lo destacado»**
+- [x] **T-04 · Proyección en «Lo destacado»**
   - **Cubre:** RF-14, RF-15 · CA-10 · **Depende de:** —
   - **Alcance:** `Highlight.BudgetProjected(category, spent, limit, projected, reachDay)` en `domain/assistant/Highlight.kt`; en `HighlightsCalculator`, para filas `WITHIN` desde el día 7: `projected = ceil(spent × díasDelMes / hoy)` y, si supera el límite, `reachDay = ceil(limit × hoy / spent)`; orden tras «cerca», por `reachDay`; tope de 5 sin cambios.
   - **Validación:** tests de `HighlightsCalculatorTest`: CA-10 (día 10 → día 25 y 180.000; día 5 → nada; día 7 sí); «cerca» no se repite; gasto 0 sin proyección; orden con excedidos y cerca; recorte a 5. Regresión del resto de la clase.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-13. `Highlight.BudgetProjected` y `HighlightsCalculator.projection`: filas `WITHIN` desde el día 7 con gasto, `projected = ceil(gastado × díasDelMes / hoy)` y, si supera el límite, `reachDay = ceil(límite × hoy / gastado)`; van tras «cerca», por `reachDay`, con el tope de 5. Adelantado de T-08 para que la pestaña compile (el `when` de `HighlightsSection` es exhaustivo): la frase «A este ritmo, «X» superará su presupuesto alrededor del día N» con lo proyectado, el límite y lo gastado (`strings.xml`); su test instrumentado sigue en T-08. `HighlightsCalculatorTest`: 29 tests, 0 fallos (6 nuevos: CA-10 día 10 → 180.000 y día 25; días 5 y 6 no, día 7 sí con 257.143 y día 18; alcanzar el límite sin superarlo no; «cerca» y excedido no se repiten; sin gasto no; orden excedido, cerca, proyecciones por día y recorte a 5). Regresión: `HighlightsViewModelTest` 8 tests, 0 fallos.
 
 ## Descartes
 

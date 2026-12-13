@@ -3,6 +3,7 @@ package com.rocioplata.familyfinaiapp.domain.assistant
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetCalculator
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetOverviewResult
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetStatus
+import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.dashboard.DashboardCalculator
 import com.rocioplata.familyfinaiapp.domain.dashboard.MonthTotalsResult
@@ -12,6 +13,7 @@ import com.rocioplata.familyfinaiapp.domain.money.variationOf
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
 
@@ -26,12 +28,15 @@ object HighlightsCalculator {
     /** …y si la diferencia supera esta parte (1/20 = 5 %) del gasto del mes anterior en el mismo tramo. */
     private const val MIN_SHARE_DIVISOR = 20L
 
+    /** La proyección de un presupuesto se calcula desde este día del mes (P-09 de la 019). */
+    const val MIN_PROJECTION_DAY = 7
+
     /** Máximo de hallazgos que se muestran (RF-03). */
     const val MAX_HIGHLIGHTS = 5
 
     /**
-     * Hallazgos en el orden fijo de RF-03 (presupuestos excedidos, presupuestos cerca, totales del mes, variaciones por
-     * categoría y mayor gasto), como mucho [MAX_HIGHLIGHTS]. Vacía si el mes no tiene movimientos: sin gasto no hay
+     * Hallazgos en el orden fijo de RF-03 (presupuestos excedidos, presupuestos cerca, proyecciones de la 019, totales
+     * del mes, variaciones por categoría y mayor gasto), como mucho [MAX_HIGHLIGHTS]. Vacía si el mes no tiene movimientos: sin gasto no hay
      * presupuestos excedidos ni cerca.
      */
     fun highlights(input: HighlightsInput): List<Highlight> {
@@ -40,6 +45,7 @@ object HighlightsCalculator {
         return (
             budgets.filterIsInstance<Highlight.BudgetExceeded>() +
                 budgets.filterIsInstance<Highlight.BudgetNear>() +
+                budgets.filterIsInstance<Highlight.BudgetProjected>().sortedBy { it.reachDay } +
                 listOfNotNull(totals) +
                 categoryVariations(input, totals) +
                 listOfNotNull(largestExpense(input, totals))
@@ -57,10 +63,25 @@ object HighlightsCalculator {
             when (row.status) {
                 BudgetStatus.EXCEEDED -> Highlight.BudgetExceeded(row.category, row.spent, row.budget.limit)
                 BudgetStatus.NEAR -> Highlight.BudgetNear(row.category, row.spent, row.budget.limit)
-                BudgetStatus.WITHIN -> null
+                BudgetStatus.WITHIN -> projection(row.category, row.spent, row.budget.limit, input.today)
             }
         }
     }
+
+    /**
+     * Ritmo lineal desde el día [MIN_PROJECTION_DAY] (RF-14 de la 019): lo gastado hasta hoy (incluido) por los días del
+     * mes. Solo si lo proyectado supera el límite; redondeos hacia arriba y sin `Double`.
+     */
+    private fun projection(category: Category, spent: Money, limit: Money, today: LocalDate): Highlight.BudgetProjected? {
+        val day = today.dayOfMonth.toLong()
+        if (day < MIN_PROJECTION_DAY || spent.amountMinor <= 0) return null
+        val projected = ceilDiv(Math.multiplyExact(spent.amountMinor, today.lengthOfMonth().toLong()), day)
+        if (projected <= limit.amountMinor) return null
+        val reachDay = ceilDiv(Math.multiplyExact(limit.amountMinor, day), spent.amountMinor)
+        return Highlight.BudgetProjected(category, spent, limit, Money(projected, spent.currency), reachDay.toInt())
+    }
+
+    private fun ceilDiv(dividend: Long, divisor: Long): Long = -Math.floorDiv(-dividend, divisor)
 
     /** El gasto de mayor monto; con empate, el registrado más tarde. Solo con los totales del mes (una moneda). */
     private fun largestExpense(input: HighlightsInput, totals: Highlight.MonthTotals?): Highlight.LargestExpense? {

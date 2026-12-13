@@ -98,6 +98,17 @@ private fun HighlightRow(highlight: Highlight, index: Int, onOpenMovement: (Stri
                 Title(stringResource(R.string.ai_highlights_budget_near_title, highlight.category.name))
                 Detail(stringResource(R.string.ai_highlights_budget_near_detail, highlight.remaining.formatted(), highlight.limit.formatted()))
             }
+            is Highlight.BudgetProjected -> {
+                Title(stringResource(R.string.ai_highlights_budget_projected_title, highlight.category.name, highlight.reachDay))
+                Detail(
+                    stringResource(
+                        R.string.ai_highlights_budget_projected_detail,
+                        highlight.projected.formatted(),
+                        highlight.limit.formatted(),
+                        highlight.spent.formatted(),
+                    ),
+                )
+            }
             is Highlight.MonthTotals -> {
                 Title(stringResource(R.string.ai_highlights_month_expenses, highlight.expenses.formatted()))
                 highlight.expenseComparison?.let { VariationChip(it) }
