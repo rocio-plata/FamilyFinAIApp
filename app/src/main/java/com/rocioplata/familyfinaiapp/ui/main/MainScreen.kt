@@ -31,6 +31,7 @@ import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.ui.ai.AiTabScreen
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextScreen
+import com.rocioplata.familyfinaiapp.ui.assistant.AssistantChatScreen
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
@@ -166,6 +167,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     highlightsViewModelKey = "${viewModelKey ?: "main"}-highlights-${family.id}-${uiState.activeFamilyInstance}-${family.currency}",
                     onOpenSuggestion = viewModel::openAiText,
                     onOpenMovement = viewModel::openMovementDetail,
+                    onOpenAssistant = viewModel::openAssistant,
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = contentModifier,
                 )
@@ -197,6 +199,14 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     modifier = modifier,
                 )
                 family == null -> ManagementPlaceholder(route, onBack = viewModel::managementBack, modifier = modifier)
+                route == AssistantRoute -> AssistantChatScreen(
+                    familyId = family.id,
+                    // Cada apertura empieza con el chat vacío (RF-10 de la 018).
+                    viewModelKey = "${viewModelKey ?: "main"}-assistant-${family.id}-${uiState.managementRouteInstance}",
+                    onBack = viewModel::managementBack,
+                    onInsufficientRole = viewModel::onInsufficientRole,
+                    modifier = modifier,
+                )
                 route == FamilyRoute.Manage -> FamilyManagementScreen(
                     familyId = family.id,
                     viewModelKey = "${viewModelKey ?: "main"}-family-${family.id}",
@@ -365,6 +375,7 @@ private fun ManagementPlaceholder(route: ManagementRoute, onBack: () -> Unit, mo
         is MovementRoute -> MovementRoutePlaceholder(route, onBack = onBack, modifier = modifier)
         is FamilyRoute, NotificationsRoute -> FamilyRoutePlaceholder(route, onBack = onBack, modifier = modifier)
         ProfileRoute -> ProfilePlaceholder(onBack = onBack, modifier = modifier)
+        AssistantRoute -> AssistantPlaceholder(onBack = onBack, modifier = modifier)
     }
 }
 

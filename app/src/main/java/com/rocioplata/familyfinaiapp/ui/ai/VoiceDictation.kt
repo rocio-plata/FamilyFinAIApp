@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
@@ -42,12 +43,14 @@ fun dictationResultOf(resultCode: Int, results: List<String>?): DictationResult 
  * Diálogo de reconocimiento de voz del sistema (RF-01, RF-05): la app no graba ni recibe audio y no necesita permisos.
  * Sin `EXTRA_LANGUAGE` el reconocedor usa el idioma del dispositivo; sin conexión se prefiere el modelo local si lo hay.
  */
-class RecognizeSpeech : ActivityResultContract<Unit, DictationResult>() {
+/** [prompt] es el texto de ayuda del diálogo; el chat del Asistente (018) usa el suyo. */
+class RecognizeSpeech(@StringRes private val prompt: Int = R.string.ai_dictation_prompt) :
+    ActivityResultContract<Unit, DictationResult>() {
     override fun createIntent(context: Context, input: Unit): Intent = speechIntent()
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        .putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.ai_dictation_prompt))
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(prompt))
 
     override fun parseResult(resultCode: Int, intent: Intent?): DictationResult =
         dictationResultOf(resultCode, intent?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))
@@ -67,8 +70,12 @@ fun isSpeechRecognitionAvailable(context: Context): Boolean = context.packageMan
  * entre la consulta y el toque, se avisa como un fallo y se llama a [onUnavailable] para volver a consultar.
  */
 @Composable
-fun rememberDictateAction(onResult: (DictationResult) -> Unit, onUnavailable: () -> Unit): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(RecognizeSpeech(), onResult)
+fun rememberDictateAction(
+    onResult: (DictationResult) -> Unit,
+    onUnavailable: () -> Unit,
+    @StringRes prompt: Int = R.string.ai_dictation_prompt,
+): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(RecognizeSpeech(prompt), onResult)
     return {
         try {
             launcher.launch(Unit)

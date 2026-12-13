@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
@@ -43,17 +44,24 @@ fun AiTextNotice.messageRes(): Int = when (this) {
     AiTextNotice.DictationFailed -> R.string.ai_notice_dictation_failed
 }
 
-/** Restantes y renovación de la cuota (RF-03); con la cuota agotada, el motivo de que «Sugerir» no esté disponible. */
+/**
+ * Restantes y renovación de la cuota (RF-03); con la cuota agotada, el motivo de que «Sugerir» no esté disponible. El chat
+ * del Asistente (018) pasa sus propios plurales, porque la misma cuota cuenta preguntas y sugerencias.
+ */
 @Composable
-fun usageText(usage: AiUsageState): String = when (usage) {
+fun usageText(
+    usage: AiUsageState,
+    @PluralsRes remainingRes: Int = R.plurals.ai_usage_remaining,
+    @PluralsRes exhaustedRes: Int = R.plurals.ai_usage_exhausted,
+): String = when (usage) {
     AiUsageState.Loading -> stringResource(R.string.ai_usage_loading)
     AiUsageState.Unknown -> stringResource(R.string.ai_usage_unknown)
     is AiUsageState.Known -> {
         val quota = usage.usage
         val count = if (quota.isExhausted) {
-            pluralStringResource(R.plurals.ai_usage_exhausted, quota.limit, quota.limit)
+            pluralStringResource(exhaustedRes, quota.limit, quota.limit)
         } else {
-            pluralStringResource(R.plurals.ai_usage_remaining, quota.remaining, quota.remaining, quota.limit)
+            pluralStringResource(remainingRes, quota.remaining, quota.remaining, quota.limit)
         }
         "$count ${resetsText(quota)}"
     }

@@ -195,6 +195,36 @@
     <string name="ai_highlights_largest_no_category">Sin categoría</string>
     <string name="ai_highlights_largest_open">Ver movimiento</string>
     <string name="ai_tab_ask_assistant">Preguntar al Asistente</string>
+    <string name="assistant_title">Asistente</string>
+    <string name="assistant_back_description">Volver</string>
+    <plurals name="assistant_usage_remaining">
+        <item quantity="one">Te queda %1$d de %2$d usos de IA hoy (preguntas y sugerencias).</item>
+        <item quantity="other">Te quedan %1$d de %2$d usos de IA hoy (preguntas y sugerencias).</item>
+    </plurals>
+    <plurals name="assistant_usage_exhausted">
+        <item quantity="one">Ya usaste el %1$d uso de IA de hoy.</item>
+        <item quantity="other">Ya usaste los %1$d usos de IA de hoy.</item>
+    </plurals>
+    <string name="assistant_intro">Pregunta en tus palabras por los gastos, ingresos, categorías, presupuestos o miembros de esta familia, hasta 24 meses atrás. Las cifras salen de los movimientos registrados en la familia.</string>
+    <string name="assistant_examples_title">Puedes empezar con:</string>
+    <string name="assistant_example_month">¿Cuánto gastamos este mes?</string>
+    <string name="assistant_example_category">¿En qué categoría gastamos más?</string>
+    <string name="assistant_example_budgets">¿Cómo van los presupuestos?</string>
+    <string name="assistant_example_savings">¿Dónde podemos gastar menos?</string>
+    <string name="assistant_example_label">Usar el ejemplo</string>
+    <string name="assistant_privacy">Tus preguntas se envían a un servicio externo de IA para responderlas. La conversación no se guarda en este dispositivo y se borra al salir.</string>
+    <string name="assistant_privacy_with_voice">Tus preguntas se envían a un servicio externo de IA para responderlas. Tu voz la procesa el servicio de voz del dispositivo, no esta app. La conversación no se guarda en este dispositivo y se borra al salir.</string>
+    <string name="assistant_field_label">Tu pregunta</string>
+    <string name="assistant_send">Enviar</string>
+    <string name="assistant_thinking">Pensando…</string>
+    <string name="assistant_you_description">Tú: %1$s</string>
+    <string name="assistant_answer_description">Asistente: %1$s</string>
+    <string name="assistant_fact_amount_of_limit">%1$s de %2$s</string>
+    <string name="assistant_dictation_prompt">Di tu pregunta</string>
+    <string name="assistant_error_offline">Necesitas conexión para preguntar. Tu pregunta se conserva.</string>
+    <string name="assistant_error_provider">El Asistente no está disponible ahora. Inténtalo de nuevo en unos minutos.</string>
+    <string name="assistant_error_usage_limit">Ya usaste toda la IA de hoy. Tu pregunta se conserva para más tarde.</string>
+    <string name="assistant_retry">Reintentar</string>
     <string name="ai_tab_receipt_label">Recibo · %1$s</string>
     <plurals name="ai_tab_expires_hours">
         <item quantity="one">Vence en %1$d hora</item>

@@ -44,7 +44,7 @@ Rutas bajo `app/src/main/java/com/rocioplata/familyfinaiapp/` salvo que se indiq
 | `AiSuggestionsRepository` (`usage`, `refreshUsage`) / `AiSuggestionsRepositoryImpl` | `domain/ai/`, `data/ai/` | Cuota compartida en memoria, con `markExhausted` privado ante un 429. Se amplía para que el Asistente actualice la misma cuota (RF-09) |
 | `AiSuggestionsRemoteDataSource` (`applyTimeouts`, mapeo de `AI_ASSISTANCE.*`, `USAGE_LIMIT_EXCEEDED` con `details.resetsAt`) | `data/ai/AiSuggestionsRemoteDataSource.kt` | Patrón y utilidades de la fuente remota nueva |
 | `AiTabScreen`, `AiTabContent`, `AiTabViewModel`, `AiTexts.usageText` | `ui/ai/` | Pestaña «IA» (cuota y pendientes); recibe la sección de hallazgos y el acceso al chat |
-| Dictado: `rememberDictateAction`, `isSpeechRecognitionAvailable`, `DictationResult`, `AiReview.appendDictation` | `ui/ai/VoiceDictation.kt`, `domain/ai/AiReview.kt` | Se reutilizan tal cual para RF-14 |
+| Dictado: `rememberDictateAction`, `isSpeechRecognitionAvailable`, `DictationResult`, `AiReview.appendDictation` | `ui/ai/VoiceDictation.kt`, `domain/ai/AiReview.kt` | Se reutilizan para RF-14; el contrato y `rememberDictateAction` aceptan un texto de ayuda propio («Di tu pregunta» en el chat, añadido en T-11) |
 | `MainViewModel` (`openRoute`, `managementBack`, `closeManagement`, `openMovementDetail`, `onInsufficientRole`), `ManagementRoute`, `NotificationsRoute` | `ui/main/` | Rutas en memoria ligadas a familia; la nueva sigue el patrón de `NotificationsRoute` (`data object`) pero ligada a la familia como `MovementRoute.AiText` |
 | `MainScreen` (`assistantContent`, montaje de rutas con clave `…-<managementRouteInstance>`) | `ui/main/MainScreen.kt` | Monta la ruta del chat y pasa el acceso desde la pestaña |
 | `MoneyFormat` | `ui/movements/MoneyFormat.kt` | Formato de los montos de hallazgos y de las cifras del chat |
@@ -141,7 +141,7 @@ Pestaña «IA» (AiTabScreen)
   recortado, como lo cuenta el backend); devuelve del más antiguo al más reciente. Las preguntas
   fallidas nunca están en `messages`, así que no entran (RF-08, CA-11).
 - **UI.** `AssistantChatScreen` (con estado: ViewModel, dictado, `ON_START`) y `AssistantChatContent`
-  (stateless): barra superior con atrás y título, cuota (`usageText`), lista perezosa de mensajes
+  (stateless): barra superior con atrás y título, cuota (`usageText` con plurales propios: «usos de IA hoy (preguntas y sugerencias)», T-10), lista perezosa de mensajes
   (`LazyColumn`, se desplaza al último al llegar uno), bajo cada respuesta las cifras (etiqueta,
   `MoneyFormat` del `amount`, «de» `limit` si viene y porcentaje con 1 decimal en la configuración
   regional), y abajo el campo con contador, «Dictar» y «Enviar», con `imePadding`. Con la
@@ -177,7 +177,7 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 | `ui/ai/HighlightsViewModel.kt`, `HighlightsUiState.kt`, `HighlightsSection.kt` | Crear | Estado y sección de «Lo destacado del mes» (los textos van en `strings.xml` con los formatos de `MoneyFormat` y del dashboard; no hizo falta `HighlightsTexts.kt`) | RF-01 a RF-04 |
 | `ui/ai/AiTabScreen.kt`, `AiTabContent.kt` | Modificar | Sección de hallazgos, botón «Preguntar al Asistente», `onOpenMovement` y `onOpenAssistant` | RF-01 a RF-05 |
 | `ui/assistant/AssistantChatScreen.kt`, `AssistantChatContent.kt`, `AssistantChatViewModel.kt`, `AssistantChatUiState.kt`, `AssistantTexts.kt` | Crear | Chat, cifras, ejemplos, aviso, cuota y dictado | RF-05 a RF-14 |
-| `ui/main/AssistantRoute.kt`, `MainViewModel.kt`, `MainScreen.kt` | Crear / modificar | Ruta, `openAssistant()`, `managementBack`/`closeManagement`, montaje con clave y paso de `onOpenAssistant`/`onOpenMovement` a la pestaña | RF-05, RF-10 |
+| `ui/main/ManagementRoute.kt` (`AssistantRoute`), `AssistantPlaceholder.kt`, `MainViewModel.kt`, `MainScreen.kt` | Crear / modificar | Ruta (junto a las demás en `ManagementRoute.kt`), pantalla de respaldo para los tests de UI, `openAssistant()`, `managementBack`/`closeManagement`, montaje con clave y paso de `onOpenAssistant`/`onOpenMovement` a la pestaña | RF-05, RF-10 |
 | `AppContainer.kt` | Modificar | Fuente y repositorio del Asistente (nada que vaciar en `onSessionEnded`) | RF-10 |
 | `res/values/strings.xml` | Modificar | Textos de hallazgos y chat | Todos |
 | `AGENTS.md`, `docs/ROADMAP.md`, `README.md` | Modificar | Documentación al cerrar | — |
