@@ -188,6 +188,9 @@ class MainViewModel(
         }
     }
 
+    /** «Preguntar al Asistente» en la pestaña «IA» (RF-05 de la 018); cada apertura empieza con el chat vacío. */
+    fun openAssistant() = openRoute(AssistantRoute)
+
     /** El icono de gestión de la familia activa en el selector (RF-03): abre «Mi familia». */
     fun openFamilyManagement() = openRoute(FamilyRoute.Manage)
 
@@ -242,7 +245,7 @@ class MainViewModel(
     fun managementBack() {
         val open = managementRoute.value ?: return
         managementRoute.value = when (open.route) {
-            CategoriesRoute.List, PaymentMethodsRoute -> null
+            CategoriesRoute.List, PaymentMethodsRoute, AssistantRoute -> null
             FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> null
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> open.copy(route = CategoriesRoute.List)
             is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> null
@@ -270,7 +273,7 @@ class MainViewModel(
             PaymentMethodsRoute -> current == null || current == PaymentMethodsRoute
             is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> current == null
             is MovementRoute.Edit -> current == MovementRoute.Detail(route.movementId)
-            FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute -> current == null
+            FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute, AssistantRoute -> current == null
         }
         if (!allowed) return
         // `uiState` se recalcula de forma asíncrona: la elección más reciente está en `activeFamilyId`.

@@ -1249,6 +1249,47 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AiUsage' }
 
+  /families/{familyId}/assistant/questions:
+    post:
+      tags: [AI Assistance]
+      summary: Pregunta al Asistente sobre las finanzas de la familia (solo lectura)
+      description: >
+        Las cifras se calculan en el backend sobre los movimientos; el modelo solo las cita.
+        Gasta 1 de la cuota diaria de IA por respuesta (también la que explica que no se puede responder).
+      operationId: askAssistant
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, today]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 500 }
+                today: { type: string, format: date, description: Fecha local del dispositivo }
+                history:
+                  type: array
+                  maxItems: 10
+                  description: Turnos anteriores (máximo 4.000 caracteres en total), del más antiguo al más reciente.
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { type: string, enum: [USER, ASSISTANT] }
+                      content: { type: string }
+      responses:
+        '200':
+          description: Respuesta con las cifras usadas y la cuota restante
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssistantAnswer' }
+        '400': { description: AI_ASSISTANCE.INVALID_QUESTION o HTTP.INVALID_REQUEST_BODY }
+        '403': { description: FAMILY.NOT_A_MEMBER }
+        '429': { description: AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED }
+        '503': { description: AI_ASSISTANCE.PROVIDER_UNAVAILABLE (proveedor caído, lento o respuesta ilegible; reintentable) }
+
   /families/{familyId}/suggestions:
     get:
       tags: [AI Assistance]
@@ -1714,6 +1755,32 @@ components:
         resetsAt:
           allOf: [{ $ref: '#/components/schemas/DateValue' }]
           description: Primer instante del día siguiente en AI_USAGE_TIMEZONE.
+    AssistantFact:
+      type: object
+      required: [label, amount, limit, percentage, from, to, type, categoryId, tagId, paymentMethodId, memberId]
+      properties:
+        label: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        limit:
+          description: Solo en presupuestos (límite del mes; amount es lo gastado).
+          oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+        percentage:
+          type: [number, 'null']
+          description: Un decimal; con signo en las variaciones.
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        type: { type: [string, 'null'], enum: [EXPENSE, INCOME, null] }
+        categoryId: { type: [string, 'null'] }
+        tagId: { type: [string, 'null'] }
+        paymentMethodId: { type: [string, 'null'] }
+        memberId: { type: [string, 'null'], description: userId de quien registró }
+    AssistantAnswer:
+      type: object
+      required: [answer, facts, usage]
+      properties:
+        answer: { type: string, description: Texto plano en español }
+        facts: { type: array, items: { $ref: '#/components/schemas/AssistantFact' } }
+        usage: { $ref: '#/components/schemas/AiUsage' }
     Suggestion:
       type: object
       required: [id, familyId, requestedBy, status, source, type, amount, categoryId, tagId, occurredOn, title, confidence, expiresAt]

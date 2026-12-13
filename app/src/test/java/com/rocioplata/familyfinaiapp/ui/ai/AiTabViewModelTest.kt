@@ -6,6 +6,7 @@ import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
+import com.rocioplata.familyfinaiapp.domain.ai.UsageMark
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
@@ -91,6 +92,13 @@ class AiTabViewModelTest {
             return discardResult
         }
         override suspend fun clear() = Unit
+        override fun usageMark() = UsageMark(0)
+        override fun updateUsage(usage: AiUsage, mark: UsageMark) = Unit
+        override suspend fun markUsageExhausted(
+            familyId: String,
+            resetsAt: Instant?,
+            mark: UsageMark,
+        ) = Unit
     }
 
     private val ai = FakeAi()

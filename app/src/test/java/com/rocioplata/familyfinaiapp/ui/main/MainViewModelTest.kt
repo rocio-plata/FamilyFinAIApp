@@ -1081,6 +1081,66 @@ class MainViewModelTest {
         assertNull(vm.route())
     }
 
+    // --- Chat del Asistente (018, T-09) ---
+
+    @Test
+    fun asistente_seAbreLigadoALaFamiliaActiva_yAtrasVuelveALaPestanaIA() = runTest {
+        val (_, vm) = createWithFamilies(plata, depto)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openAssistant()
+        advanceUntilIdle()
+        assertEquals(AssistantRoute, vm.route())
+
+        vm.openSelector()
+        vm.selectFamily("f-2")
+        vm.openAiText()
+        advanceUntilIdle()
+        assertEquals(plata, vm.content().activeFamily)
+        assertEquals("No se abre otra ruta encima", AssistantRoute, vm.route())
+
+        vm.managementBack()
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun asistente_cadaAperturaTieneOtraInstancia() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openAssistant()
+        advanceUntilIdle()
+        val first = vm.uiState.value.managementRouteInstance
+        vm.managementBack()
+        vm.openAssistant()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.managementRouteInstance > first)
+        vm.closeManagement()
+        advanceUntilIdle()
+        assertNull(vm.route())
+    }
+
+    @Test
+    fun asistente_siLaFamiliaDesaparece_seCierra() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openAssistant()
+        advanceUntilIdle()
+        assertEquals(AssistantRoute, vm.route())
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+    }
+
+    @Test
+    fun asistente_sinFamilias_noSeAbre() = runTest {
+        val (_, vm) = createWithFamilies()
+        vm.openAssistant()
+        advanceUntilIdle()
+        assertNull(vm.route())
+    }
+
     // --- «Escribir con IA» (015, T-14) ---
 
     @Test

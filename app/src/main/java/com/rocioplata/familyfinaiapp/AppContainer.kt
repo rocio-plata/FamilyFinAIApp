@@ -8,6 +8,8 @@ import com.rocioplata.familyfinaiapp.data.ai.AiSuggestionsRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.ai.AiSuggestionsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.ai.AndroidReceiptImagePreparer
 import com.rocioplata.familyfinaiapp.data.ai.ReceiptFiles
+import com.rocioplata.familyfinaiapp.data.assistant.AssistantRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.assistant.AssistantRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.auth.AuthRemoteDataSource
 import com.rocioplata.familyfinaiapp.data.auth.AuthRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.budgets.BudgetsLocalDataSource
@@ -42,6 +44,7 @@ import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
+import com.rocioplata.familyfinaiapp.domain.assistant.AssistantRepository
 import com.rocioplata.familyfinaiapp.domain.auth.AuthRepository
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsRepository
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
@@ -216,6 +219,15 @@ class AppContainer(context: Context) {
             remote = AiSuggestionsRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL, movementDates),
             movements = movementsRepository,
             sessionProvider = sessionManager,
+            connectivity = connectivityObserver,
+        )
+    }
+
+    /** Preguntas al Asistente (018): sin estado propio, nada que vaciar en [onSessionEnded]; comparte la cuota de la IA. */
+    val assistantRepository: AssistantRepository by lazy {
+        AssistantRepositoryImpl(
+            remote = AssistantRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL),
+            aiSuggestions = aiSuggestionsRepository,
             connectivity = connectivityObserver,
         )
     }

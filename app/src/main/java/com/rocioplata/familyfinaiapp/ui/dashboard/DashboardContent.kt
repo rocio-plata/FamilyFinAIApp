@@ -554,9 +554,9 @@ private fun BreakdownCard(
     }
 }
 
-/** Indicador de comparación con el mes anterior (RF-06): relleno sólido verde (favorable: gastos que bajan o ingresos que suben), rojo (desfavorable) o neutro, con flecha y texto con signo. */
+/** Indicador de comparación con el mes anterior (RF-06; también en «Lo destacado del mes» de la 018): relleno sólido verde (favorable: gastos que bajan o ingresos que suben), rojo (desfavorable) o neutro, con flecha y texto con signo. */
 @Composable
-private fun VariationChip(comparison: MonthComparison) {
+internal fun VariationChip(comparison: MonthComparison) {
     val fill = when (comparison.outcome) {
         ChangeOutcome.FAVORABLE -> IncomeStrong
         ChangeOutcome.UNFAVORABLE -> ExpenseStrong

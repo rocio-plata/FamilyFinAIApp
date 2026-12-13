@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,11 +54,16 @@ data class AiTabActions(
     val onDismissDiscard: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onNoticeConsumed: () -> Unit = {},
+    /** Toca el mayor gasto de «Lo destacado del mes» (018): abre su detalle. */
+    val onOpenMovement: (movementId: String) -> Unit = {},
+    /** «Preguntar al Asistente» (018); sin él, el botón no aparece. */
+    val onOpenAssistant: (() -> Unit)? = null,
 )
 
 /**
- * Pestaña «IA» sin estado propio (RF-01, RF-03, RF-09): la cuota y las pendientes. [now] marca el tiempo restante de cada
- * una y oculta las que vencen mientras se mira. El «+» lo pone la pantalla principal.
+ * Pestaña «IA» sin estado propio (RF-01, RF-03, RF-09): la cuota, «Lo destacado del mes» y el acceso al Asistente (018) y
+ * las pendientes, en una sola lista desplazable. [now] marca el tiempo restante de cada pendiente y oculta las que vencen
+ * mientras se mira. El «+» lo pone la pantalla principal.
  */
 @Composable
 fun AiTabContent(
@@ -65,6 +71,7 @@ fun AiTabContent(
     now: Instant,
     actions: AiTabActions,
     modifier: Modifier = Modifier,
+    highlights: HighlightsUiState? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val message = state.notice?.let { stringResource(it.messageRes()) }
@@ -76,54 +83,73 @@ fun AiTabContent(
     }
 
     Box(modifier.fillMaxSize().testTag("ai_tab")) {
-        Column(Modifier.fillMaxSize()) {
-            Text(
-                text = usageText(state.usage),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (state.usage.isExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .testTag("ai_tab_usage"),
-            )
-            Text(
-                text = stringResource(R.string.ai_tab_pending_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
-            )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("ai_tab_list"),
+            // Deja libre el «+» de la pantalla principal.
+            contentPadding = PaddingValues(bottom = 88.dp),
+        ) {
+            item(key = "usage") {
+                Text(
+                    text = usageText(state.usage),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (state.usage.isExhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag("ai_tab_usage"),
+                )
+            }
+            if (highlights != null) highlightsSection(highlights, actions.onOpenMovement)
+            actions.onOpenAssistant?.let { open ->
+                item(key = "ask") {
+                    FilledTonalButton(
+                        onClick = open,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_tab_ask"),
+                    ) { Text(stringResource(R.string.ai_tab_ask_assistant)) }
+                }
+            }
+            item(key = "pending_title") {
+                Text(
+                    text = stringResource(R.string.ai_tab_pending_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                )
+            }
             when (val pending = state.pending) {
-                AiPendingState.Loading -> Centered("ai_tab_loading") {
-                    CircularProgressIndicator()
-                    Text(stringResource(R.string.ai_tab_loading), modifier = Modifier.padding(top = 12.dp))
+                AiPendingState.Loading -> item(key = "pending_loading") {
+                    Centered("ai_tab_loading") {
+                        CircularProgressIndicator()
+                        Text(stringResource(R.string.ai_tab_loading), modifier = Modifier.padding(top = 12.dp))
+                    }
                 }
-                is AiPendingState.Error -> Centered("ai_tab_error") {
-                    Text(
-                        stringResource(
-                            if (pending.failure == AiSuggestionFailure.Offline) R.string.ai_tab_error_offline
-                            else R.string.ai_tab_error_generic,
-                        ),
-                    )
-                    OutlinedButton(
-                        onClick = actions.onRetry,
-                        modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp).testTag("ai_tab_retry"),
-                    ) { Text(stringResource(R.string.ai_tab_retry)) }
+                is AiPendingState.Error -> item(key = "pending_error") {
+                    Centered("ai_tab_error") {
+                        Text(
+                            stringResource(
+                                if (pending.failure == AiSuggestionFailure.Offline) R.string.ai_tab_error_offline
+                                else R.string.ai_tab_error_generic,
+                            ),
+                        )
+                        OutlinedButton(
+                            onClick = actions.onRetry,
+                            modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp).testTag("ai_tab_retry"),
+                        ) { Text(stringResource(R.string.ai_tab_retry)) }
+                    }
                 }
-                AiPendingState.Empty -> Empty()
+                AiPendingState.Empty -> item(key = "pending_empty") { Empty() }
                 is AiPendingState.Content -> {
                     val visible = pending.suggestions.filter { it.expiresAt.isAfter(now) }
                     if (visible.isEmpty()) {
-                        Empty()
+                        item(key = "pending_empty") { Empty() }
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize().testTag("ai_tab_list"),
-                            // Deja libre el «+» de la pantalla principal.
-                            contentPadding = PaddingValues(bottom = 88.dp),
-                        ) {
-                            items(visible, key = { it.id }) { suggestion ->
-                                PendingRow(suggestion, now, busy = state.busyId != null, actions)
-                                HorizontalDivider()
-                            }
+                        items(visible, key = { it.id }) { suggestion ->
+                            PendingRow(suggestion, now, busy = state.busyId != null, actions)
+                            HorizontalDivider()
                         }
                     }
                 }
@@ -206,7 +232,7 @@ private fun Empty() = Centered("ai_tab_empty") {
 @Composable
 private fun Centered(tag: String, content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp).testTag(tag),
+        modifier = Modifier.fillMaxWidth().padding(24.dp).testTag(tag),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) { content() }

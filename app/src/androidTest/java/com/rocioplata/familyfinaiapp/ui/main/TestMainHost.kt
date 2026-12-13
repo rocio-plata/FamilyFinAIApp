@@ -153,6 +153,7 @@ fun TestMainHost(
                 is MovementRoute -> MovementRoutePlaceholder(route, onBack = back)
                 is FamilyRoute, NotificationsRoute -> FamilyRoutePlaceholder(route, onBack = back)
                 ProfileRoute -> ProfilePlaceholder(onBack = back)
+                AssistantRoute -> AssistantPlaceholder(onBack = back)
             }
         },
         modifier = modifier,

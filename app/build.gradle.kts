@@ -73,6 +73,11 @@ android {
             }
         }
     }
+    lint {
+        // Las versiones están fijadas a propósito (AGENTS.md: no actualizar sin una necesidad concreta), así que no se avisa
+        // de que hay otras más nuevas. Al actualizar dependencias o el SDK, quitar estas líneas para revisar qué falta.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

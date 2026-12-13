@@ -304,6 +304,27 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   (`ui/common/ReceiptPhoto.kt`) y comercio; abierta desde la lista, solo el comercio. Las pendientes de recibo se ven como
   «Recibo · <comercio>». Descartar o cerrar la revisión vuelve con la foto en vista previa; salir con foto pide confirmar.
   El modelo de recibos del backend debe leer imágenes: uno solo de texto responde 500 (visto en T-12).
+- **Asistente** (`domain/assistant`, `data/assistant`, `ui/assistant`, `ui/ai/Highlights*`; 018): dos piezas en la pestaña «IA».
+  **Lo destacado del mes** se calcula **en la app**, sin IA ni cuota (D-02): `HighlightsCalculator` (puro, sin `Double`) reutiliza
+  `DashboardCalculator` y `BudgetCalculator` para que las cifras coincidan con el dashboard y Presupuestos y da como mucho 5
+  `Highlight` en orden fijo: presupuestos excedidos, cerca (80 %), totales del mes (con la comparación del chip del dashboard),
+  variaciones por categoría (desde el 20 % y si la diferencia supera el 5 % del gasto anterior en el mismo tramo) y mayor gasto
+  (toca y abre su detalle). `HighlightsViewModel` (clave `main-<generación>-highlights-<familia>-<activeFamilyInstance>-<moneda>`)
+  combina movimientos del mes y del anterior, presupuestos y categorías, refresca al iniciar, en `ON_START` (vuelve a leer el día)
+  y al recuperar la conexión, y funciona con la copia local. **El chat** «Preguntar al Asistente» es la ruta en memoria
+  `AssistantRoute` (`MainViewModel.openAssistant()`, ligada a la familia activa, atrás descarta la conversación sin preguntar).
+  `AssistantRepositoryImpl.ask` llama a `POST …/families/:id/assistant/questions` (45 s) con la pregunta, el día local y el
+  historial de `AssistantHistory.recent` (pares pregunta-respuesta más recientes, 10 turnos y 4.000 caracteres como mucho); sin
+  conexión devuelve `Offline` sin llamar. La respuesta (`AssistantAnswer`: texto y `AssistantFact` con monto, límite y porcentaje
+  en `BigDecimal`) trae la cuota, que **es la misma que la de las sugerencias**: se aplica con
+  `AiSuggestionsRepository.updateUsage(usage, mark)` y un 429 con `markUsageExhausted`, ambos con la `UsageMark` tomada antes de
+  la llamada para que una respuesta de la sesión anterior no pise la cuota. Nada se guarda en disco: la conversación vive en
+  `AssistantChatViewModel` (clave `…-assistant-<familia>-<apertura>`), que permite una pregunta a la vez (`compareAndSet`) y, si
+  falla, devuelve la pregunta al campo y no la cuenta en el historial; red y servicio caído ofrecen «Reintentar». «Dictar» reutiliza
+  `ui/ai/VoiceDictation.kt` con su propio texto de ayuda (`RecognizeSpeech(prompt)`). `FollowLatest` sigue la conversación
+  contando cada mensaje dos veces más la espera (la respuesta sustituye a «Pensando…» sin cambiar el número de elementos) y lo
+  guarda con `rememberSaveable` para no saltar al recrear. Cada burbuja se lee como «Tú: …»/«Asistente: …» con sus cifras y la
+  última respuesta es región viva. Límites del backend en `docs/features/018-assistant/BACKEND_GAPS.md`.
 - **Color de categoría** (`ui/categories/CategoryColors.kt`, `ui/theme/Color.kt`): el backend guarda una clave de
   paleta en `color` (1 a 40 caracteres, `null` para quitarla; BG-01 de la 008). La paleta tiene 16 claves con valores
   claro/oscuro. Una clave nula o desconocida usa un color de respaldo estable por posición entre las categorías del
@@ -415,7 +436,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `MovementsScreen` mediante el hueco `movementsContent` de `MainScreen` (nulo en los tests de UI, que usan
   `TabPlaceholder`) y la pestaña Presupuestos, `BudgetsScreen` mediante `budgetsContent`
   y la pestaña Reportes, `ReportsScreen` mediante `reportsContent`; la quinta pestaña (`MainDestination.Assistant`, rotulada
-  «IA») muestra `AiTabScreen` mediante `assistantContent`. La gestión de categorías
+  «IA») muestra `AiTabScreen` (lo destacado del mes, cuota, acceso al Asistente y pendientes) mediante `assistantContent`. La gestión de categorías
   (`CategoriesRoute`: listado, alta o edición) y la de medios de pago (`PaymentMethodsRoute`) son
   rutas **en memoria** de `MainViewModel` (`managementRoute`, ligada a la familia con la que se
   abrió), no pestañas ni una librería de navegación: se abren desde «Gestionar» en Inicio, ocultan
