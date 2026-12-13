@@ -236,6 +236,26 @@ class AssistantChatLifecycleTest {
     }
 
     @Test
+    fun alLlegarLaRespuesta_laListaLaMuestra() {
+        show()
+        repeat(4) { i ->
+            tag("assistant_field").performTextInput("pregunta $i " + "sobre los gastos de la familia ".repeat(5))
+            tag("assistant_send").performClick()
+            rule.waitUntil(5_000) { viewModel.uiState.value.messages.size == (i + 1) * 2 }
+        }
+        // La respuesta sustituye al indicador «Pensando…»: el número de elementos no cambia, pero la lista debe seguirla.
+        assistant.gate = CompletableDeferred()
+        tag("assistant_field").performTextInput("última")
+        tag("assistant_send").performClick()
+        tag("assistant_thinking").assertIsDisplayed()
+        assistant.gate?.complete(Unit)
+        rule.waitUntil(5_000) { viewModel.uiState.value.pending == null }
+        rule.waitForIdle()
+        val answerId = viewModel.uiState.value.messages.last().id
+        tag("assistant_message_$answerId").assertIsDisplayed()
+    }
+
+    @Test
     fun conUnaPreguntaEnCurso_recrear_laRespuestaLlegaUnaSolaVez() {
         show()
         assistant.gate = CompletableDeferred()

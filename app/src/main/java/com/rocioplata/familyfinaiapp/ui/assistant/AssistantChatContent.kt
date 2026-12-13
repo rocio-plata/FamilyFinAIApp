@@ -160,16 +160,21 @@ fun AssistantChatContent(
 }
 
 /**
- * Lleva la lista al último mensaje cuando llega uno nuevo. El número ya seguido se guarda, así que al recrear la pantalla
- * no se vuelve a desplazar y se conserva la posición en la que estaba la persona.
+ * Lleva la lista al último elemento cuando la conversación avanza: al enviar (pregunta e indicador «Pensando…») y al llegar
+ * la respuesta, que sustituye al indicador sin cambiar el número de elementos; por eso el avance cuenta cada mensaje dos
+ * veces más la espera. Lo ya seguido se guarda, así que al recrear la pantalla no se vuelve a desplazar y se conserva la
+ * posición en la que estaba la persona; una pregunta que falla y vuelve al campo tampoco la mueve.
  */
 @Composable
 private fun FollowLatest(state: AssistantChatUiState, listState: LazyListState) {
-    val count = state.messages.size + if (state.isWaiting) 1 else 0
+    val waiting = if (state.isWaiting) 1 else 0
+    val progress = state.messages.size * 2 + waiting
     var followed by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(count) {
-        if (count > followed && count > 0) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
-        followed = count
+    LaunchedEffect(progress) {
+        // Con mensajes no hay introducción: el último elemento es la espera o el último mensaje.
+        val last = state.messages.size + waiting - 1
+        if (progress > followed && last >= 0) listState.animateScrollToItem(last)
+        followed = progress
     }
 }
 
