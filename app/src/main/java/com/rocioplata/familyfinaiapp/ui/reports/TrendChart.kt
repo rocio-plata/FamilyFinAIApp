@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -52,7 +53,7 @@ internal fun TrendSection(
             title = stringResource(R.string.reports_trend_range),
             options = TrendRange.entries,
             selected = range,
-            label = { stringResource(R.string.reports_trend_months, it.months) },
+            label = { pluralStringResource(R.plurals.reports_trend_months, it.months, it.months) },
             tag = { "reports_trend_range_${it.name}" },
             onSelected = onRangeSelected,
         )

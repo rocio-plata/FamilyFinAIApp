@@ -387,7 +387,7 @@
     <string name="family_currency_locked_movements">No puedes cambiar la moneda porque la familia tiene movimientos registrados.</string>
     <string name="family_currency_locked_budgets">No puedes cambiar la moneda porque hay presupuestos activos.</string>
     <string name="family_currency_locked_both">No puedes cambiar la moneda porque la familia tiene movimientos registrados y presupuestos activos.</string>
-    <string name="family_currency_locked_unknown">No puedes cambiar la moneda en este momento.</string>
+    <string name="family_currency_locked_unknown" tools:ignore="Typos">No puedes cambiar la moneda en este momento.</string>
     <string name="family_currency_loading">Comprobando si se puede cambiar la moneda…</string>
     <string name="family_currency_error">No se pudo comprobar si se puede cambiar la moneda.</string>
     <string name="family_currency_retry">Reintentar</string>
@@ -959,7 +959,10 @@
     <string name="reports_amount_empty">No hay movimientos en este monto.</string>
     <string name="reports_trend_title">Mes a mes</string>
     <string name="reports_trend_range">Periodo del gráfico</string>
-    <string name="reports_trend_months">%1$d meses</string>
+    <plurals name="reports_trend_months">
+        <item quantity="one">%1$d mes</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
     <string name="reports_trend_partial">Parcial</string>
     <string name="reports_trend_no_data">Sin datos</string>
     <string name="reports_trend_loading">Cargando…</string>

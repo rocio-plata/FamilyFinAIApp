@@ -26,11 +26,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.FamilyFinAIApp">
+        <!-- Solo vertical por requisito (RF-09 de la 001). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:screenOrientation="portrait"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity"
             android:theme="@style/Theme.FamilyFinAIApp"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
