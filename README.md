@@ -18,19 +18,39 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 
 ----------
 
+## 📦 Entrega del proyecto final
+
+| Qué | Dónde |
+| --- | --- |
+| Repositorio de la app (este) | https://github.com/rocio-plata/FamilyFinAIApp |
+| Repositorio del backend | https://github.com/rocio-plata/familyFinAI-backend |
+| Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
+| APK firmado para instalar la app | _Pendiente: enlace a la GitHub Release_ |
+| Usuario de prueba | _Pendiente: correo de la cuenta de demostración_ |
+| Contraseña de prueba | _Pendiente_ |
+| Presentación (slides) | _Pendiente: enlace público_ · copia en el repositorio: _pendiente_ |
+| Vídeo de demostración | _Pendiente: enlace público_ |
+
+La app es un cliente Android: no hay una web que abrir. El despliegue es el backend en Render, al que apunta la variante `release`, y la app se instala desde el APK de la release (ver [*Probar la app sin compilarla*](#probar-la-app-sin-compilarla)).
+
+> [!NOTE]
+> El backend usa el plan gratuito de Render, que lo suspende tras unos 15 minutos sin uso. La primera petición después de una pausa puede tardar alrededor de un minuto: si el primer inicio de sesión falla por tiempo de espera, vuelve a intentarlo.
+
+----------
+
 ## 🎯 Qué es FamilyFin AI
 
 - **Economía compartida:** cada miembro tiene su usuario, pero los movimientos pertenecen a la familia.
-- **Varias familias por usuario:** además de la familia personal que se crea al registrarse, una persona puede pertenecer a otras. Siempre trabaja en la *familia activa*.
+- **Varias familias por usuario:** además de la familia personal que se crea al registrarse, una persona puede pertenecer a otras. Siempre trabaja en la *familia activa*. Así conviven en la misma app las finanzas personales y las de la familia, sin mezclarse: cada familia tiene sus categorías, medios de pago, presupuestos y moneda.
 - **Gastos e ingresos separados:** el tipo pertenece a la categoría, y cada movimiento lo hereda.
 - **Categorías, tags y medios de pago** definidos por la familia.
 - **Dashboard, movimientos, reportes con drill-down y presupuestos mensuales.**
 - **IA con control humano:**
-  - registro por texto libre ("gasté $25.000 en bencina ayer");
+  - registro por texto libre ("gasté $25.000 en bencina ayer") o dictado por voz;
   - registro por foto de recibo (un gasto por recibo);
-  - sugerencia de categoría y tag;
-  - consultas en lenguaje natural;
-  - insights y recomendaciones.
+  - en cada sugerencia, tipo, monto, categoría, tag, concepto y fecha propuestos, que se revisan antes de «Confirmar»;
+  - Asistente: preguntas en lenguaje natural sobre las finanzas de la familia, con cifras calculadas por el backend;
+  - lo destacado del mes y una bandeja de propuestas (recurrentes que faltan, presupuestos del mes, ordenar categorías), calculados en el teléfono sin IA ni cuota.
 - **Seguridad:** la app nunca tiene credenciales de base de datos ni API keys de IA. Todo pasa por el backend, que decide a qué familia accede cada usuario.
 
 La moneda es la de cada familia (**CLP** por defecto). El dinero se maneja siempre como un entero en la unidad menor de la moneda, nunca como `Double`.
@@ -118,18 +138,21 @@ app/src/main/java/com/rocioplata/familyfinaiapp/
 ├── domain/              # modelos, contratos de repositorio y reglas, sin Android
 │   ├── auth/  header/  categories/  paymentmethods/
 │   ├── members/  money/  movements/  dashboard/
-│   └── family/  profile/  notifications/  budgets/  reports/
+│   ├── family/  profile/  notifications/  budgets/  reports/
+│   └── ai/  assistant/  proposals/
 ├── data/                # remoto (Ktor), local (DataStore) y repositorios
 │   ├── network/         # clientes HTTP y plugin SessionAuth (Bearer + renovación)
 │   ├── cache/           # CachePolicy (7 días / 24 h)
 │   ├── session/  auth/  header/  categories/  paymentmethods/
-│   └── members/  movements/  family/  profile/  notifications/  budgets/
+│   ├── members/  movements/  family/  profile/  notifications/  budgets/
+│   └── ai/  assistant/  proposals/
 └── ui/
     ├── theme/           # colores y tipografía (sin hexadecimales en las pantallas)
     ├── root/            # AppRoot: login o pantalla principal según la sesión
     ├── common/          # utilidades compartidas (p. ej. reordenar arrastrando)
     └── auth/  main/  categories/  paymentmethods/  movements/
         dashboard/  family/  profile/  notifications/  budgets/  reports/
+        ai/  assistant/  proposals/
 ```
 
 Los tests JVM están en `app/src/test/…` (corrutinas, `ktor-client-mock`) y los de interfaz en `app/src/androidTest/…`, en el mismo paquete que lo que prueban.
@@ -176,13 +199,21 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/ROADMAP.md`. Estados: ✅ hecha · 🚧 en curso · 📝 con spec · ⏳ pendiente.
 
 > [!NOTE]
-> El orden depende del avance del backend: una feature de la app se especifica cuando los endpoints que necesita existen o su contrato está acordado. La IA real se aborda al final. La IA empieza con un adaptador *fake* determinista en el backend.
+> El orden dependió del avance del backend: una feature de la app se especificaba cuando los endpoints que necesitaba existían o su contrato estaba acordado. La IA llegó al final: el backend la desarrolló primero con adaptadores *fake* deterministas y después con proveedores reales (Groq y Gemini).
 
 ----------
 
 ## 🛠 Instalación
 
-### Requisitos
+### Probar la app sin compilarla
+
+1. En un teléfono Android 14 (API 34) o superior, descarga el APK de la release (enlace en [*Entrega del proyecto final*](#-entrega-del-proyecto-final)).
+2. Ábrelo y acepta instalar aplicaciones de origen desconocido para el navegador o el gestor de archivos que uses. Si tenías una versión de desarrollo instalada, desinstálala antes: tienen el mismo `applicationId` y otra firma.
+3. Inicia sesión con el usuario de prueba, o crea una cuenta nueva desde la pantalla de registro.
+
+Esta versión usa el backend desplegado en Render. La primera petición tras una pausa puede tardar alrededor de un minuto (ver la nota de la sección de entrega).
+
+### Requisitos para compilar
 
 - **Android Studio** (versión estable reciente).
 - **JDK 17 o superior** (el Gradle Wrapper usa Gradle 9.5 y el plugin de Android 9.3; el código compila a Java 11).
@@ -266,9 +297,11 @@ Para una prueba concreta:
 
 > La suite instrumentada completa tarda decenas de minutos en un emulador. Evita que el equipo se duerma mientras corre (por ejemplo, con `caffeinate -i`), porque los procesos quedan pausados.
 
-### Datos de prueba (solo desarrollo)
+### Datos de prueba
 
-No hay usuarios ni contraseñas en el repositorio: crea una cuenta de prueba desde la pantalla de registro de tu backend local. Los movimientos, categorías y medios de pago que crees para probar bórralos al terminar, y no escribas credenciales en código, logs ni documentación.
+En producción hay un usuario de demostración con datos de ejemplo; sus credenciales están en [*Entrega del proyecto final*](#-entrega-del-proyecto-final). Es una cuenta solo para la demo: no la uses para datos reales.
+
+Para desarrollo no hay usuarios en el repositorio: crea una cuenta de prueba desde la pantalla de registro de tu backend local. Los movimientos, categorías y medios de pago que crees para probar bórralos al terminar, y no escribas credenciales en código, logs ni documentación.
 
 ----------
 
@@ -328,9 +361,10 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 16 (dictado por voz) | ✅ probada en el emulador; falta el dictado con voz real y TalkBack en un dispositivo |
 | Feature 17 (registro por recibo con IA) | ✅ probada en el emulador con IA real y dos cuentas; falta TalkBack con voz y una boleta real con la cámara de un teléfono |
 | Feature 18 (asistente) | ✅ probada en el emulador con IA real y dos cuentas; falta la cuota agotada y el servicio caído en ejecución (cubiertos por tests), el dictado con voz real y TalkBack con voz |
-| Pruebas | Unas 2.080 pruebas JVM y unas 740 instrumentadas. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
+| Feature 19 (bandeja de propuestas) | ✅ probada en el emulador con el backend local; falta una cuenta Integrante y TalkBack con voz (cubiertos por tests) |
+| Pruebas | 2.245 pruebas JVM y 778 instrumentadas, sin fallos en la última regresión completa (13 de diciembre de 2026). El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
-| Producción | ⏳ sin URL de backend de producción ni licencia definidas |
+| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon). APK de release: ⏳ pendiente de publicar |
 
 ----------
 
