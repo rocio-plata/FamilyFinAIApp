@@ -90,6 +90,10 @@ minSdk 34, target/compileSdk 36, Java 11.
   funcionalidad existente.
 - Colocar colores y tipografías reutilizables en `app/src/main/.../ui/theme/`;
   evitar valores hexadecimales hardcodeados en las pantallas.
+- En todos los calendarios la semana empieza el lunes (decisión del 2026-12-13): crear el estado de un
+  `DatePicker` con `rememberMondayFirstDatePickerState` (`ui/common/MondayFirstCalendar.kt`), nunca con
+  `rememberDatePickerState`. Usa el locale del dispositivo con la extensión Unicode `fw-mon`, así que el idioma y el
+  formato de las fechas no cambian (verificado en Android en `MondayFirstCalendarTest`).
 - Antes de agregar navegación, revisar la solución existente y no introducir
   dos stacks de navegación diferentes sin una decisión documentada.
 
