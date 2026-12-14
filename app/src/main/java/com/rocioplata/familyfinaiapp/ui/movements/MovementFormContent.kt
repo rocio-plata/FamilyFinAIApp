@@ -52,7 +52,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,6 +96,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.TitleError
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
+import com.rocioplata.familyfinaiapp.ui.common.rememberMondayFirstDatePickerState
 import com.rocioplata.familyfinaiapp.ui.common.rememberUserBlurHandler
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import java.time.Instant
@@ -574,7 +574,7 @@ private fun DateSection(
         }
     }
     if (picking) {
-        val pickerState = rememberDatePickerState(
+        val pickerState = rememberMondayFirstDatePickerState(
             initialSelectedDateMillis = state.date.toUtcMillis(),
             selectableDates = NotAfter(state.today),
         )
