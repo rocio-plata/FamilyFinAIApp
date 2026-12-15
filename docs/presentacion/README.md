@@ -6,7 +6,7 @@ La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEb
 
 Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
 
-- **Versión copiada:** `1797375655-9f3c`, del 15 de diciembre de 2026.
+- **Versión copiada:** `1797375835-eafd`, del 15 de diciembre de 2026.
 - **Enlace público:** _pendiente_.
 - **Copia en PDF:** _pendiente_.
 
@@ -44,8 +44,8 @@ Orden de las diapositivas:
 
 Cada captura se corresponde con una imagen subida a la presentación. Se hicieron en el emulador, en diciembre de 2026, en dos tandas:
 
-- `02` a `06`: con la app de release v1.0 contra producción.
-- `08` a `10`: antes, con la versión de desarrollo contra el backend local; sus categorías no tienen icono ni color.
+- `02` a `06`, `08` y `10`: con la app de release v1.0 contra producción, en la familia de ejemplo «Familia Segura Sanz». La sugerencia de `08` se descartó sin confirmarla.
+- `09-propuestas.png`: antes, con la versión de desarrollo contra el backend local, porque esa familia no tiene propuestas. Sus categorías no tienen icono ni color.
 
 | Captura | Imagen en la presentación | Diapositiva |
 | --- | --- | --- |
@@ -53,10 +53,10 @@ Cada captura se corresponde con una imagen subida a la presentación. Se hiciero
 | `03-movimientos.png` | `/_blob/c5d66a4d4f641278093d2b9ae1995c44` | `pantallas` |
 | `04-reportes.png` | `/_blob/7993c281fe0307d84c6283178f2bf917` | `pantallas` |
 | `05-presupuestos.png` | `/_blob/c1024c23a9bee46826c87a6de4ff2b7f` | `pantallas` |
-| `08-ia-revision.png` | `/_blob/3c3c8c9fb6b6810f84d18a98120c42da` | `pantallas-ia` |
+| `08-ia-revision.png` | `/_blob/f62cf329be917b0a4ed062f5d2b5d6a7` | `pantallas-ia` |
 | `06-ia.png` | `/_blob/9ae76775acc7b9a4800d16a654e10381` | `pantallas-ia` |
 | `09-propuestas.png` | `/_blob/688fbb65c929ff19b63fa3a16f2c7a3c` | `pantallas-ia` |
-| `10-asistente.png` | `/_blob/66d6c556d23e4c000733eef7c81b704f` | `pantallas-ia` |
+| `10-asistente.png` | `/_blob/67c89dcd49806e9946fe90489177a10c` | `pantallas-ia` |
 
 ## Pendiente de completar
 
