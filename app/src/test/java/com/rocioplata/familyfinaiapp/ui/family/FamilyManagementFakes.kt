@@ -212,6 +212,7 @@ internal class ControllablePaymentMethods(
     override suspend fun createPaymentMethod(familyId: String, name: String) = error("no se usa")
     override suspend fun renamePaymentMethod(familyId: String, paymentMethodId: String, name: String) = error("no se usa")
     override suspend fun deprecatePaymentMethod(familyId: String, paymentMethodId: String) = error("no se usa")
+    override suspend fun reactivatePaymentMethod(familyId: String, paymentMethodId: String) = error("no se usa")
     override suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String) = error("no se usa")
     override suspend fun clear() = Unit
     override suspend fun retainFamilies(familyIds: Set<String>) = Unit

@@ -77,6 +77,7 @@ class PaymentMethodsViewModelTest {
 
 
         val deprecated = mutableListOf<String>()
+        val reactivated = mutableListOf<String>()
         val deleted = mutableListOf<String>()
         var actionGate: CompletableDeferred<Unit>? = null
 
@@ -85,6 +86,11 @@ class PaymentMethodsViewModelTest {
 
         override suspend fun deprecatePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> {
             deprecated += paymentMethodId
+            return action(paymentMethodId)
+        }
+
+        override suspend fun reactivatePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> {
+            reactivated += paymentMethodId
             return action(paymentMethodId)
         }
 
@@ -891,5 +897,82 @@ class PaymentMethodsViewModelTest {
 
         assertTrue(repo.created.isEmpty())
         assertFalse(vm.form()!!.isSaving)
+    }
+
+    // --- Reactivar (ampliación del 2026-12-14) ---
+
+    @Test
+    fun reactivar_sinDialogo_llamaYAvisa() = runTest {
+        val repo = repoWith()
+        val vm = create(repo)
+
+        vm.reactivate(vieja)
+        advanceUntilIdle()
+
+        assertEquals(listOf("m-3"), repo.reactivated)
+        assertNull(vm.pending())
+        assertEquals(PaymentMethodsEvent.Reactivated, vm.content().event)
+        assertFalse(vm.content().isBusy)
+    }
+
+    @Test
+    fun reactivar_seIgnoraEnUnActivoYConFormularioOConfirmacionAbiertos() = runTest {
+        val repo = repoWith()
+        val vm = create(repo)
+
+        vm.reactivate(efectivo)
+        vm.openCreate()
+        vm.reactivate(vieja)
+        vm.requestClose()
+        advanceUntilIdle()
+        vm.requestDelete(efectivo)
+        vm.reactivate(vieja)
+        advanceUntilIdle()
+
+        assertTrue(repo.reactivated.isEmpty())
+    }
+
+    @Test
+    fun reactivar_dosVecesSeguidas_haceUnaSolaLlamada_yBloqueaOtrasOperaciones() = runTest {
+        val repo = repoWith().apply { actionGate = CompletableDeferred() }
+        val vm = create(repo)
+
+        vm.reactivate(vieja)
+        vm.reactivate(vieja)
+        vm.reactivate(otraArchivada)
+        advanceUntilIdle()
+        assertTrue(vm.content().isBusy)
+        vm.requestDelete(efectivo)
+        assertNull(vm.pending())
+
+        repo.actionGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("m-3"), repo.reactivated)
+        assertFalse(vm.content().isBusy)
+    }
+
+    @Test
+    fun reactivar_medioInexistente_avisaYRefresca() = runTest {
+        val repo = repoWith().apply { actionFailures["m-3"] = PaymentMethodFailure.NotFound }
+        val vm = create(repo)
+        val before = repo.refreshed.size
+
+        vm.reactivate(vieja)
+        advanceUntilIdle()
+
+        assertEquals(PaymentMethodsEvent.Failed(PaymentMethodFailure.NotFound), vm.content().event)
+        assertEquals(before + 1, repo.refreshed.size)
+    }
+
+    @Test
+    fun reactivar_sinConexion_avisa() = runTest {
+        val repo = repoWith().apply { actionFailures["m-3"] = PaymentMethodFailure.Offline }
+        val vm = create(repo)
+
+        vm.reactivate(vieja)
+        advanceUntilIdle()
+
+        assertEquals(PaymentMethodsEvent.Failed(PaymentMethodFailure.Offline), vm.content().event)
+        assertFalse(vm.content().isBusy)
     }
 }

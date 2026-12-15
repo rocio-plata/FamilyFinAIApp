@@ -51,6 +51,7 @@ class PaymentMethodsContentTest {
         var toggles = 0
         var creates = 0
         val archives = mutableListOf<String>()
+        val reactivations = mutableListOf<String>()
         val deletes = mutableListOf<String>()
         var eventsConsumed = 0
         val saves = mutableListOf<String>()
@@ -139,6 +140,7 @@ class PaymentMethodsContentTest {
                 )
             },
             onArchive = { holder.ui = holder.content().copy(pendingAction = PaymentMethodPendingAction.ConfirmArchive(it)) },
+            onReactivate = { events.reactivations += it.id },
             onDelete = { holder.ui = holder.content().copy(pendingAction = PaymentMethodPendingAction.ConfirmDelete(it)) },
             onConfirmAction = {
                 val action = holder.content().pendingAction!!
@@ -546,13 +548,48 @@ class PaymentMethodsContentTest {
     }
 
     @Test
-    fun anArchivedRowMenuOffersOnlyDelete() {
+    fun anArchivedRowMenuOffersReactivateAndDelete() {
         show(content(active = listOf(efectivo), archived = listOf(cheque), expanded = true))
 
         menu("m4").performClick()
 
-        assertTrue(hasItem("delete"))
+        assertTrue(hasItem("reactivate") && hasItem("delete"))
         assertTrue(!hasItem("rename") && !hasItem("archive"))
+        rule.onNodeWithText("Reactivar").assertIsDisplayed()
+    }
+
+    @Test
+    fun anActiveRowMenuDoesNotOfferReactivate() {
+        show(content(active = listOf(efectivo)))
+
+        menu("m1").performClick()
+
+        assertTrue(!hasItem("reactivate"))
+    }
+
+    @Test
+    fun reactivateFromTheMenuCallsItWithoutAConfirmation() {
+        val events = show(content(active = listOf(efectivo), archived = listOf(cheque), expanded = true))
+
+        menu("m4").performClick()
+        item("reactivate").performClick()
+        rule.waitForIdle()
+
+        assertEquals(listOf("m4"), events.reactivations)
+        rule.onAllNodesWithTag("payment_method_action_confirm").assertCountEquals(0)
+        assertTrue(!hasItem("reactivate"))
+    }
+
+    @Test
+    fun theReactivatedNoticeIsShownAndTheEventConsumed() {
+        val holder = State(content(active = listOf(efectivo)))
+        val events = Events()
+        showWithState(holder, events)
+        holder.ui = holder.content().copy(event = PaymentMethodsEvent.Reactivated)
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Medio de pago reactivado").assertIsDisplayed()
+        assertEquals(1, events.eventsConsumed)
     }
 
     @Test
@@ -578,13 +615,14 @@ class PaymentMethodsContentTest {
     }
 
     @Test
-    fun archiveWarnsItIsIrreversible_confirmArchives_andCancelDoesNothing() {
+    fun archiveExplainsItCanBeReactivated_confirmArchives_andCancelDoesNothing() {
         val events = show(content(active = listOf(efectivo)))
 
         menu("m1").performClick()
         item("archive").performClick()
         rule.onNodeWithText("¿Archivar el medio de pago?").assertIsDisplayed()
-        rule.onNodeWithText("Esta acción no se puede deshacer", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Podrás reactivarlo desde «Medios de pago archivados».", substring = true).assertIsDisplayed()
+        rule.onAllNodesWithText("no se puede deshacer", substring = true).assertCountEquals(0)
         rule.onNodeWithTag("payment_method_action_cancel").performClick()
 
         assertTrue(events.archives.isEmpty())
@@ -636,6 +674,7 @@ class PaymentMethodsContentTest {
 
         rule.onNodeWithText("No se puede eliminar").assertIsDisplayed()
         rule.onNodeWithText("Este medio de pago tiene movimientos asociados.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("reactivarlo más adelante", substring = true).assertIsDisplayed()
         rule.onNodeWithTag("payment_method_action_confirm").performClick()
 
         assertEquals(listOf("m1"), events.archives)

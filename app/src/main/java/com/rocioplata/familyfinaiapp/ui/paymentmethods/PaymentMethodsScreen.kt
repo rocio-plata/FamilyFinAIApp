@@ -55,6 +55,7 @@ fun PaymentMethodsScreen(
         onDismissDiscard = viewModel::dismissDiscard,
         onRename = viewModel::openRename,
         onArchive = viewModel::requestArchive,
+        onReactivate = viewModel::reactivate,
         onDelete = viewModel::requestDelete,
         onConfirmAction = viewModel::confirmPendingAction,
         onDismissAction = viewModel::dismissPendingAction,

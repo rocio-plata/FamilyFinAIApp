@@ -57,4 +57,9 @@ class PaymentMethodTextsTest {
             assertEquals(it.toString(), it.messageRes(), PaymentMethodsEvent.Failed(it).messageRes())
         }
     }
+
+    @Test
+    fun elAvisoDeReactivadoTieneSuTexto() {
+        assertEquals(R.string.payment_methods_reactivated, PaymentMethodsEvent.Reactivated.messageRes())
+    }
 }
