@@ -72,16 +72,24 @@ private fun resetsText(usage: AiUsage): String {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     val at = usage.resetsAt.atZone(zone)
-    val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(at)
+    val time = beforeFinalPeriod(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(at))
     return when (resetDay(usage.resetsAt, LocalDate.now(zone), zone)) {
         ResetDay.TODAY -> stringResource(R.string.ai_usage_resets_today, time)
         ResetDay.TOMORROW -> stringResource(R.string.ai_usage_resets_tomorrow, time)
         ResetDay.LATER -> stringResource(
             R.string.ai_usage_resets_on,
-            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).format(at),
+            beforeFinalPeriod(
+                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).format(at),
+            ),
         )
     }
 }
+
+/**
+ * Una hora o fecha que va al final de una frase con su propio punto: en español termina en «a. m.» o «p. m.», y el
+ * punto de la abreviatura y el de la frase son uno solo («a las 12:00 a. m.», no «a. m..»).
+ */
+fun beforeFinalPeriod(formatted: String): String = formatted.removeSuffix(".")
 
 enum class ResetDay { TODAY, TOMORROW, LATER }
 
