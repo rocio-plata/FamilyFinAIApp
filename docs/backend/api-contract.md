@@ -3,7 +3,7 @@
 > **Estado del documento**
 > - Las secciones 1 a 5 provienen de la lectura del código del backend por otro agente de IA y **sustituyen a mi versión v1**, que se basaba en Postman y en el plan de endpoints y daba por pendientes rutas que ya existen (Budgeting, Reporting y AI Assistance están expuestos).
 > - Las secciones 6 a 9 son nuevas: **brechas entre este contrato y lo que necesita la app móvil**, **discrepancias** (incluida la colección Postman), un **mapa pantalla → endpoints** y los **códigos de error que faltan**.
-> - La serialización `Money`, la validación de importes enteros, los errores 401/403 tipados, el bloqueo de cambio de moneda por actividad financiera y la validación de moneda en items y presupuestos están implementados. La validación de moneda al confirmar sugerencias, las migraciones pendientes de Reporting y algunas mejoras de IA siguen abiertas.
+> - La serialización `Money`, la validación de importes enteros, los errores 401/403 tipados, el bloqueo de cambio de moneda por actividad financiera y la validación de moneda en items y presupuestos están implementados. Lo que sigue abierto está en `docs/pendientes.md` del backend.
 
 Este documento constituye el contrato de interfaz oficial entre el backend de **FamilyFin AI** y el cliente móvil Kotlin (Android). Define las convenciones globales, mecanismos de autenticación y autorización, estructuras de datos, códigos de error y la especificación detallada de cada endpoint disponible.
 
@@ -58,7 +58,7 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   Authorization: Bearer <accessToken>
   ```
 - **Refresh Token**: Token opaco (UUID) almacenado en servidor.
-  - Se utiliza llamando a `POST /auth/refresh`.
+  - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).
   - **Detección de reuso / posible robo**: si se presenta un refresh token ya revocado o usado previamente, se invalidan de inmediato todas las sesiones del usuario y responde `401 Unauthorized` con código `AUTH.POSSIBLE_TOKEN_THEFT`.
 
@@ -857,7 +857,7 @@ quedan después en su orden previo y las del otro tipo no cambian. El backend de
 - **Autenticación**: Bearer Token + Rol `OWNER`.
 - **Request Body**: `{ "orderedCategoryIds": ["…", "…"] }` (no vacía, sin repetidos y del mismo tipo).
 - **Respuesta `204 No Content`**
-- **Errores posibles**: `400` `FINANCIAL_TRACKING.INVALID_CATEGORY_ORDER` (vacía o con repetidos) o `FINANCIAL_TRACKING.INVALID_CATEGORY_ID` (un id que no es UUID); `403` `FAMILY.INSUFFICIENT_ROLE`; `404` `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
+- **Errores posibles**: `400` `FINANCIAL_TRACKING.INVALID_CATEGORY_ORDER` (vacía, con repetidos o con categorías de distinto tipo) o `FINANCIAL_TRACKING.INVALID_CATEGORY_ID` (un id que no es UUID); `403` `FAMILY.INSUFFICIENT_ROLE`; `404` `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
 
 ---
 
@@ -1490,7 +1490,7 @@ Hace una pregunta en lenguaje natural sobre las finanzas de la familia (pantalla
   }
   ```
   - `answer`: texto plano en español (sin Markdown ni HTML), de hasta ~800 caracteres (tope duro: 1.000). Puede ser una pregunta de aclaración.
-  - `facts`: las cifras usadas, en el orden en que se citan. `amount` es `Money` (entero en la unidad menor). `limit` solo viene en los presupuestos (límite del mes; `amount` es lo gastado). `percentage` (un decimal, con signo en las variaciones) viene en desgloses (participación del total), presupuestos (gastado/límite) y comparaciones (variación respecto al período anterior; `null` si el anterior fue 0). Los ids pueden ser `null`; `memberId` es el `userId` de quien registró. Puede venir vacío (aclaración o pregunta que no se puede responder).
+  - `facts`: las cifras usadas, en el orden en que se citan. `amount` es `Money` (entero en la unidad menor). `limit` solo viene en los presupuestos (límite del mes; `amount` es lo gastado). Los desgloses (por categoría, etiqueta, medio de pago o miembro) terminan, por moneda, con la cifra del total del período («Gastos totales, …» o «Ingresos totales, …», sin `percentage`). `percentage` (un decimal, con signo en las variaciones) viene en desgloses (participación del total), presupuestos (gastado/límite) y comparaciones (variación respecto al período anterior; `null` si el anterior fue 0). Los ids pueden ser `null`; `memberId` es el `userId` de quien registró. Puede venir vacío (aclaración o pregunta que no se puede responder).
   - `usage`: estado de la cuota tras la respuesta, con el mismo formato de `GET .../ai-usage`.
 - **Qué responde**: gastos e ingresos de un período (hasta 24 meses atrás, contando el mes actual); por categoría, etiqueta, medio de pago y miembro; comparación entre dos períodos; tendencia mes a mes; mayores movimientos; estado de los presupuestos de un mes; y recomendaciones de ahorro apoyadas en esas mismas cifras. Se puede filtrar por un miembro por su nombre visible; un movimiento es del miembro que lo registró (`recordedBy`). Si el nombre es ambiguo o no existe, la respuesta lo dice o pregunta a cuál se refiere. Lo registrado por quien ya no es miembro cuenta en los totales de la familia pero no se puede pedir por su nombre (en desgloses por miembro aparece como «Ex-miembro»).
 - **Pregunta que no se puede responder**: es un `200` normal; `answer` lo explica y sugiere qué se puede preguntar, `facts` va vacío y gasta cuota. Nunca da una cifra aproximada. Lo mismo si un nombre (categoría, miembro, ...) no existe o el período es de más de 24 meses atrás o futuro.

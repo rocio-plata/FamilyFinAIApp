@@ -18,7 +18,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los instrumentados, c
 de boletas en la galería del emulador (`adb push`); cuentas de prueba `DEV_TEST*` y
 `DEV_TEST2*` de `local.properties` para CA-09.
 
-**Estado (2026-12-12):** T-01 a T-13 hechas.
+**Estado (2026-12-12):** T-01 a T-13 hechas. El 2026-12-14 la persona probó en su teléfono una boleta real fotografiada con la cámara y la lectura fue correcta (lo que quedaba de CA-14 además de TalkBack con voz).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
