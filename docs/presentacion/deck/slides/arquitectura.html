@@ -1,0 +1,15 @@
+<section id="arquitectura">
+<p class="eyebrow">Arquitectura</p>
+<h2 style="margin-bottom:40px">Dos repositorios, un solo sistema</h2>
+<div class="arch">
+<div class="node"><h3>App Android</h3><p>Kotlin · Jetpack Compose</p></div>
+<div class="link"><x-shape kind="arrow-right" style="background:#1E5E53;width:120px;height:40px"></x-shape><p>HTTPS · JWT</p></div>
+<div class="node main"><h3>Backend</h3><p>Node.js · Fastify · Render</p></div>
+<div class="link"><x-shape kind="arrow-right" style="background:#1E5E53;width:120px;height:40px"></x-shape><p>Drizzle ORM</p></div>
+<div class="node"><h3>PostgreSQL</h3><p>Neon</p></div>
+<div class="down"><x-shape kind="arrow-down" style="background:#1E5E53;width:40px;height:72px"></x-shape></div>
+<div class="node ai"><h3>Proveedores de IA</h3><p>Groq · Gemini</p></div>
+</div>
+<p class="note">La app no tiene claves de IA ni de base de datos: todo pasa por el backend, que decide a qué familia puede acceder cada usuario.</p>
+<aside>Vista general. La app solo habla con el backend por HTTPS con un JWT de acceso corto. El backend persiste en PostgreSQL (Neon) y es el único que llama a los modelos de IA, tras una capa anticorrupción.</aside>
+</section>

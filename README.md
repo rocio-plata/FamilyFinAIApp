@@ -26,7 +26,7 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 | Repositorio del backend | https://github.com/rocio-plata/familyFinAI-backend |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
 | APK firmado para instalar la app | _Pendiente: enlace a la GitHub Release_ |
-| Presentación (slides) | _Pendiente: enlace público_ · copia en el repositorio: _pendiente_ |
+| Presentación (slides) | _Pendiente: enlace público_ · copia en el repositorio: [`docs/presentacion/`](docs/presentacion/) |
 | Vídeo de demostración | _Pendiente: enlace público_ |
 
 La app es un cliente Android: no hay una web que abrir. El despliegue es el backend en Render, al que apunta la variante `release`, y la app se instala desde el APK de la release (ver [*Probar la app sin compilarla*](#probar-la-app-sin-compilarla)).
