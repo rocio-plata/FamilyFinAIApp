@@ -6,7 +6,7 @@ La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEb
 
 Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
 
-- **Versión copiada:** `1797376273-537a`, del 15 de diciembre de 2026.
+- **Versión copiada:** `1797378103-efba`, del 15 de diciembre de 2026.
 - **Enlace público:** _pendiente_.
 - **Copia en PDF:** _pendiente_.
 
