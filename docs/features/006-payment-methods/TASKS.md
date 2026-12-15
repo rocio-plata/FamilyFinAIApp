@@ -3,6 +3,9 @@
 **SPEC:** `docs/features/006-payment-methods/SPEC.md` (Aprobada)
 **PLAN:** `docs/features/006-payment-methods/PLAN.md` (Aprobado)
 
+> **Ampliación del 2026-12-14:** reactivar un medio de pago archivado (SPEC RF-14 a RF-17,
+> PLAN etapas 9 a 11; tareas T-19 a T-24).
+
 <!-- Tareas de máx. 20-30 min, en orden de dependencia. Marcar [x] solo tras
 ejecutar la validación y registrar en "Evidencia" el resultado real. Si una
 tarea queda bloqueada, anotar el motivo en "Evidencia". -->
@@ -157,6 +160,50 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
   - **Evidencia:** revisión documental, sin compilación (los cambios de este paso son solo de documentos). **Actualizado:** `AGENTS.md` (nuevo punto «Medios de pago» en «Arquitectura actual del código» con capas, caché `payment_methods_cache`, excluida de las copias de seguridad, errores con ambos prefijos, ViewModel, formulario, acción pendiente y una sola operación a la vez; y el punto «Navegación» reescrito para la ruta de gestión común `managementRoute` con `CategoriesRoute` y `PaymentMethodsRoute` y para `onInsufficientRole`); `docs/ROADMAP.md` (la fila 6 pasa a `En curso` con las notas y lo no verificado, y el detalle del paso 6); `BACKEND_GAPS.md` (BG-04 y BG-06 confirmados en ejecución, y nuevos BG-07 renombrar un archivado, BG-08 `deprecate` idempotente y `500` con cuerpo vacío y BG-09 lo no verificado en ejecución). **Comprobado:** las rutas y los nombres citados existen (`PaymentMethodsRepositoryImpl`, `PaymentMethodResult`, `PaymentMethodFailure`, `PaymentMethodFormState`, `PaymentMethodPendingAction`, `PaymentMethodsEvent`, `PaymentMethodsUiState`, `PaymentMethodFormDialog`, `PaymentMethodTexts.kt`, `PaymentMethodsRoute`, `data/cache/CachePolicy.kt`, `backup_rules.xml` y `data_extraction_rules.xml` con `payment_methods_cache`) y la afirmación sobre la ruta de gestión se contrastó con `MainViewModel` (cambiar de familia se ignora con la gestión abierta; la ruta se cierra si la familia desaparece de la cabecera; `onInsufficientRole()` vuelve a consultar la cabecera). **Coherencia SPEC, PLAN y TASKS:** sin contradicciones con los requisitos ni con los criterios; diferencias de implementación respecto al plan, ya registradas en cada tarea: el «mensaje pendiente» es `PaymentMethodsEvent`; el «vacío» es `isEmpty` de `Content` y no un estado propio (T-10); `PaymentMethodTexts` se creó en T-12 y no en T-11; la comprobación de conexión la hace el repositorio; y las acciones del menú tienen su propio texto sin conexión (T-17). No se modificaron requisitos ni criterios.
     - **Criterios de aceptación** (evidencia automática en T-02 a T-16; manual en T-17): **Con evidencia en emulador y en el backend real:** CA-01 (sección y listado, regreso con la flecha y con el gesto de atrás), CA-02 (con la limitación de que las dos familias tienen los mismos nombres), CA-03, CA-04, CA-05, CA-07, CA-09, CA-10, CA-11, CA-12, CA-15 con copia local y CA-16. **Con evidencia automática y parcial en manual:** CA-08 (el aviso de vacío y el tope de 40 solo en tests de UI), CA-19 (Cancelar en el emulador; atrás y tocar fuera, solo en tests de UI) y CA-18 (test de UI con `StateRestorationTester`; falta la prueba manual de segundo plano y recreación). **Solo con evidencia automática, no verificados de extremo a extremo:** CA-06 (Integrante: el contenido no recibe el rol, pero no se probó con una cuenta Integrante), CA-13 (el caso «con movimientos»), CA-14 («Efectivo», excluido a petición de la persona) y CA-17 (pulsaciones repetidas, en los tests de ViewModel). **Sin verificar:** CA-15 sin copia local y con datos de más de 24 h en el emulador (lo cubren tests). **No verificados manualmente (T-17):** TalkBack, tamaño de fuente máximo con teclado, foco automático del campo, atrás y tocar fuera, y segundo plano con el formulario abierto; no se registró su resultado.
 
+## Ampliación del 2026-12-14 · Reactivar
+
+- [ ] **T-19 · Fuente remota: reactivar**
+  - **Cubre:** RF-14, RF-17 (CA-20, CA-25) · **Depende de:** —
+  - **Alcance:** `data/paymentmethods/PaymentMethodsRemoteDataSource.kt`: `reactivatePaymentMethod` (`POST …/payment-methods/:id/reactivate`, `204`, sin cuerpo), igual que `deprecatePaymentMethod`.
+  - **Validación:** `PaymentMethodsRemoteDataSourceTest`: método, ruta codificada y Bearer; `204` éxito; `404` → `NotFound`; rol insuficiente; red; cancelación relanzada.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-20 · Repositorio: reactivar**
+  - **Cubre:** RF-14, RF-15, RF-16 (CA-20, CA-21, CA-23) · **Depende de:** T-19
+  - **Alcance:** `domain/paymentmethods/PaymentMethodsRepository.kt` (`reactivatePaymentMethod`) y `PaymentMethodsRepositoryImpl` con `change(...)` que fija `ACTIVE` sin mover el medio; los repositorios falsos de los tests implementan el método.
+  - **Validación:** `PaymentMethodsRepositoryImplTest`: el medio pasa a activo en memoria y en caché en su misma posición; sin conexión `Offline` sin llamar; un fallo no cambia nada. Suite JVM completa (compilan los falsos).
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-21 · ViewModel: reactivar y aviso**
+  - **Cubre:** RF-14, RF-16, RF-17 (CA-20, CA-23, CA-24, CA-25) · **Depende de:** T-20
+  - **Alcance:** `ui/paymentmethods/PaymentMethodsViewModel.kt` (`reactivate(method)` sin diálogo, una sola operación con el indicador fijado antes de lanzar, ignorado en un activo o con formulario o confirmación abiertos; fallos por `notifyFailure`), `PaymentMethodsUiState.kt` (`PaymentMethodsEvent.Reactivated`) y `PaymentMethodTexts.kt` (texto del aviso).
+  - **Validación:** `PaymentMethodsViewModelTest`: éxito con evento; ignorado en los casos anteriores; dos llamadas seguidas hacen una; `NotFound` avisa y refresca; `Offline` avisa con el texto de acción. `PaymentMethodTextsTest` con el evento nuevo.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** —
+
+- [ ] **T-22 · Menú del archivado y textos de archivar**
+  - **Cubre:** RF-04, RF-08, RF-14 (CA-20, CA-22, CA-24, CA-26) · **Depende de:** T-21
+  - **Alcance:** `ui/paymentmethods/PaymentMethodsContent.kt` («Reactivar» antes de «Eliminar» en `ArchivedRow`, deshabilitado con una operación en curso; aviso «Medio de pago reactivado» con el patrón del de fallo), `PaymentMethodsScreen.kt` (callback) y `strings.xml` (acción, aviso y los textos de archivar y de la oferta de archivar, que dirán que se puede reactivar).
+  - **Validación:** `PaymentMethodsContentTest` en el emulador: menú del archivado con las dos acciones y la llamada al tocar «Reactivar»; deshabilitado en curso; aviso; textos nuevos de archivar. `assembleDebug` y `lintDebug` sin avisos nuevos.
+  - **Hecho cuando:** los tests y lint pasan.
+  - **Evidencia:** —
+
+- [ ] **T-23 · Contrato y prueba en el emulador**
+  - **Cubre:** CA-20 a CA-26 · **Depende de:** T-22
+  - **Alcance:** copiar `docs/api-contract.md` y `openapi.yaml` del backend (rama `feat/reactivate-payment-method`) en `docs/backend/`; probar en el emulador contra el backend local de esa rama.
+  - **Validación:** `diff` sin diferencias entre las copias; en el emulador: archivar (texto nuevo), reactivar (sin confirmación, aviso, sección actualizada), elegirlo en un movimiento nuevo, renombrar y archivar otra vez; reactivar uno eliminado o ya reactivado por otra sesión (API). CA-26 si hay una cuenta Integrante disponible.
+  - **Hecho cuando:** cada escenario tiene resultado o motivo de bloqueo.
+  - **Evidencia:** —
+
+- [ ] **T-24 · Documentación de la ampliación**
+  - **Cubre:** CA-20 a CA-26 · **Depende de:** T-23
+  - **Alcance:** `AGENTS.md` (medios de pago con reactivar), `docs/ROADMAP.md`, `BACKEND_GAPS.md` (BG-02 resuelta), `README.md` (regla de archivados) y la cobertura de esta tabla.
+  - **Validación:** revisión documental; rutas y nombres citados existen.
+  - **Hecho cuando:** documentos coherentes con lo implementado.
+  - **Evidencia:** —
+
 ## Cobertura de criterios
 
 | Criterio | Tareas |
@@ -180,3 +227,10 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
 | CA-17 | T-12, T-14 |
 | CA-18 | T-13, T-17 |
 | CA-19 | T-12, T-13 |
+| CA-20 | T-19, T-20, T-21, T-22, T-23 |
+| CA-21 | T-20, T-23 |
+| CA-22 | T-22, T-23 |
+| CA-23 | T-20, T-21 |
+| CA-24 | T-21, T-22 |
+| CA-25 | T-19, T-21, T-23 |
+| CA-26 | T-22, T-23 |
