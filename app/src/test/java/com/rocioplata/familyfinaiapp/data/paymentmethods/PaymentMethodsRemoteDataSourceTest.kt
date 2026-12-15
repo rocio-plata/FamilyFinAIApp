@@ -210,6 +210,40 @@ class PaymentMethodsRemoteDataSourceTest {
     }
 
     @Test
+    fun reactivar_enviaPostAReactivateYAcepta204() = runTest {
+        var method: HttpMethod? = null
+        var path: String? = null
+        val source = source {
+            method = it.method
+            path = it.url.encodedPath
+            respond("", HttpStatusCode.NoContent)
+        }
+
+        val result = source.reactivatePaymentMethod("f-1", "m-1")
+
+        assertEquals(HttpMethod.Post, method)
+        assertEquals("/families/f-1/payment-methods/m-1/reactivate", path)
+        assertEquals(PaymentMethodResult.Success(Unit), result)
+    }
+
+    @Test
+    fun reactivar_rolInsuficienteYErrorDelServidor() = runTest {
+        assertEquals(
+            PaymentMethodFailure.InsufficientRole,
+            source(reply(HttpStatusCode.Forbidden, errorBody("FAMILY.INSUFFICIENT_ROLE")))
+                .reactivatePaymentMethod("f-1", "m-1").failure(),
+        )
+        assertEquals(
+            PaymentMethodFailure.Unknown,
+            source(reply(HttpStatusCode.InternalServerError, errorBody("X"))).reactivatePaymentMethod("f-1", "m-1").failure(),
+        )
+        assertEquals(
+            PaymentMethodFailure.Network,
+            source { throw java.io.IOException("sin red") }.reactivatePaymentMethod("f-1", "m-1").failure(),
+        )
+    }
+
+    @Test
     fun eliminar_enviaDeleteYAcepta204() = runTest {
         var method: HttpMethod? = null
         var path: String? = null
@@ -317,6 +351,7 @@ class PaymentMethodsRemoteDataSourceTest {
             val source = source(reply(HttpStatusCode.NotFound, body))
             assertEquals(PaymentMethodFailure.NotFound, source.deletePaymentMethod("f-1", "m-1").failure())
             assertEquals(PaymentMethodFailure.NotFound, source.deprecatePaymentMethod("f-1", "m-1").failure())
+            assertEquals(PaymentMethodFailure.NotFound, source.reactivatePaymentMethod("f-1", "m-1").failure())
         }
     }
 
@@ -367,6 +402,7 @@ class PaymentMethodsRemoteDataSourceTest {
         }
         assertThrows(CancellationException::class.java) { runBlocking { source.deprecatePaymentMethod("f-1", "m-1") } }
         assertThrows(CancellationException::class.java) { runBlocking { source.deletePaymentMethod("f-1", "m-1") } }
+        assertThrows(CancellationException::class.java) { runBlocking { source.reactivatePaymentMethod("f-1", "m-1") } }
     }
 
     // --- Predeterminado (015) ---

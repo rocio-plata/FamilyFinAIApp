@@ -1,8 +1,11 @@
 # PLAN: Medios de pago
 
 **SPEC de referencia:** `docs/features/006-payment-methods/SPEC.md`
-**Versión de la spec revisada:** aprobada el 2026-11-14 (aún sin commit)
+**Versión de la spec revisada:** aprobada el 2026-11-14 (aún sin commit); ampliación del 2026-12-14 (RF-14 a RF-17), aprobada ese día
 **Estado:** Aprobado <!-- Borrador | En revisión | Aprobado -->
+
+> **Ampliación del 2026-12-14, aprobada ese día:** reactivar un medio de pago archivado
+> (RF-14 a RF-17 de la SPEC; sección «Ampliación del 2026-12-14» y etapas 9 a 11).
 
 <!-- PARA LA PERSONA
 Copia esta plantilla como PLAN.md junto a la SPEC.md aprobada.
@@ -322,6 +325,75 @@ Incluye puntos de comprobación para avanzar con cambios pequeños. -->
    CA-16 y revisión con TalkBack.
 8. Validación completa en emulador, `lintDebug`, y actualización de
    `AGENTS.md`, `ROADMAP.md` y `TASKS.md` con la evidencia.
+
+## Ampliación del 2026-12-14 · Reactivar
+
+**Contexto verificado.** `PaymentMethodsRepositoryImpl` guarda una sola lista por familia con
+activos y archivados en el orden del backend; `deprecatePaymentMethod` aplica el cambio con
+`change(...) { methods.update(id) { it.copy(status = DEPRECATED) } }`, que conserva la posición y
+actualiza memoria y caché, y sin conexión devuelve `Offline` sin llamar. El listado separa activos
+y archivados filtrando esa lista, así que un medio que vuelve a `ACTIVE` queda en su lugar del orden
+del backend (P-02) sin código de orden. El backend nuevo
+(`POST …/payment-methods/:paymentMethodId/reactivate`, rama `feat/reactivate-payment-method`)
+responde `204`, también si ya estaba activo, y `404 PAYMENT_METHOD_NOT_FOUND`, que la fuente
+remota ya traduce a `NotFound`. Los demás consumidores (formulario de movimientos, «Mi familia»,
+dashboard) leen el mismo `Flow` y ven el cambio sin tocarlos (RF-15).
+
+**Solución.**
+
+- *Datos.* `PaymentMethodsRemoteDataSource.reactivatePaymentMethod` (igual que `deprecate`, con
+  el segmento `reactivate` y `204`). `PaymentMethodsRepository.reactivatePaymentMethod(familyId,
+  paymentMethodId)` en el contrato del dominio, y en `PaymentMethodsRepositoryImpl` con el mismo
+  `change(...)` que archivar pero con `ACTIVE`. Los fallos son los existentes: no hace falta uno
+  nuevo.
+- *Presentación.* `PaymentMethodsViewModel.reactivate(method)`: sin diálogo (P-01); ignora la
+  llamada si el medio no está archivado, si hay formulario o confirmación abiertos o si ya hay una
+  operación (`startOperation()`, el mismo indicador fijado antes de lanzar la corrutina que usa
+  `confirmPendingAction`, RF-16). Con éxito publica el evento nuevo
+  `PaymentMethodsEvent.Reactivated`; con fallo usa `notifyFailure` (que con `NotFound` refresca la
+  lista y con rol insuficiente llama a `onInsufficientRole`, RF-17).
+- *Contenido.* `ArchivedRow` añade «Reactivar» a su menú ⋮ antes de «Eliminar» (RF-04), con su
+  descripción para TalkBack que nombra el medio. `PaymentMethodsContent` muestra el aviso
+  «Medio de pago reactivado» con el mismo patrón que el de fallo (el texto se guarda antes de
+  consumir el evento). Cambian los textos de `payment_methods_dialog_archive_message` y
+  `payment_methods_dialog_offer_archive_message` para decir que se puede reactivar desde
+  «Medios de pago archivados» (RF-08).
+- *Contrato.* `docs/backend/api-contract.md` y `openapi.yaml` se copian del backend (ya traen la
+  ruta) y `BACKEND_GAPS.md` marca BG-02 como resuelta.
+
+**Módulos afectados.** `domain/paymentmethods/PaymentMethodsRepository.kt`,
+`data/paymentmethods/PaymentMethodsRemoteDataSource.kt` y `PaymentMethodsRepositoryImpl.kt`,
+`ui/paymentmethods/PaymentMethodsUiState.kt` (evento), `PaymentMethodsViewModel.kt`,
+`PaymentMethodsContent.kt`, `PaymentMethodTexts.kt`, `strings.xml`; los cuatro repositorios falsos
+de los tests (`PaymentMethodsViewModelTest`, `ui/movements/Fakes.kt`,
+`ui/family/FamilyManagementFakes.kt` y el de `PaymentMethodsRepositoryImplTest`) implementan el
+método nuevo.
+
+**Validación.**
+
+| Criterio | Prueba |
+| --- | --- |
+| CA-20, CA-24, CA-25 | `PaymentMethodsViewModelTest`: reactivar sin diálogo y evento; ignorado con operación, formulario o confirmación abiertos y en un activo; dos llamadas seguidas hacen una sola; `NotFound` avisa y refresca; `Offline` avisa |
+| CA-20, CA-21 | `PaymentMethodsRepositoryImplTest`: el medio pasa a `ACTIVE` en memoria y caché sin cambiar de posición; sin conexión `Offline` sin llamar; fallo sin cambios. `PaymentMethodsRemoteDataSourceTest`: URL, método, `204` y `404` |
+| CA-20, CA-22, CA-23 | `PaymentMethodsContentTest` (instrumentado): menú del archivado con «Reactivar» y «Eliminar», descripción accesible, deshabilitado con una operación en curso, aviso de reactivado y textos nuevos de archivar |
+| CA-21, CA-25, CA-26 | Prueba en el emulador contra el backend local de la rama: reactivar, elegirlo en un movimiento, renombrar y archivar de nuevo, reactivar desde otra cuenta Integrante (si hay una segunda cuenta disponible) y el caso de otra sesión |
+| Regresión | `testDebugUnitTest`, `lintDebug`, `assembleDebug` y `connectedDebugAndroidTest` del paquete `ui.paymentmethods` |
+
+**Orden.**
+
+9. Datos: fuente remota, contrato y repositorio, con sus tests y los repositorios falsos.
+10. Presentación: ViewModel, evento, contenido y textos, con sus tests (unitarios e
+    instrumentados).
+11. Contrato copiado del backend, prueba en el emulador contra el backend local y cierre
+    (`AGENTS.md`, `ROADMAP.md`, `BACKEND_GAPS.md` y `TASKS.md` con la evidencia).
+
+**Riesgos.**
+
+- *Backend aún no desplegado.* La ruta solo existe en la rama del backend hasta que se fusione en
+  `main` (que se despliega solo). Medida: probar contra el backend local de la rama; fusionar el
+  backend antes que la app para que la versión publicada no llame a una ruta inexistente.
+- *Cambio de otro miembro.* Ya cubierto: `NotFound` refresca y reactivar algo ya activo es un
+  éxito (idempotente).
 
 ## Riesgos y decisiones pendientes
 

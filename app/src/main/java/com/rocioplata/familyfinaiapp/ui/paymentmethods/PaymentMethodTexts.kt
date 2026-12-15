@@ -44,4 +44,5 @@ fun PaymentMethodsEvent.messageRes(): Int = when (this) {
     is PaymentMethodsEvent.Failed ->
         if (failure == PaymentMethodFailure.Offline) R.string.payment_methods_error_offline_action
         else failure.messageRes()
+    PaymentMethodsEvent.Reactivated -> R.string.payment_methods_reactivated
 }

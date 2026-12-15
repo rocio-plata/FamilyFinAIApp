@@ -85,6 +85,7 @@ fun PaymentMethodsContent(
     onDismissDiscard: () -> Unit,
     onRename: (PaymentMethod) -> Unit,
     onArchive: (PaymentMethod) -> Unit,
+    onReactivate: (PaymentMethod) -> Unit,
     onDelete: (PaymentMethod) -> Unit,
     onConfirmAction: () -> Unit,
     onDismissAction: () -> Unit,
@@ -96,7 +97,7 @@ fun PaymentMethodsContent(
     val event = (state as? PaymentMethodsUiState.Content)?.event
     val failedText = event?.let { stringResource(it.messageRes()) }
     LaunchedEffect(event) {
-        if (event is PaymentMethodsEvent.Failed) {
+        if (event != null) {
             onEventConsumed()
             message = failedText
         }
@@ -137,7 +138,7 @@ fun PaymentMethodsContent(
                 PaymentMethodsUiState.Loading -> LoadingState()
                 PaymentMethodsUiState.Error -> ErrorState(onRetry)
                 is PaymentMethodsUiState.Content ->
-                    ContentState(state, onToggleArchived, onCreate, MethodActions(onRename, onArchive, onDelete))
+                    ContentState(state, onToggleArchived, onCreate, MethodActions(onRename, onArchive, onReactivate, onDelete))
             }
         }
     }
@@ -162,6 +163,7 @@ fun PaymentMethodsContent(
 private class MethodActions(
     val onRename: (PaymentMethod) -> Unit,
     val onArchive: (PaymentMethod) -> Unit,
+    val onReactivate: (PaymentMethod) -> Unit,
     val onDelete: (PaymentMethod) -> Unit,
 )
 
@@ -237,6 +239,11 @@ private fun MethodMenu(method: PaymentMethod, enabled: Boolean, actions: MethodA
                 MethodMenuItem(R.string.payment_methods_action_archive, "archive") {
                     open = false
                     actions.onArchive(method)
+                }
+            } else {
+                MethodMenuItem(R.string.payment_methods_action_reactivate, "reactivate") {
+                    open = false
+                    actions.onReactivate(method)
                 }
             }
             MethodMenuItem(R.string.payment_methods_action_delete, "delete") {
@@ -457,7 +464,7 @@ private fun PreviewHost(state: PaymentMethodsUiState) {
         PaymentMethodsContent(
             state = state, onBack = {}, onRetry = {}, onToggleArchived = {}, onCreate = {}, onNameChange = {},
             onSave = {}, onCloseForm = {}, onConfirmDiscard = {}, onDismissDiscard = {}, onRename = {},
-            onArchive = {}, onDelete = {}, onConfirmAction = {}, onDismissAction = {}, onEventConsumed = {},
+            onArchive = {}, onReactivate = {}, onDelete = {}, onConfirmAction = {}, onDismissAction = {}, onEventConsumed = {},
         )
     }
 }
