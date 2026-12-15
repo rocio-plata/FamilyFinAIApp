@@ -6,7 +6,7 @@ La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEb
 
 Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
 
-- **Versión copiada:** `1797375246-052d`, del 15 de diciembre de 2026.
+- **Versión copiada:** `1797375655-9f3c`, del 15 de diciembre de 2026.
 - **Enlace público:** _pendiente_.
 - **Copia en PDF:** _pendiente_.
 
@@ -49,12 +49,12 @@ Cada captura se corresponde con una imagen subida a la presentación. Se hiciero
 
 | Captura | Imagen en la presentación | Diapositiva |
 | --- | --- | --- |
-| `02-dashboard.png` | `/_blob/29584234efd60d96b8aa6eec930ba05e` | `pantallas` |
-| `03-movimientos.png` | `/_blob/843933af6633261a36c9458a515e55c2` | `pantallas` |
-| `04-reportes.png` | `/_blob/e9b8709cb3f6c5e38d14181040d26fdc` | `pantallas` |
-| `05-presupuestos.png` | `/_blob/d3aeb6bb9e9aeda435fa67765809d0b8` | `pantallas` |
+| `02-dashboard.png` | `/_blob/7d9c810d873e1030274e89e163a045a6` | `pantallas` |
+| `03-movimientos.png` | `/_blob/c5d66a4d4f641278093d2b9ae1995c44` | `pantallas` |
+| `04-reportes.png` | `/_blob/7993c281fe0307d84c6283178f2bf917` | `pantallas` |
+| `05-presupuestos.png` | `/_blob/c1024c23a9bee46826c87a6de4ff2b7f` | `pantallas` |
 | `08-ia-revision.png` | `/_blob/3c3c8c9fb6b6810f84d18a98120c42da` | `pantallas-ia` |
-| `06-ia.png` | `/_blob/4e1f4eed016739e0f755ac7c4c7b65fa` | `pantallas-ia` |
+| `06-ia.png` | `/_blob/9ae76775acc7b9a4800d16a654e10381` | `pantallas-ia` |
 | `09-propuestas.png` | `/_blob/688fbb65c929ff19b63fa3a16f2c7a3c` | `pantallas-ia` |
 | `10-asistente.png` | `/_blob/66d6c556d23e4c000733eef7c81b704f` | `pantallas-ia` |
 
