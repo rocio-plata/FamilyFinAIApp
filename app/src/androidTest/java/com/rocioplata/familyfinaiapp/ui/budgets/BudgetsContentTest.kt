@@ -17,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
@@ -244,8 +247,54 @@ class BudgetsContentTest {
         rule.onNodeWithTag("budgets_next_month").assertIsNotEnabled()
         rule.onNodeWithTag("budgets_previous_month").assertIsEnabled().performClick()
         rule.onNodeWithTag("budgets_current_month").performClick()
+        // El callback llega tras la salida de la transición (020, RF-08).
+        rule.waitForIdle()
 
         assertEquals(listOf("previous", "current"), clicks)
+    }
+
+    // --- Cambiar de mes deslizando (020) ---
+
+    private fun swipeList(fromX: Float, toX: Float) {
+        rule.onNodeWithTag("budgets_screen").performTouchInput {
+            val y = 160.dp.toPx()
+            swipe(Offset(width * fromX, y), Offset(width * toX, y), 200)
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun deslizar_cambiaDeMesEnAmbosSentidos() {
+        show(canGoNext = true)
+
+        swipeList(0.1f, 0.9f)
+        swipeList(0.9f, 0.1f)
+
+        assertEquals(listOf("previous", "next"), clicks)
+    }
+
+    @Test
+    fun deslizar_enElUltimoMesPermitidoNoAvanza() {
+        show(canGoNext = false, isCurrentMonth = false)
+
+        swipeList(0.9f, 0.1f)
+
+        assertEquals(emptyList<String>(), clicks)
+    }
+
+    @Test
+    fun deslizar_conElFormularioAbiertoNoCambiaDeMes() {
+        show(form = createForm())
+
+        rule.onNodeWithTag("budget_form").performTouchInput {
+            swipe(Offset(width * 0.9f, centerY), Offset(width * 0.1f, centerY), 200)
+        }
+        rule.onNodeWithTag("budget_form").performTouchInput {
+            swipe(Offset(width * 0.1f, centerY), Offset(width * 0.9f, centerY), 200)
+        }
+        rule.waitForIdle()
+
+        assertEquals(emptyList<String>(), clicks.filter { it == "previous" || it == "next" })
     }
 
     private var openedKeyboard = false

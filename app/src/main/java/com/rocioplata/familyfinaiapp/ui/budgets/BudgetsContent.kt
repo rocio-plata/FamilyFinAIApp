@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -71,7 +70,12 @@ import com.rocioplata.familyfinaiapp.ui.categories.CategoryColors
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
 import com.rocioplata.familyfinaiapp.ui.categories.displayColor
 import com.rocioplata.familyfinaiapp.ui.categories.softBackground
+import com.rocioplata.familyfinaiapp.ui.common.MonthChangeDirection
 import com.rocioplata.familyfinaiapp.ui.common.MonthSelector
+import com.rocioplata.familyfinaiapp.ui.common.monthItem
+import com.rocioplata.familyfinaiapp.ui.common.monthItems
+import com.rocioplata.familyfinaiapp.ui.common.monthSwipe
+import com.rocioplata.familyfinaiapp.ui.common.rememberMonthNavigation
 import com.rocioplata.familyfinaiapp.ui.main.StaleDataBanner
 import com.rocioplata.familyfinaiapp.ui.movements.formatted
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
@@ -80,7 +84,9 @@ import java.time.YearMonth
 
 /**
  * Pestaña «Presupuestos» (RF-01, RF-06 a RF-08, RF-11, RF-12): selector de mes, resumen, un presupuesto por fila y
- * debajo «Sin presupuesto». Sin estado propio salvo el desplazamiento. La carga y el error conservan el selector.
+ * debajo «Sin presupuesto». Sin estado propio salvo el desplazamiento y la transición de mes. La carga y el error
+ * conservan el selector. Deslizar hacia un lado cambia de mes y lo que va bajo el selector se anima con cualquier
+ * cambio de mes (020).
  */
 @Composable
 fun BudgetsContent(
@@ -131,8 +137,9 @@ private fun BudgetsList(
     onChange: (Budget) -> Unit,
     onCopyPrevious: () -> Unit,
 ) {
+    val navigation = rememberMonthNavigation(state.canGoNext, onPreviousMonth, onNextMonth)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("budgets_screen"),
+        modifier = Modifier.fillMaxSize().monthSwipe(navigation).testTag("budgets_screen"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -141,52 +148,56 @@ private fun BudgetsList(
                 month = state.month,
                 canGoNext = state.canGoNext,
                 isCurrentMonth = state.isCurrentMonth,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-                onCurrentMonth = onCurrentMonth,
+                onPreviousMonth = navigation::previous,
+                onNextMonth = navigation::next,
+                // Desde un mes pasado «Mes actual» avanza; desde uno futuro, retrocede.
+                onCurrentMonth = {
+                    val direction = if (state.isPast) MonthChangeDirection.Next else MonthChangeDirection.Previous
+                    navigation.change(direction, onCurrentMonth)
+                },
                 tagPrefix = "budgets",
             )
         }
         when (val content = state.content) {
-            BudgetsContentState.Loading -> item(key = "loading") { LoadingState() }
-            BudgetsContentState.Error -> item(key = "error") { ErrorState(onRetry) }
+            BudgetsContentState.Loading -> monthItem(navigation, key = "loading") { LoadingState() }
+            BudgetsContentState.Error -> monthItem(navigation, key = "error") { ErrorState(onRetry) }
             is BudgetsContentState.Content -> {
                 if (content.isStale) {
-                    item(key = "stale") {
+                    monthItem(navigation, key = "stale") {
                         StaleDataBanner(modifier = Modifier.clip(RoundedCornerShape(12.dp)).testTag("budgets_stale"))
                     }
                 }
                 if (content.isRefreshing) {
-                    item(key = "refreshing") {
+                    monthItem(navigation, key = "refreshing") {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("budgets_refreshing"))
                     }
                 }
-                item(key = "summary") { SummaryCard(content.overview.summary) }
+                monthItem(navigation, key = "summary") { SummaryCard(content.overview.summary) }
                 if (content.overview.rows.isEmpty()) {
-                    item(key = "empty") { EmptyState(state.isPast, content.hasActiveExpenseCategories) }
+                    monthItem(navigation, key = "empty") { EmptyState(state.isPast, content.hasActiveExpenseCategories) }
                 } else {
-                    items(content.overview.rows, key = { "budget_${it.budget.id}" }) { row ->
+                    monthItems(navigation, content.overview.rows, key = { "budget_${it.budget.id}" }) { row ->
                         BudgetCard(row, onClick = if (content.canEdit) ({ onChange(row.budget) }) else null)
                     }
                 }
                 if (content.canCopyPrevious) {
-                    item(key = "copy") { CopyPreviousButton(state.isCopying, onCopyPrevious) }
+                    monthItem(navigation, key = "copy") { CopyPreviousButton(state.isCopying, onCopyPrevious) }
                 }
                 if (content.canEdit) {
                     if (content.availableCategories.isNotEmpty()) {
-                        item(key = "new") { NewBudgetButton(enabled = !state.isCopying, onClick = onCreate) }
+                        monthItem(navigation, key = "new") { NewBudgetButton(enabled = !state.isCopying, onClick = onCreate) }
                     } else if (content.hasActiveExpenseCategories) {
-                        item(key = "all_budgeted") { Explanation(R.string.budgets_all_budgeted, "budgets_all_budgeted") }
+                        monthItem(navigation, key = "all_budgeted") { Explanation(R.string.budgets_all_budgeted, "budgets_all_budgeted") }
                     } else if (content.overview.rows.isNotEmpty()) {
                         // Sin presupuestos ya lo dice el mensaje de mes vacío.
-                        item(key = "no_categories") {
+                        monthItem(navigation, key = "no_categories") {
                             Explanation(R.string.budgets_empty_no_categories, "budgets_no_categories")
                         }
                     }
                 }
                 val unbudgeted = content.overview.unbudgeted
                 if (unbudgeted.isNotEmpty()) {
-                    item(key = "unbudgeted_title") {
+                    monthItem(navigation, key = "unbudgeted_title") {
                         Text(
                             text = stringResource(R.string.budgets_unbudgeted_title),
                             style = MaterialTheme.typography.titleMedium,
@@ -195,7 +206,7 @@ private fun BudgetsList(
                                 .testTag("budgets_unbudgeted_title"),
                         )
                     }
-                    items(unbudgeted, key = { "unbudgeted_${it.category.id}" }) { UnbudgetedItem(it) }
+                    monthItems(navigation, unbudgeted, key = { "unbudgeted_${it.category.id}" }) { UnbudgetedItem(it) }
                 }
             }
         }

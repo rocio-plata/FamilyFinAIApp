@@ -46,6 +46,7 @@ las TASKS de cada una.
 | 17 | Registro por recibo con IA | `017-ai-receipt-entry` | Hecha | Foto con la cámara o la galería del sistema desde «Escribir con IA», sin permisos; la app reduce la imagen y quita sus metadatos, y la sugerencia se revisa con la miniatura y el comercio antes de guardar (T-01 a T-13, 2026-12-12; 2078 tests JVM y 738 instrumentados en verde). Probada en el emulador con Groq (`qwen/qwen3.8-27b`) de extremo a extremo, dos cuentas incluidas. Sin verificar a mano: la cuota agotada (cubierta por tests); la persona probó una boleta real con la cámara de un teléfono (2026-12-14); queda TalkBack con voz |
 | 18 | Asistente | `018-assistant` | Hecha | «Lo destacado del mes» en la pestaña «IA», calculado en la app sin IA ni cuota (D-02), y chat «Preguntar al Asistente» con «Dictar», cifras de respaldo y la misma cuota diaria que las sugerencias; la conversación no se guarda (T-01 a T-14, 2026-12-12). Backend: `POST …/assistant/questions` (PR 177), BG-01 a BG-09 resueltas. Probada en el emulador con Gemini de extremo a extremo (preguntas encadenadas, por miembro, presupuestos, fuera de alcance, Integrante y dos cuentas). Sin verificar a mano: cuota agotada y servicio caído (503), cubiertos por tests; quedan para la persona el dictado con voz real y TalkBack con voz |
 | 19 | Bandeja de propuestas | `019-ai-proposals` | Hecha | Propuestas accionables en la pestaña «IA» (recurrentes que faltan con el alta prellenada, presupuestos del mes según los 3 anteriores y mover movimientos a su categoría habitual, cada una con su revisión), descartes recordados como huella y proyección de cierre de mes en «Lo destacado», calculadas en la app sin IA ni cuota (T-01 a T-15, 2026-12-13). No necesita backend nuevo. Probada en el emulador con el backend local; sin verificar a mano: cuenta Integrante (no hay una segunda cuenta disponible) y TalkBack con voz, cubiertos por tests |
+| 20 | Cambiar de mes deslizando | `020-swipe-month` | Hecha | Deslizar hacia un lado sobre Inicio, Movimientos, Presupuestos y Reportes cambia de mes con los límites de las flechas, y todo cambio de mes (también flechas y «Mes actual») anima el contenido bajo el selector (T-01 a T-08, 2026-12-15). Solo presentación, sin backend. Probada en el emulador con el backend local, también con animaciones lentas y desactivadas, recreación, fuente grande y el gesto «atrás» del borde. Sin verificar: la sensación del gesto en un teléfono real y TalkBack con voz. El fallo de `AiTextContentTest.contadorYSugerir_soloConDe1A500Caracteres` en la suite completa, anterior a la 020, quedó corregido en el test |
 
 ## Detalle por paso
 
@@ -220,3 +221,11 @@ el sistema muestre el icono nuevo (CA-06).
   proyección de cierre de mes como hallazgo de «Lo destacado».
 - **Depende de:** movimientos, presupuestos y la pestaña «IA» (015, 018).
 - **Backend:** ninguno nuevo; usa los endpoints existentes de movimientos y presupuestos.
+
+### 20. Cambiar de mes deslizando
+
+- **Alcance orientativo:** deslizar hacia un lado sobre Inicio, Movimientos, Presupuestos y Reportes
+  para pasar al mes anterior o al siguiente, con los mismos límites que las flechas y una
+  transición corta.
+- **Depende de:** dashboard, movimientos, presupuestos y reportes (008, 007, 013, 014).
+- **Backend:** ninguno.

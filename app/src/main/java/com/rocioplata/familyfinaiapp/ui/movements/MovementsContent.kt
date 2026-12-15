@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.ui.common.monthSwipe
+import com.rocioplata.familyfinaiapp.ui.common.monthTransition
+import com.rocioplata.familyfinaiapp.ui.common.rememberMonthNavigation
 import com.rocioplata.familyfinaiapp.ui.main.StaleDataBanner
 import com.rocioplata.familyfinaiapp.ui.theme.Expense
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
@@ -47,7 +50,8 @@ import java.time.YearMonth
  * Pestaña "Movimientos" (RF-01 a RF-03, RF-15, RF-17): selector de mes, resumen del mes, filtro de tipo,
  * grupos por día con su subtotal y filas con icono, concepto, categoría y etiqueta, quién lo registró y el
  * monto con signo. Sin estado: recibe [state] y callbacks. Los estados de carga, error y vacío conservan el
- * selector de mes y el filtro, para poder cambiar de mes.
+ * selector de mes y el filtro, para poder cambiar de mes. Deslizar hacia un lado cambia de mes y lo que va bajo el
+ * selector se anima con cualquier cambio de mes (020).
  */
 @Composable
 fun MovementsContent(
@@ -59,20 +63,23 @@ fun MovementsContent(
     onMovementClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().testTag("movements_screen")) {
-        MonthSelector(state.month, state.canGoNext, onPreviousMonth, onNextMonth)
-        FilterRow(state.filter, onFilterSelected)
-        val list = state.list
-        if (list is MovementsListState.Content) {
-            if (list.isStale) StaleDataBanner()
-            if (list.isRefreshing) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("movements_refreshing"))
+    val navigation = rememberMonthNavigation(state.canGoNext, onPreviousMonth, onNextMonth)
+    Column(modifier = modifier.fillMaxSize().monthSwipe(navigation).testTag("movements_screen")) {
+        MonthSelector(state.month, state.canGoNext, navigation::previous, navigation::next)
+        Column(modifier = Modifier.fillMaxSize().monthTransition(navigation)) {
+            FilterRow(state.filter, onFilterSelected)
+            val list = state.list
+            if (list is MovementsListState.Content) {
+                if (list.isStale) StaleDataBanner()
+                if (list.isRefreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("movements_refreshing"))
+                }
             }
-        }
-        when (list) {
-            MovementsListState.Loading -> LoadingState()
-            MovementsListState.Error -> ErrorState(onRetry)
-            is MovementsListState.Content -> ContentState(list, onMovementClick)
+            when (list) {
+                MovementsListState.Loading -> LoadingState()
+                MovementsListState.Error -> ErrorState(onRetry)
+                is MovementsListState.Content -> ContentState(list, onMovementClick)
+            }
         }
     }
 }
