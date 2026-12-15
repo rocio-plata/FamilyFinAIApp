@@ -6,7 +6,7 @@ La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEb
 
 Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
 
-- **Versión copiada:** `1797374138-30e0`, del 15 de diciembre de 2026.
+- **Versión copiada:** `1797375246-052d`, del 15 de diciembre de 2026.
 - **Enlace público:** _pendiente_.
 - **Copia en PDF:** _pendiente_.
 
@@ -42,16 +42,19 @@ Orden de las diapositivas:
 18. `aprendizajes`
 19. `cierre`
 
-Las capturas se hicieron en el emulador con la familia de demostración, en diciembre de 2026. Cada una se corresponde con una imagen subida a la presentación:
+Cada captura se corresponde con una imagen subida a la presentación. Se hicieron en el emulador, en diciembre de 2026, en dos tandas:
+
+- `02` a `06`: con la app de release v1.0 contra producción.
+- `08` a `10`: antes, con la versión de desarrollo contra el backend local; sus categorías no tienen icono ni color.
 
 | Captura | Imagen en la presentación | Diapositiva |
 | --- | --- | --- |
-| `02-dashboard.png` | `/_blob/ff3cfa7dd5b9adb74aea551fc7d62285` | `pantallas` |
-| `03-movimientos.png` | `/_blob/f82af3dd62f2c7ba6bbaa41a7f26bbeb` | `pantallas` |
-| `04-reportes.png` | `/_blob/65c2b0e1b391fead5ad508d4df01b388` | `pantallas` |
-| `05-presupuestos.png` | `/_blob/ba00bff546335ce8222f7073e998d9ef` | `pantallas` |
+| `02-dashboard.png` | `/_blob/29584234efd60d96b8aa6eec930ba05e` | `pantallas` |
+| `03-movimientos.png` | `/_blob/843933af6633261a36c9458a515e55c2` | `pantallas` |
+| `04-reportes.png` | `/_blob/e9b8709cb3f6c5e38d14181040d26fdc` | `pantallas` |
+| `05-presupuestos.png` | `/_blob/d3aeb6bb9e9aeda435fa67765809d0b8` | `pantallas` |
 | `08-ia-revision.png` | `/_blob/3c3c8c9fb6b6810f84d18a98120c42da` | `pantallas-ia` |
-| `06-ia.png` | `/_blob/4cf498038ac4bf3a0f2968326b093b6c` | `pantallas-ia` |
+| `06-ia.png` | `/_blob/4e1f4eed016739e0f755ac7c4c7b65fa` | `pantallas-ia` |
 | `09-propuestas.png` | `/_blob/688fbb65c929ff19b63fa3a16f2c7a3c` | `pantallas-ia` |
 | `10-asistente.png` | `/_blob/66d6c556d23e4c000733eef7c81b704f` | `pantallas-ia` |
 
