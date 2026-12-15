@@ -16,14 +16,14 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los de UI, con
 **Dependencias externas:** ninguna con el backend. Para las pruebas manuales, un emulador y el backend local con
 movimientos y presupuestos en al menos dos meses (usuarios de prueba de `local.properties`).
 
-**Estado (2026-12-15):** sin empezar.
+**Estado (2026-12-15):** T-01 y T-02 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
 
 ## Gesto y transición comunes
 
-- [ ] **T-01 · Decisión del gesto**
+- [x] **T-01 · Decisión del gesto**
   - **Cubre:** RF-01 a RF-03 · CA-02, CA-04, CA-05 · **Depende de:** —
   - **Alcance:** `ui/common/MonthSwipe.kt` (nuevo): `MonthChangeDirection` (`Previous`, `Next`) y la función pura que,
     con desplazamiento horizontal total (px), velocidad al soltar (px/s), densidad, dirección de lectura y
@@ -32,9 +32,9 @@ la persona lo pide.
   - **Validación:** tests de `MonthSwipeTest`: justo por debajo y por encima de 64 dp en ambos sentidos; gesto corto
     rápido y lento; velocidad en sentido contrario al desplazamiento; RTL; límite con `canGoNext = false`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-15. `monthSwipeDirection` y `MonthChangeDirection` en `ui/common/MonthSwipe.kt`. `MonthSwipeTest`: 7 tests, 0 fallos (sentidos, por debajo de 64 dp, gesto rápido desde 24 dp y por debajo, velocidad en sentido contrario, sin desplazamiento, RTL y límites).
 
-- [ ] **T-02 · Modificador del gesto y transición**
+- [x] **T-02 · Modificador del gesto y transición**
   - **Cubre:** RF-03 a RF-06, RF-08 · CA-05, CA-06, CA-08, CA-10 · **Depende de:** T-01
   - **Alcance:** en `ui/common/MonthSwipe.kt`: `Modifier.monthSwipe` (`pointerInput` + `detectHorizontalDragGestures` +
     `VelocityTracker`, usa T-01 y `LocalLayoutDirection`); `MonthTransition` con `rememberMonthTransition()`
@@ -43,7 +43,7 @@ la persona lo pide.
     (`graphicsLayer`); ayudantes `LazyListScope` para ítems animados.
   - **Validación:** `assembleDebug`; los comportamientos se prueban con las pantallas (T-03 a T-06).
   - **Hecho cuando:** compila y lint no añade avisos en el archivo.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-15. En `ui/common/MonthSwipe.kt`: `MonthNavigation` y `rememberMonthNavigation` (en lugar de un `MonthTransition` suelto: el mismo objeto guarda los límites y los callbacks actualizados para el gesto), `Modifier.monthSwipe`, `Modifier.monthTransition`, `monthItem` y `monthItems`. Un cambio pendiente es un objeto propio que se ejecuta una sola vez, para que el `finally` de una transición cancelada no ejecute el de la siguiente. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto: 2252 tests JVM, 0 fallos, 0 errores, 0 omitidos; lint «No issues found».  - **Evidencia:** —
 
 ## Pestañas
 
