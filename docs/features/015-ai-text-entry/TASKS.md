@@ -21,7 +21,8 @@ cuentas de prueba y las claves de IA nunca se escriben aquí.
 
 **Estado (2026-12-08):** derivado del PLAN aprobado y ajustado al cambio de RF-01
 (pestaña «IA» con su «+» en lugar de la hoja inferior). SPEC y PLAN aprobados de nuevo
-el mismo día con ese cambio.
+el mismo día con ese cambio. T-01 a T-18 hechas: **funcionalidad terminada** (prueba de
+extremo a extremo con IA real en T-17 y TalkBack con voz en T-18).
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.

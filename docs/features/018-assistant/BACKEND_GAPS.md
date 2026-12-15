@@ -46,7 +46,7 @@ Confirmadas por la persona el 2026-12-12. Si alguna cambia, cambia el pedido.
 | BG-06 | Las preguntas no gastan cuota ni se reflejan en `ai-usage` | **Resuelta** |
 | BG-07 | No hay errores definidos para preguntas inválidas o que no se pueden responder | **Resuelta** |
 | BG-08 | Faltan reglas de privacidad y seguridad del contenido enviado al proveedor | **Resuelta** |
-| BG-09 | No hay configuración de proveedor y modelo para el Asistente | **Resuelta**; falta probar con el proveedor real |
+| BG-09 | No hay configuración de proveedor y modelo para el Asistente | **Resuelta**; probada con Gemini real en el emulador (T-12 de la 018) |
 
 El pedido original de cada brecha se conserva abajo tal como se entregó.
 

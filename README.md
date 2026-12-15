@@ -26,8 +26,6 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 | Repositorio del backend | https://github.com/rocio-plata/familyFinAI-backend |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
 | APK firmado para instalar la app | _Pendiente: enlace a la GitHub Release_ |
-| Usuario de prueba | _Pendiente: correo de la cuenta de demostración_ |
-| Contraseña de prueba | _Pendiente_ |
 | Presentación (slides) | _Pendiente: enlace público_ · copia en el repositorio: _pendiente_ |
 | Vídeo de demostración | _Pendiente: enlace público_ |
 
@@ -55,7 +53,7 @@ La app es un cliente Android: no hay una web que abrir. El despliegue es el back
 
 La moneda es la de cada familia (**CLP** por defecto). El dinero se maneja siempre como un entero en la unidad menor de la moneda, nunca como `Double`.
 
-> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda y salir; el backend ya permite salir también a un Integrante, BG-01, aún sin verificar en ejecución), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado) y ver reportes (desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico mes a mes) y registrar movimientos escribiéndolos, dictándolos o fotografiando el recibo con IA (revisión y confirmación antes de guardar) y, en la pestaña «IA», ver lo destacado del mes (con la proyección de cierre de los presupuestos), aplicar propuestas (registrar un recurrente que falta, crear los presupuestos del mes y ordenar movimientos en su categoría habitual) y preguntar al Asistente por las finanzas de la familia (también dictando). Ver la sección *Features y estado*.
+> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago, llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda, salir y el medio de pago predeterminado propio), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado) y ver reportes (desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico mes a mes) y registrar movimientos escribiéndolos, dictándolos o fotografiando el recibo con IA (revisión y confirmación antes de guardar) y, en la pestaña «IA», ver lo destacado del mes (con la proyección de cierre de los presupuestos), aplicar propuestas (registrar un recurrente que falta, crear los presupuestos del mes y ordenar movimientos en su categoría habitual) y preguntar al Asistente por las finanzas de la familia (también dictando). Ver la sección *Features y estado*.
 
 ----------
 
@@ -164,7 +162,7 @@ Los tests JVM están en `app/src/test/…` (corrutinas, `ktor-client-mock`) y lo
 3. **Los roles (Owner / Member) se respetan en la UI**, pero la autorización real siempre la hace el backend.
 4. **Lo que propone la IA nunca se guarda solo:** se muestra editable con badge "Sugerido por IA" y botón "Confirmar".
 5. **Categorías, tags y medios de pago archivados** siguen visibles en lo que ya los usa, marcados como "Archivada" o "Archivado". Las categorías y los tags se pueden reactivar (feature 10); los medios de pago archivados todavía no (BG-02 de la 006).
-6. Los **íconos de categoría** llegan de la API como una clave de texto. Hay un catálogo de 15 y la app tolera una categoría sin ícono o con uno desconocido (ícono genérico).
+6. Los **íconos de categoría** llegan de la API como una clave de texto. Hay un catálogo de 62 y la app tolera una categoría sin ícono o con uno desconocido (ícono genérico).
 7. Los errores del backend llegan con un `code` de dominio: la app los traduce a mensajes comprensibles, sin mostrar errores técnicos. Hoy el backend emite `FINANCIAL_TRACKING.*` aunque el contrato documente `FINANCIAL.*`: la app acepta ambos prefijos.
 8. **Los cambios requieren conexión:** sin red se avisa y se conserva lo escrito; no hay cola offline.
 
@@ -209,14 +207,14 @@ El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/RO
 
 1. En un teléfono Android 14 (API 34) o superior, descarga el APK de la release (enlace en [*Entrega del proyecto final*](#-entrega-del-proyecto-final)).
 2. Ábrelo y acepta instalar aplicaciones de origen desconocido para el navegador o el gestor de archivos que uses. Si tenías una versión de desarrollo instalada, desinstálala antes: tienen el mismo `applicationId` y otra firma.
-3. Inicia sesión con el usuario de prueba, o crea una cuenta nueva desde la pantalla de registro.
+3. Crea una cuenta desde la pantalla de registro: el backend crea además tu familia personal.
 
 Esta versión usa el backend desplegado en Render. La primera petición tras una pausa puede tardar alrededor de un minuto (ver la nota de la sección de entrega).
 
 ### Requisitos para compilar
 
 - **Android Studio** (versión estable reciente).
-- **JDK 17 o superior** (el Gradle Wrapper usa Gradle 9.5 y el plugin de Android 9.3; el código compila a Java 11).
+- **JDK 17 o superior** (el Gradle Wrapper usa Gradle 9.6 y el plugin de Android 9.5; el código compila a Java 11).
 - Un **emulador o dispositivo con Android 14 (API 34) o superior**.
 - El **backend en ejecución** (local con Docker + Postgres, o desplegado).
 - Un **agente de IA con acceso al repo** (Claude Code, etc.) si vas a trabajar una feature con SDD.
@@ -299,9 +297,7 @@ Para una prueba concreta:
 
 ### Datos de prueba
 
-En producción hay un usuario de demostración con datos de ejemplo; sus credenciales están en [*Entrega del proyecto final*](#-entrega-del-proyecto-final). Es una cuenta solo para la demo: no la uses para datos reales.
-
-Para desarrollo no hay usuarios en el repositorio: crea una cuenta de prueba desde la pantalla de registro de tu backend local. Los movimientos, categorías y medios de pago que crees para probar bórralos al terminar, y no escribas credenciales en código, logs ni documentación.
+No hay usuarios en el repositorio: crea una cuenta de prueba desde la pantalla de registro de tu backend local. Los movimientos, categorías y medios de pago que crees para probar bórralos al terminar, y no escribas credenciales en código, logs ni documentación.
 
 ----------
 
@@ -363,8 +359,8 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 18 (asistente) | ✅ probada en el emulador con IA real y dos cuentas; falta la cuota agotada y el servicio caído en ejecución (cubiertos por tests), el dictado con voz real y TalkBack con voz |
 | Feature 19 (bandeja de propuestas) | ✅ probada en el emulador con el backend local; falta una cuenta Integrante y TalkBack con voz (cubiertos por tests) |
 | Pruebas | 2.245 pruebas JVM y 778 instrumentadas, sin fallos en la última regresión completa (13 de diciembre de 2026). El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
-| Backend (Identity, Family & Access, Financial Tracking) | Las features 1 a 8 y 10 a 12 se probaron contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
-| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon). APK de release: ⏳ pendiente de publicar |
+| Backend | Cada feature se probó contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
+| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon); la variante `release` se probó contra él. APK de release: ⏳ pendiente de publicar |
 
 ----------
 
