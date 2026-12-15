@@ -106,9 +106,11 @@ class AiTextContentTest {
         tag("ai_text_field").performTextInput("a".repeat(497))
         tag("ai_text_counter").assertTextContains("500/500")
         tag("ai_text_counter").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("500 de 500 caracteres")))
-        // Con 500 caracteres el campo crece y el teclado tapa «Sugerir»: el toque llegaría al teclado.
-        Espresso.closeSoftKeyboard()
-        tag("ai_text_suggest").assertIsEnabled().performClick()
+        // Con 500 caracteres el campo crece y, con el teclado abierto, «Sugerir» queda bajo el `imePadding`, fuera de la
+        // vista. Cerrar el teclado no basta: Espresso vuelve antes de que termine la animación del `imePadding` y el
+        // botón sigue recortado (límites visibles vacíos), así que el toque no llega. Se desplaza hasta él, como haría
+        // la persona.
+        tag("ai_text_suggest").assertIsEnabled().performScrollTo().performClick()
         assertEquals(listOf("suggest"), calls)
 
         tag("ai_text_field").performTextInput("b")
