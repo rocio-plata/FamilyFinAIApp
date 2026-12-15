@@ -39,7 +39,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
   - el texto del bloque 5;
   - la frase que vas a dictar;
   - la foto del recibo;
-  - las dos preguntas al Asistente.
+  - la pregunta al Asistente sobre la tarjeta de crédito.
 
   Quédate con lo que responda bien. Cada intento gasta cuota diaria, así que no ensayes justo antes de grabar ese bloque.
 - **La foto del recibo.** Tenla ya en la galería del emulador o del teléfono, sin datos personales (RUT, nombre, tarjeta).
@@ -124,7 +124,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
    - Toca «Confirmar».
 2. **Dictar:** vuelve a «Escribir con IA», toca «Dictar» y di una frase corta. Enseña el texto dictado en el campo; no hace falta sugerir otra vez.
 3. **Recibo:** «Recibo», «Elegir de la galería» y la foto. Toca «Sugerir desde el recibo». Enseña la revisión con la miniatura y el comercio, y descarta o confirma.
-4. **Asistente:** «Preguntar al Asistente» y pregunta «¿Cuánto gastamos este mes?». Después pregunta «¿En qué categoría gastamos más?».
+4. **Asistente:** «Preguntar al Asistente» y pregunta «¿Puedes decirme cuánto hemos gastado en la tarjeta de crédito y hacer el desglose de los movimientos?». Deja ver la respuesta: el total y una cifra por categoría, con su respaldo debajo.
 
 **Locución:**
 
@@ -136,7 +136,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 >
 > O fotografiar un recibo. Antes de enviarla, la app reduce la foto y le quita los metadatos, y no la guarda en el teléfono. La IA lee el comercio, el total y la fecha, y otra vez soy yo quien confirma.
 >
-> Y por último, el Asistente. Le pregunto «¿Cuánto gastamos este mes?» y responde con la cifra. Las cifras no las inventa el modelo: las calcula el backend con los datos reales de la familia, y el modelo solo redacta la respuesta citándolas. Además, trata los nombres y las preguntas como datos, no como órdenes; lo probé con intentos de inyección.
+> Y por último, el Asistente. Le pregunto cuánto hemos gastado con la tarjeta de crédito y que me haga el desglose. Me da el total y lo reparte por categoría, y las cifras cuadran. No las inventa el modelo: las calcula el backend con los datos reales de la familia, y el modelo solo redacta la respuesta citándolas. Además, trata los nombres y las preguntas como datos, no como órdenes; lo probé con intentos de inyección.
 
 **Si falla:**
 - Si la IA no entiende «lucas», usa «almuerzo 12.000 ayer con débito» y cambia la locución.

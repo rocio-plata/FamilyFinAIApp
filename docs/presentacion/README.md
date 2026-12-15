@@ -6,7 +6,7 @@ La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEb
 
 Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
 
-- **Versión copiada:** `1797375835-eafd`, del 15 de diciembre de 2026.
+- **Versión copiada:** `1797376192-2028`, del 15 de diciembre de 2026.
 - **Enlace público:** _pendiente_.
 - **Copia en PDF:** _pendiente_.
 
@@ -56,7 +56,7 @@ Cada captura se corresponde con una imagen subida a la presentación. Se hiciero
 | `08-ia-revision.png` | `/_blob/f62cf329be917b0a4ed062f5d2b5d6a7` | `pantallas-ia` |
 | `06-ia.png` | `/_blob/9ae76775acc7b9a4800d16a654e10381` | `pantallas-ia` |
 | `09-propuestas.png` | `/_blob/688fbb65c929ff19b63fa3a16f2c7a3c` | `pantallas-ia` |
-| `10-asistente.png` | `/_blob/67c89dcd49806e9946fe90489177a10c` | `pantallas-ia` |
+| `10-asistente.png` | `/_blob/c115f2c892a0cc25f2a23fc64a103d0d` | `pantallas-ia` |
 
 ## Pendiente de completar
 
