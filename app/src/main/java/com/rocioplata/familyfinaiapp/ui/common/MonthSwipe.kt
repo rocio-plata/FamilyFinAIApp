@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -101,11 +103,22 @@ class MonthNavigation internal constructor(
     fun change(direction: MonthChangeDirection, action: () -> Unit) {
         pending?.run()
         job?.cancel()
+        // Con las animaciones del sistema desactivadas, sin salida: si no, se verían fotogramas en blanco (RF-04).
+        if (scope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
+            pending = null
+            action()
+            job = scope.launch {
+                shift.snapTo(0f)
+                alpha.snapTo(1f)
+            }
+            return
+        }
         val change = PendingChange(action)
         pending = change
         // Hacia el mes siguiente el contenido sale hacia la izquierda (en LTR) y el nuevo entra por la derecha.
         val outSign = if ((direction == MonthChangeDirection.Next) != isRtl) -1f else 1f
-        job = scope.launch {
+        // Sin despachar: entra en el `try` ya, así que aunque la pantalla se vaya antes del primer fotograma, el `finally` corre.
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 coroutineScope {
                     launch { shift.animateTo(outSign * TRANSITION_SHIFT, tween(TRANSITION_OUT_MS, easing = FastOutLinearInEasing)) }

@@ -448,6 +448,19 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   y avisa de las categorías archivadas omitidas. `BudgetsContent` es stateless y ocupa el hueco `budgetsContent` de
   `MainScreen`; `MonthSelector` (`ui/common`) lo comparte con el dashboard. Límites en
   `docs/features/013-budgets/BACKEND_GAPS.md`.
+- **Cambiar de mes deslizando** (`ui/common/MonthSwipe.kt`; 020): Inicio, Movimientos, Presupuestos y Reportes cambian de
+  mes deslizando hacia un lado sobre el contenido (izquierda = siguiente, invertido en RTL), con los límites de las flechas.
+  Solo es presentación: los ViewModels no cambian. Cada contenido crea `rememberMonthNavigation(canGoNext, onPrevious, onNext)`
+  y pasa a sus flechas y a «Mes actual» `navigation::previous`, `navigation::next` o `navigation.change(sentido, callback)`
+  (en Presupuestos, «Mes actual» retrocede desde un mes futuro); `Modifier.monthSwipe` va en el contenedor y
+  `Modifier.monthTransition` (o `monthItem`/`monthItems` en una `LazyColumn`) en lo que va bajo el selector. La decisión del gesto es
+  pura (`monthSwipeDirection`: 64 dp, o 24 dp a 1.000 dp/s o más). Cada cambio, también con las flechas, anima la salida (100 ms),
+  llama al callback y anima la entrada (200 ms), así que **el callback llega tras la salida**: los tests de UI que tocan las flechas
+  esperan con `waitForIdle()`. Un cambio durante otro ejecuta antes el pendiente y uno cancelado (recrear, cambiar de pestaña) se
+  ejecuta igual (la transición arranca `UNDISPATCHED` para que su `finally` corra aunque la pantalla se vaya antes del primer
+  despacho); con la escala de animación del sistema a 0 se aplica sin salida, para no dejar fotogramas en blanco. Lo que ya se
+  desplaza hacia los lados (filtros de Movimientos, gráfico de Reportes) toma el arrastre antes; diálogos y hojas son ventanas
+  aparte; la lista de un monto de Reportes no lleva gesto.
 - **Presentación**: `MainViewModel` combina el flujo del repositorio con estado local
   (familia activa solo en memoria, selector abierto, refresco en curso) en un
   `StateFlow<MainUiState>`; `FamiliesState` es un sealed interface
