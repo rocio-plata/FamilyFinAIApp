@@ -12,5 +12,5 @@
 </table>
 </div>
 <p class="note">Puertos y adaptadores en cada contexto, eventos de dominio en un bus en proceso y autenticación propia con JWT y refresh token rotatorio.</p>
-<aside>El backend se organiza en cinco bounded contexts. Cada uno separa dominio, aplicación e infraestructura. AI Assistance es una capa anticorrupción: para guardar un movimiento confirmado llama al caso de uso público de Financial Tracking.</aside>
+<aside>El backend está hecho con DDD y arquitectura hexagonal, en cinco contextos. Family and Access gestiona familias, miembros, roles e invitaciones. Financial Tracking es el núcleo: movimientos, categorías y medios de pago. Budgeting son los presupuestos, Reporting los acumulados, y AI Assistance la inteligencia artificial. Esta última es una capa anticorrupción: nunca escribe directamente en el dominio financiero; para guardar un movimiento confirmado llama al caso de uso público de Financial Tracking.</aside>
 </section>

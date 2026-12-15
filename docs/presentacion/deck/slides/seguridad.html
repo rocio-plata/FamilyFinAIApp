@@ -9,5 +9,5 @@
 <div class="check"><x-icon name="Check" style="width:40px;height:40px;color:#1E5E53"></x-icon><p>La foto del recibo se reduce, pierde sus metadatos y no se guarda en el teléfono.</p></div>
 <div class="check"><x-icon name="Check" style="width:40px;height:40px;color:#1E5E53"></x-icon><p>Cuota diaria de IA por persona, y el Asistente ignora las órdenes escritas en los datos.</p></div>
 </div>
-<aside>Al ser una app de finanzas, la seguridad fue un requisito desde el principio y no un añadido. El Asistente se probó con intentos de inyección (preguntas y nombres de categorías con órdenes o cifras falsas): trata la pregunta, los nombres y las descripciones como datos y responde con las cifras reales.</aside>
+<aside>Al ser una app de finanzas, la seguridad fue un requisito desde el principio. La app no guarda secretos. La sesión va cifrada con una clave del Keystore y fuera de las copias de seguridad. El refresh token rota, y reutilizar uno revoca todas las sesiones. Cambiar un identificador en una petición no da acceso a otra familia. La foto del recibo no se guarda en el teléfono. Y el Asistente trata la pregunta y los nombres como datos: lo probé con intentos de inyección, como una categoría con órdenes o cifras falsas en el nombre, y responde con las cifras reales.</aside>
 </section>

@@ -11,5 +11,5 @@
 <div class="node ai"><h3>Proveedores de IA</h3><p>Groq · Gemini</p></div>
 </div>
 <p class="note">La app no tiene claves de IA ni de base de datos: todo pasa por el backend, que decide a qué familia puede acceder cada usuario.</p>
-<aside>Vista general. La app solo habla con el backend por HTTPS con un JWT de acceso corto. El backend persiste en PostgreSQL (Neon) y es el único que llama a los modelos de IA, tras una capa anticorrupción.</aside>
+<aside>Por dentro son dos repositorios y un solo sistema. La app Android habla con el backend por HTTPS, con un token de acceso de corta duración. El backend guarda los datos en PostgreSQL, en Neon, y es el único que llama a los proveedores de IA. La app no tiene ninguna clave, ni de IA ni de base de datos, y es el backend quien decide a qué familias puede acceder cada usuario.</aside>
 </section>
