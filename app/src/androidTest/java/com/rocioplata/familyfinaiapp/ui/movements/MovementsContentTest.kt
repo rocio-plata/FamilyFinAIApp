@@ -21,6 +21,16 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -122,9 +132,91 @@ class MovementsContentTest {
 
         composeTestRule.onNodeWithTag("movements_prev_month").performClick()
         composeTestRule.onNodeWithTag("movements_next_month").performClick()
+        // El callback llega tras la salida de la transición (020, RF-08).
+        composeTestRule.waitForIdle()
 
         assertEquals(1, previous)
         assertEquals(1, next)
+    }
+
+    // --- Cambiar de mes deslizando (020) ---
+
+    /** Desliza en horizontal a la altura [yDp] de [tag], de [fromX] a [toX] (fracciones del ancho). */
+    private fun swipeOn(tag: String, fromX: Float, toX: Float, yDp: Float? = null) {
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            val y = yDp?.dp?.toPx() ?: centerY
+            swipe(Offset(width * fromX, y), Offset(width * toX, y), 200)
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun swipingTheListChangesTheMonthInBothDirections() {
+        var previous = 0
+        var next = 0
+        show(state(canGoNext = true), onPrevious = { previous++ }, onNext = { next++ })
+
+        swipeOn("movements_list", 0.1f, 0.9f, yDp = 40f)
+        assertEquals(1, previous)
+        swipeOn("movements_list", 0.9f, 0.1f, yDp = 40f)
+        assertEquals(1, next)
+    }
+
+    @Test
+    fun inTheCurrentMonthSwipingLeftDoesNothing() {
+        var next = 0
+        show(state(canGoNext = false), onNext = { next++ })
+
+        swipeOn("movements_list", 0.9f, 0.1f, yDp = 40f)
+
+        assertEquals(0, next)
+    }
+
+    @Test
+    fun scrollingTheListVerticallyDoesNotChangeTheMonth() {
+        var previous = 0
+        var next = 0
+        show(state(canGoNext = true), onPrevious = { previous++ }, onNext = { next++ })
+
+        composeTestRule.onNodeWithTag("movements_list").performTouchInput { swipeUp() }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, previous)
+        assertEquals(0, next)
+    }
+
+    @Test
+    fun swipingOverTheOverflowingFiltersScrollsThemWithoutChangingTheMonth() {
+        var previous = 0
+        var next = 0
+        composeTestRule.setContent {
+            val base = LocalDensity.current
+            // Con la fuente al doble y poco ancho, las fichas no caben y la fila se desplaza.
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                FamilyFinAIAppTheme {
+                    Box(Modifier.width(280.dp)) {
+                        MovementsContent(state(canGoNext = true), { previous++ }, { next++ }, {}, {}, {})
+                    }
+                }
+            }
+        }
+        val before = composeTestRule.onNodeWithTag("movements_filter_ALL").getUnclippedBoundsInRoot().left
+
+        swipeOn("movements_filter_ALL", 0.9f, -2f)
+
+        assertEquals(0, previous)
+        assertEquals(0, next)
+        assertTrue(composeTestRule.onNodeWithTag("movements_filter_ALL").getUnclippedBoundsInRoot().left < before)
+    }
+
+    @Test
+    fun tappingARowStillOpensItsDetail() {
+        val clicked = mutableListOf<String>()
+        show(state(), onClick = { clicked += it })
+
+        composeTestRule.onNodeWithTag("movement_row_m-super").performClick()
+
+        assertEquals(listOf("m-super"), clicked)
     }
 
     @Test

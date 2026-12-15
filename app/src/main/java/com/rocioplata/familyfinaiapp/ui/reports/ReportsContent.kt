@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +43,12 @@ import com.rocioplata.familyfinaiapp.domain.reports.Report
 import com.rocioplata.familyfinaiapp.domain.reports.ReportComparison
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGroup
 import com.rocioplata.familyfinaiapp.domain.reports.ReportGrouping
+import com.rocioplata.familyfinaiapp.ui.common.MonthChangeDirection
 import com.rocioplata.familyfinaiapp.ui.common.MonthSelector
+import com.rocioplata.familyfinaiapp.ui.common.monthItem
+import com.rocioplata.familyfinaiapp.ui.common.monthItems
+import com.rocioplata.familyfinaiapp.ui.common.monthSwipe
+import com.rocioplata.familyfinaiapp.ui.common.rememberMonthNavigation
 import com.rocioplata.familyfinaiapp.ui.dashboard.formatPercent
 import com.rocioplata.familyfinaiapp.ui.dashboard.typeLabelRes
 import com.rocioplata.familyfinaiapp.ui.main.StaleDataBanner
@@ -56,7 +60,9 @@ import java.time.YearMonth
 /**
  * Pestaña «Reportes» (RF-01 a RF-07): mes, tipo, agrupación, filtros y mes comparado, total y montos de cada grupo con su
  * porcentaje y su comparación, y el gráfico mes a mes. Sin
- * estado: recibe [state] y callbacks. La selección sigue visible al cargar o fallar.
+ * estado: recibe [state] y callbacks. La selección sigue visible al cargar o fallar. Deslizar hacia un lado cambia el
+ * mes elegido (no el comparado) y lo que va bajo el selector se anima con cualquier cambio de mes (020); la lista de un
+ * monto no tiene selector ni gesto.
  */
 @Composable
 fun ReportsContent(
@@ -83,9 +89,10 @@ fun ReportsContent(
         AmountMovements(amountList, state, amountListState, onCloseAmount, onMovementClick, modifier)
         return
     }
+    val navigation = rememberMonthNavigation(state.canGoNext, onPreviousMonth, onNextMonth)
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().testTag("reports_screen"),
+        modifier = modifier.fillMaxSize().monthSwipe(navigation).testTag("reports_screen"),
         contentPadding = PaddingValues(16.dp),
     ) {
         item(key = "month") {
@@ -93,13 +100,14 @@ fun ReportsContent(
                 month = state.month,
                 canGoNext = state.canGoNext,
                 isCurrentMonth = state.isCurrentMonth,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-                onCurrentMonth = onCurrentMonth,
+                onPreviousMonth = navigation::previous,
+                onNextMonth = navigation::next,
+                // Reportes no pasa del mes en curso: «Mes actual» siempre avanza.
+                onCurrentMonth = { navigation.change(MonthChangeDirection.Next, onCurrentMonth) },
                 tagPrefix = "reports",
             )
         }
-        item(key = "type") {
+        monthItem(navigation, key = "type") {
             ChoiceRow(
                 title = stringResource(R.string.reports_type_title),
                 options = MovementType.entries,
@@ -109,7 +117,7 @@ fun ReportsContent(
                 onSelected = onTypeSelected,
             )
         }
-        item(key = "grouping") {
+        monthItem(navigation, key = "grouping") {
             ChoiceRow(
                 title = stringResource(R.string.reports_grouping_title),
                 options = ReportGrouping.entries,
@@ -119,24 +127,24 @@ fun ReportsContent(
                 onSelected = onGroupingSelected,
             )
         }
-        item(key = "filters") {
+        monthItem(navigation, key = "filters") {
             // Sin catálogos no hay nada que elegir.
             val hasOptions = state.filterOptions.tags.isNotEmpty()
             ActiveFilters(state.filterOptions, enabled = hasOptions, actions = filterActions)
         }
-        item(key = "compare") { ComparedMonth(state, onPreviousComparedMonth, onNextComparedMonth, onRetry) }
+        monthItem(navigation, key = "compare") { ComparedMonth(state, onPreviousComparedMonth, onNextComparedMonth, onRetry) }
         when (val content = state.content) {
-            ReportsContentState.Loading -> item(key = "loading") { LoadingState() }
-            ReportsContentState.Error -> item(key = "error") { ErrorState(onRetry) }
+            ReportsContentState.Loading -> monthItem(navigation, key = "loading") { LoadingState() }
+            ReportsContentState.Error -> monthItem(navigation, key = "error") { ErrorState(onRetry) }
             is ReportsContentState.Content -> {
-                if (content.isStale) item(key = "stale") { StaleDataBanner() }
+                if (content.isStale) monthItem(navigation, key = "stale") { StaleDataBanner() }
                 if (content.isRefreshing) {
-                    item(key = "refreshing") {
+                    monthItem(navigation, key = "refreshing") {
                         LinearProgressIndicator(Modifier.fillMaxWidth().testTag("reports_refreshing"))
                     }
                 }
                 val comparison = content.report.comparison as? ComparisonStatus.Available
-                item(key = "total") {
+                monthItem(navigation, key = "total") {
                     TotalCard(
                         total = content.report.total,
                         type = state.type,
@@ -146,7 +154,7 @@ fun ReportsContent(
                     )
                 }
                 if (content.report.isMonthEmpty) {
-                    item(key = "empty") {
+                    monthItem(navigation, key = "empty") {
                         Text(
                             text = stringResource(state.type.reportEmptyRes()),
                             style = MaterialTheme.typography.bodyLarge,
@@ -156,13 +164,13 @@ fun ReportsContent(
                     }
                 }
                 if (content.report.isFilterEmpty) {
-                    item(key = "filter-empty") { FilterEmpty(filterActions.onClear) }
+                    monthItem(navigation, key = "filter-empty") { FilterEmpty(filterActions.onClear) }
                 }
-                items(content.report.groups, key = { it.key.tag() }) { group ->
+                monthItems(navigation, content.report.groups, key = { it.key.tag() }) { group ->
                     GroupRow(group, state.grouping, state.comparedMonth, onClick = { onOpenAmount(group) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                item(key = "trend") { TrendSection(content.trend, state.trendRange, onTrendRangeSelected, onRetry) }
+                monthItem(navigation, key = "trend") { TrendSection(content.trend, state.trendRange, onTrendRangeSelected, onRetry) }
             }
         }
     }

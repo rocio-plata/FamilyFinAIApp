@@ -5,7 +5,7 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
@@ -189,13 +189,13 @@ fun Modifier.monthTransition(navigation: MonthNavigation): Modifier = graphicsLa
     alpha = navigation.alpha.value
 }
 
-/** Ítem de una lista con selector de mes que se mueve con el cambio de mes. */
+/** Ítem de una lista con selector de mes que se mueve con el cambio de mes; lo que dibuja se apila en columna. */
 fun LazyListScope.monthItem(
     navigation: MonthNavigation,
     key: Any? = null,
     content: @Composable LazyItemScope.() -> Unit,
 ) = item(key = key) {
-    Box(Modifier.monthTransition(navigation)) { content() }
+    Column(Modifier.monthTransition(navigation)) { content() }
 }
 
 /** Ítems de una lista con selector de mes que se mueven con el cambio de mes. */
@@ -205,5 +205,5 @@ fun <T> LazyListScope.monthItems(
     key: (T) -> Any,
     itemContent: @Composable LazyItemScope.(T) -> Unit,
 ) = items(count = items.size, key = { key(items[it]) }) { index ->
-    Box(Modifier.monthTransition(navigation)) { itemContent(items[index]) }
+    Column(Modifier.monthTransition(navigation)) { itemContent(items[index]) }
 }

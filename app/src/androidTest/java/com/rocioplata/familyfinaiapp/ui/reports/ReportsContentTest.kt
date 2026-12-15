@@ -14,6 +14,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
@@ -112,9 +115,10 @@ class ReportsContentTest {
         filterOptions: ReportFilterOptions = ReportFilterOptions(),
         isFilterSheetOpen: Boolean = false,
         amountList: ReportAmountList? = null,
+        canGoNext: Boolean = false,
     ) {
         val state = ReportsUiState(
-            month = dec, canGoNext = false, isCurrentMonth = true, comparedMonth = nov, canGoNextCompared = false,
+            month = dec, canGoNext = canGoNext, isCurrentMonth = true, comparedMonth = nov, canGoNextCompared = false,
             type = MovementType.EXPENSE, grouping = ReportGrouping.CATEGORY, content = content,
             filterOptions = filterOptions, isFilterSheetOpen = isFilterSheetOpen, amountList = amountList,
         )
@@ -186,8 +190,66 @@ class ReportsContentTest {
         node("reports_grouping_TAG").performClick()
         node("reports_next_month").assertIsNotEnabled()
         node("reports_previous_month").performClick()
+        // El callback llega tras la salida de la transición (020, RF-08).
+        rule.waitForIdle()
 
         assertEquals(listOf("type INCOME", "grouping TAG", "previous"), clicks)
+    }
+
+    // --- Cambiar de mes deslizando (020) ---
+
+    private fun swipeOn(tag: String, fromX: Float, toX: Float, yDp: Float? = null) {
+        rule.onNodeWithTag(tag).performTouchInput {
+            val y = yDp?.dp?.toPx() ?: centerY
+            swipe(Offset(width * fromX, y), Offset(width * toX, y), 200)
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun deslizar_cambiaElMesElegidoEnAmbosSentidos_yNoElComparado() {
+        show(canGoNext = true)
+
+        swipeOn("reports_screen", 0.1f, 0.9f, yDp = 160f)
+        swipeOn("reports_screen", 0.9f, 0.1f, yDp = 160f)
+
+        assertEquals(listOf("previous", "next"), clicks)
+    }
+
+    @Test
+    fun deslizar_enElMesEnCursoNoAvanza() {
+        show(canGoNext = false)
+
+        swipeOn("reports_screen", 0.9f, 0.1f, yDp = 160f)
+
+        assertEquals(emptyList<String>(), clicks)
+    }
+
+    @Test
+    fun deslizarSobreElGraficoLoDesplazaSinCambiarDeMes() {
+        show(canGoNext = true)
+        scrollTo("reports_trend_chart")
+
+        swipeOn("reports_trend_chart", 0.1f, 0.9f)
+        swipeOn("reports_trend_chart", 0.9f, 0.1f)
+
+        assertEquals(emptyList<String>(), clicks)
+    }
+
+    @Test
+    fun enLaListaDeUnMontoDeslizarNoCambiaDeMes() {
+        show(
+            canGoNext = true,
+            amountList = ReportAmountList(
+                food, money(1_500), listOf(DayGroup(LocalDate.of(2026, 12, 2), money(-1_500), listOf(row))),
+            ),
+        )
+
+        swipeOn("movement_row_m-1", 0.1f, 0.9f)
+        swipeOn("movement_row_m-1", 0.9f, 0.1f)
+
+        // Deslizar sobre una fila la toca, como antes de la 020; lo que importa es que el mes no cambia.
+        assertEquals(emptyList<String>(), clicks.filter { it == "previous" || it == "next" })
     }
 
     @Test

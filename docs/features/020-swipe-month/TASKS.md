@@ -16,7 +16,7 @@ significa `./gradlew :app:testDebugUnitTest --tests "*X"`; los de UI, con
 **Dependencias externas:** ninguna con el backend. Para las pruebas manuales, un emulador y el backend local con
 movimientos y presupuestos en al menos dos meses (usuarios de prueba de `local.properties`).
 
-**Estado (2026-12-15):** T-01 y T-02 hechas.
+**Estado (2026-12-15):** T-01 a T-06 hechas.
 
 **Autorización:** este documento no autoriza a implementar. Cada tarea empieza cuando
 la persona lo pide.
@@ -47,7 +47,7 @@ la persona lo pide.
 
 ## Pestañas
 
-- [ ] **T-03 · Inicio**
+- [x] **T-03 · Inicio**
   - **Cubre:** RF-01 a RF-04, RF-08 · CA-01, CA-04, CA-05, CA-08, CA-10 · **Depende de:** T-02
   - **Alcance:** `dashboard/DashboardContent.kt`: `monthSwipe` en la `Column`, `monthTransition` en lo que va bajo el
     selector y callbacks de flechas y «Mes actual» envueltos (siempre hacia delante). Actualizar el KDoc.
@@ -56,9 +56,9 @@ la persona lo pide.
     nuevo test con `createAndroidComposeRule` y `scenario.recreate()` tras un gesto → una sola llamada. Regresión: el
     resto de `DashboardContentTest`. Prueba rápida en el emulador para ajustar umbral y duraciones.
   - **Hecho cuando:** los tests pasan y el gesto se siente bien en el emulador.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-15. `DashboardContent`: `rememberMonthNavigation`, `monthSwipe` en la `Column` y `monthTransition` en una `Column` interior con lo que va bajo el selector; «Mes actual» siempre hacia delante. `DashboardContentTest`: 5 tests nuevos (derecha → anterior e izquierda → siguiente, límite, gesto corto y desplazamiento vertical sin cambio, dos gestos → dos meses, tocar una categoría sigue funcionando); dos tests existentes de flechas y «Mes actual» esperan ahora la transición (`waitForIdle`) porque el callback llega tras la salida (RF-08). `DashboardSwipeLifecycleTest` (nuevo): gesto interrumpido al recrear la actividad → una llamada; gesto terminado no se repite al recrear. En el emulador con el backend local: diciembre → deslizar a la derecha → noviembre; gesto corto de ~40 dp sin cambio; deslizar a la izquierda tras desplazar en vertical → diciembre; en diciembre (mes en curso) deslizar a la izquierda no cambia. Umbral y duraciones del PLAN sin ajustes. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (2252 tests JVM, 0 fallos; lint «No issues found») y las seis clases de UI afectadas juntas en `Pixel_9` (API 37): 153 tests, 0 fallos.
 
-- [ ] **T-04 · Movimientos**
+- [x] **T-04 · Movimientos**
   - **Cubre:** RF-01 a RF-05, RF-08 · CA-02, CA-04, CA-05, CA-07 · **Depende de:** T-02
   - **Alcance:** `movements/MovementsContent.kt`: `monthSwipe` en la `Column` raíz y `monthTransition` en una `Column`
     con los filtros y la lista; flechas envueltas.
@@ -66,9 +66,9 @@ la persona lo pide.
     fila de filtros con fuente grande → ningún callback de mes; tocar una fila sigue llamando a `onMovementClick`.
     Regresión: el resto de `MovementsContentTest`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-15. `MovementsContent`: gesto en la `Column` raíz y transición en una `Column` con filtros y lista. `MovementsContentTest`: 5 tests nuevos (ambos sentidos, límite, desplazamiento vertical, fila de filtros desbordada a fuente 2× y 280 dp de ancho: se desplaza y el mes no cambia, tocar una fila abre su detalle); el test de flechas espera la transición. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (2252 tests JVM, 0 fallos; lint «No issues found») y las seis clases de UI afectadas juntas en `Pixel_9` (API 37): 153 tests, 0 fallos.
 
-- [ ] **T-05 · Presupuestos**
+- [x] **T-05 · Presupuestos**
   - **Cubre:** RF-01 a RF-04, RF-07, RF-08 · CA-02, CA-04, CA-09 · **Depende de:** T-02
   - **Alcance:** `budgets/BudgetsContent.kt`: `monthSwipe` en la `LazyColumn` de `BudgetsList`, ítems salvo `"month"`
     animados y callbacks envueltos; «Mes actual» hacia delante si `isPast`, hacia atrás en un mes futuro.
@@ -76,16 +76,16 @@ la persona lo pide.
     formulario abierto, deslizar no llama a los callbacks. Regresión: el resto de `BudgetsContentTest` y
     `BudgetsFormsTest`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-15. `BudgetsList`: gesto en la `LazyColumn`, ítems salvo `"month"` con `monthItem`/`monthItems`, «Mes actual» hacia delante si `isPast` y hacia atrás en un mes futuro. `BudgetsContentTest`: 3 tests nuevos (ambos sentidos, último mes permitido, formulario abierto sin cambio de mes); el test del selector espera la transición. `BudgetsFormsTest` sin cambios y en verde. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (2252 tests JVM, 0 fallos; lint «No issues found») y las seis clases de UI afectadas juntas en `Pixel_9` (API 37): 153 tests, 0 fallos.
 
-- [ ] **T-06 · Reportes**
+- [x] **T-06 · Reportes**
   - **Cubre:** RF-01 a RF-05, RF-07, RF-08 · CA-02, CA-04, CA-07, CA-09 · **Depende de:** T-02
   - **Alcance:** `reports/ReportsContent.kt`: `monthSwipe` en la `LazyColumn` principal, ítems salvo `"month"` animados,
     callbacks del mes elegido envueltos (el comparado no cambia); `AmountMovements` sin gesto.
   - **Validación:** casos nuevos en `ReportsContentTest`: izquierda y derecha; límite; deslizar sobre el gráfico → ningún
     callback de mes; con `amountList` → ningún callback. Regresión: el resto de `ReportsContentTest`.
   - **Hecho cuando:** los tests pasan.
-  - **Evidencia:** —
+  - **Evidencia:** 2026-12-15. `ReportsContent`: igual que Presupuestos en la lista principal; `AmountMovements` sin gesto. `monthItem`/`monthItems` pasan a apilar en `Column` (no `Box`) porque cada grupo dibuja la fila y su divisor. `ReportsContentTest`: 4 tests nuevos (ambos sentidos sin tocar el comparado, mes en curso, gráfico desplazable sin cambio de mes, lista de un monto sin cambio de mes: allí deslizar sobre una fila la toca, como antes de la 020); el test del tipo y la agrupación espera la transición. Al cerrar la sección: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` correcto (2252 tests JVM, 0 fallos; lint «No issues found») y las seis clases de UI afectadas juntas en `Pixel_9` (API 37): 153 tests, 0 fallos.
 
 ## Cierre
 

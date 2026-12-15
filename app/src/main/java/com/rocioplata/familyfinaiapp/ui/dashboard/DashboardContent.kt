@@ -79,6 +79,10 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryColors
+import com.rocioplata.familyfinaiapp.ui.common.MonthChangeDirection
+import com.rocioplata.familyfinaiapp.ui.common.monthSwipe
+import com.rocioplata.familyfinaiapp.ui.common.monthTransition
+import com.rocioplata.familyfinaiapp.ui.common.rememberMonthNavigation
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
 import com.rocioplata.familyfinaiapp.ui.categories.displayColor
 import com.rocioplata.familyfinaiapp.ui.categories.softBackground
@@ -97,7 +101,8 @@ import java.time.YearMonth
  * Cuerpo del dashboard de Inicio, sin estado propio (RF-01 a RF-11): el selector de mes con «Mes actual», la
  * tarjeta de desglose (Gastos e Ingresos, lo disponible, la comparación con el mes anterior y el gráfico circular)
  * la sección por categoría del tipo activo, con «Gestionar» y una tarjeta por categoría, y debajo la de medios de pago con una tarjeta por medio (RF-16 a RF-18). Los estados de carga y
- * error conservan el selector de mes, para poder cambiar de mes. Solo dibuja el estado recibido y avisa de lo que
+ * error conservan el selector de mes, para poder cambiar de mes. Deslizar hacia un lado cambia de mes y lo que va
+ * bajo el selector se anima con cualquier cambio de mes (020); salvo esa animación, solo dibuja el estado recibido y avisa de lo que
  * toca la persona: [onCategoryClick] con el id de la categoría activa y el tipo activo, [onManageCategories],
  * [onManagePaymentMethods] y [onRetry]. Deja [bottomSpace] al final: por defecto el necesario para que el botón «+» no tape la última fila; Inicio
  * pone menos, porque debajo van los medios de pago.
@@ -116,32 +121,39 @@ fun DashboardContent(
     onRetry: () -> Unit = {},
     bottomSpace: Dp = DEFAULT_BOTTOM_SPACE,
 ) {
+    val navigation = rememberMonthNavigation(state.canGoNext, onPreviousMonth, onNextMonth)
     Column(
-        modifier = modifier.fillMaxWidth().testTag("dashboard_content"),
+        modifier = modifier.fillMaxWidth().monthSwipe(navigation).testTag("dashboard_content"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         MonthSelector(
             month = state.month,
             canGoNext = state.canGoNext,
             isCurrentMonth = state.isCurrentMonth,
-            onPreviousMonth = onPreviousMonth,
-            onNextMonth = onNextMonth,
-            onCurrentMonth = onCurrentMonth,
+            onPreviousMonth = navigation::previous,
+            onNextMonth = navigation::next,
+            // Inicio no pasa del mes en curso: «Mes actual» siempre avanza.
+            onCurrentMonth = { navigation.change(MonthChangeDirection.Next, onCurrentMonth) },
             tagPrefix = "dashboard",
         )
-        when (val content = state.content) {
-            DashboardContentState.Loading -> LoadingState()
-            DashboardContentState.Error -> ErrorState(onRetry)
-            is DashboardContentState.Content -> {
-                // Aviso de datos de más de 24 h y barra mientras se actualiza (CA-16).
-                if (content.isStale) StaleDataBanner(modifier = Modifier.clip(RoundedCornerShape(12.dp)).testTag("dashboard_stale"))
-                if (content.isRefreshing) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("dashboard_refreshing"))
+        Column(
+            modifier = Modifier.fillMaxWidth().monthTransition(navigation),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            when (val content = state.content) {
+                DashboardContentState.Loading -> LoadingState()
+                DashboardContentState.Error -> ErrorState(onRetry)
+                is DashboardContentState.Content -> {
+                    // Aviso de datos de más de 24 h y barra mientras se actualiza (CA-16).
+                    if (content.isStale) StaleDataBanner(modifier = Modifier.clip(RoundedCornerShape(12.dp)).testTag("dashboard_stale"))
+                    if (content.isRefreshing) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("dashboard_refreshing"))
+                    }
+                    BreakdownCard(state.activeType, content, onSelectType)
+                    if (content.isMonthEmpty) EmptyMonthMessage()
+                    CategoriesSection(state.activeType, content.breakdown, onCategoryClick, onManageCategories)
+                    PaymentMethodsSection(content.paymentMethods, onManagePaymentMethods)
                 }
-                BreakdownCard(state.activeType, content, onSelectType)
-                if (content.isMonthEmpty) EmptyMonthMessage()
-                CategoriesSection(state.activeType, content.breakdown, onCategoryClick, onManageCategories)
-                PaymentMethodsSection(content.paymentMethods, onManagePaymentMethods)
             }
         }
         Spacer(modifier = Modifier.height(bottomSpace))

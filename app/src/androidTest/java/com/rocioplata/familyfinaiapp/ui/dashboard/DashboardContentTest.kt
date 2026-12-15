@@ -29,6 +29,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.categories.Category
@@ -219,6 +222,8 @@ class DashboardContentTest {
 
         rule.onNodeWithTag("dashboard_previous_month").assertIsEnabled().performClick()
         rule.onNodeWithTag("dashboard_next_month").assertIsEnabled().performClick()
+        // El callback llega tras la salida de la transición (020, RF-08).
+        rule.waitForIdle()
 
         assertEquals(1, events.previous)
         assertEquals(1, events.next)
@@ -241,8 +246,79 @@ class DashboardContentTest {
         val events = show(state(isCurrentMonth = false))
 
         rule.onNodeWithTag("dashboard_current_month").assertIsEnabled().performClick()
+        rule.waitForIdle()
 
         assertEquals(1, events.current)
+    }
+
+    // --- Cambiar de mes deslizando (020) ---
+
+    /** Desliza en horizontal sobre el contenido, por debajo del selector, de [fromX] a [toX] (fracciones del ancho). */
+    private fun swipeContent(fromX: Float, toX: Float, durationMillis: Long = 200) {
+        rule.onNodeWithTag("dashboard_content").performTouchInput {
+            val y = 140.dp.toPx()
+            swipe(Offset(width * fromX, y), Offset(width * toX, y), durationMillis)
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun swipingRightGoesToThePreviousMonth_andLeftToTheNext() {
+        val events = show(state(canGoNext = true))
+
+        swipeContent(0.1f, 0.9f)
+        assertEquals(1, events.previous)
+        assertEquals(0, events.next)
+
+        swipeContent(0.9f, 0.1f)
+        assertEquals(1, events.previous)
+        assertEquals(1, events.next)
+    }
+
+    @Test
+    fun swipingLeftInTheCurrentMonthDoesNothing() {
+        val events = show(state(canGoNext = false, isCurrentMonth = true))
+
+        swipeContent(0.9f, 0.1f)
+
+        assertEquals(0, events.next)
+        assertEquals(0, events.previous)
+    }
+
+    @Test
+    fun aShortSwipeOrAVerticalScrollDoesNotChangeTheMonth() {
+        val events = show(state())
+
+        rule.onNodeWithTag("dashboard_content").performTouchInput {
+            val y = 140.dp.toPx()
+            swipe(Offset(centerX, y), Offset(centerX - 20.dp.toPx(), y), 400)
+        }
+        rule.onNodeWithTag("dashboard_content").performTouchInput {
+            swipe(Offset(centerX, 400.dp.toPx()), Offset(centerX, 120.dp.toPx()), 200)
+        }
+        rule.waitForIdle()
+
+        assertEquals(0, events.previous)
+        assertEquals(0, events.next)
+    }
+
+    @Test
+    fun twoSwipesInARowGoBackTwoMonths() {
+        val events = show(state())
+
+        swipeContent(0.1f, 0.9f)
+        swipeContent(0.1f, 0.9f)
+
+        assertEquals(2, events.previous)
+    }
+
+    @Test
+    fun tappingACategoryStillWorksWithTheSwipe() {
+        val events = show(state())
+
+        rule.onNodeWithTag("dashboard_category_c1").performScrollTo().performClick()
+
+        assertEquals(listOf("c1" to MovementType.EXPENSE), events.categoryClicks)
     }
 
     // --- Tarjetas Gastos e Ingresos (RF-02, RF-03, CA-03, CA-04) ---
