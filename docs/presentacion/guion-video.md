@@ -22,7 +22,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 | 3. El día a día | 1:15–2:30 | Inicio, alta de un gasto, Movimientos, deslizar de mes |
 | 4. Entender el mes | 2:30–3:30 | Reportes y Presupuestos |
 | 5. La IA propone | 3:30–5:15 | Escribir con IA, Dictar, Recibo, Asistente |
-| 6. Lo que la app hace sola | 5:15–5:45 | Lo destacado del mes y Propuestas |
+| 6. Lo que la app hace sola | 5:15–5:45 | Lo destacado del mes |
 | 7. Cómo está hecho | 5:45–6:30 | Diapositivas de arquitectura, metodología y cifras |
 | 8. Cierre | 6:30–7:00 | Diapositiva «Cómo acceder al proyecto» y cierre |
 
@@ -31,10 +31,12 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 ## Antes de grabar
 
 - **Despertar el backend.** Unos minutos antes, abre `https://familyfinai-backend.onrender.com/health` o la app. El plan gratuito de Render tarda cerca de un minuto en arrancar y esa espera no debe salir en el vídeo.
-- **Datos de la familia compartida.** Hace falta un mes en curso con movimientos y meses anteriores cargados, para que Reportes compare y el gráfico tenga barras. También:
-  - presupuestos, con al menos uno excedido y otro cerca del límite;
-  - un gasto que se repite cada mes y falta este mes, como en las capturas, para que salga en «Propuestas».
-- **La cuenta.** Usa una cuenta con su familia personal («Mis finanzas personales») y la compartida. En la personal basta con dos o tres movimientos distintos, para que se note el cambio.
+- **Datos de la familia compartida.** El guion está pensado para «Familia Segura Sanz» tal como está en diciembre de 2026: mes en curso con movimientos y meses anteriores cargados, para que Reportes compare y el gráfico tenga barras. Comprueba antes que sigue así:
+  - en Presupuestos, «Servicios» sale «Cerca del límite»;
+  - en «Lo destacado del mes» sale la proyección de «Comestibles» («A este ritmo, … superará su presupuesto alrededor del día …»).
+
+  Esta familia no tiene propuestas, así que el vídeo no las enseña: quedan en la diapositiva de capturas.
+- **La cuenta.** Usa una cuenta con su familia personal y la compartida. Comprueba que la personal existe y tiene dos o tres movimientos distintos, para que se note el cambio en el bloque 2.
 - **Ensayar la IA.** Prueba antes, en esa misma cuenta:
   - el texto del bloque 5;
   - la frase que vas a dictar;
@@ -103,7 +105,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
    - Cambia la agrupación a medio de pago.
    - Baja hasta el gráfico mes a mes.
    - Toca un monto para ver sus movimientos.
-2. **Presupuestos:** el resumen y las barras por categoría, con una excedida y otra cerca del límite.
+2. **Presupuestos:** el resumen y las barras por categoría, con «Servicios» cerca del límite.
 
 **Locución:**
 
@@ -111,9 +113,9 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 >
 > En Reportes comparo este mes con el anterior, agrupo por categoría, etiqueta o medio de pago, y veo la tendencia de los últimos meses. Si toco un monto, veo exactamente qué movimientos lo forman.
 >
-> En Presupuestos cada categoría tiene un límite para el mes. La app me avisa cuando llego al 80 % y cuando lo supero, como aquí con Restaurantes.
+> En Presupuestos cada categoría tiene un límite para el mes. La app me avisa cuando llego al 80 %, como aquí con Servicios, y cuando lo supero.
 
-**Si falla:** si la categoría excedida no es Restaurantes, cambia el nombre en la locución.
+**Si falla:** si la categoría cerca del límite ya no es Servicios, cambia el nombre en la locución.
 
 ## 5. La IA propone · 3:30–5:15
 
@@ -141,20 +143,22 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 **Si falla:**
 - Si la IA no entiende «lucas», usa «almuerzo 12.000 ayer con débito» y cambia la locución.
 - Si un paso tarda más de unos segundos, corta y repite ese paso.
+- La respuesta del Asistente cambia de una vez a otra (a veces se despide con «¡Un abrazo!»). Lo que importa son las cifras: señala el total al decir «las cifras cuadran».
 
 ## 6. Lo que la app hace sola · 5:15–5:45
 
-**En pantalla:**
-1. Pestaña «IA», arriba: «Lo destacado del mes», con un presupuesto excedido y la proyección de cierre.
-2. «Propuestas»: el gasto recurrente que falta este mes. Toca para registrarlo y enseña el formulario ya rellenado.
+**En pantalla:** pestaña «IA», arriba, «Lo destacado del mes». Señala:
+1. «Servicios» cerca de su presupuesto;
+2. la proyección de «Comestibles»;
+3. los totales del mes comparados con el anterior y el mayor gasto.
 
 **Locución:**
 
-> No todo necesita un modelo de lenguaje. Lo destacado del mes y estas propuestas se calculan en el teléfono, sin IA y sin gastar cuota.
+> No todo necesita un modelo de lenguaje. Lo destacado del mes se calcula en el teléfono, sin IA y sin gastar cuota.
 >
-> La app me avisa de los presupuestos que se van a pasar a este ritmo y detecta, por ejemplo, que Netflix se paga todos los meses y este mes falta. Con un toque lo registro, revisándolo antes, como siempre.
+> Me avisa de los presupuestos que están cerca del límite y proyecta cómo cerrará el mes: a este ritmo, Comestibles superará su presupuesto alrededor del día 20. También detecta propuestas, como un gasto que se paga todos los meses y este mes falta, y siempre las reviso antes de aplicarlas.
 
-**Si falla:** si el recurrente no es Netflix, cambia el nombre en la locución.
+**Si falla:** si la proyección es de otra categoría o de otro día, cambia la locución por lo que se vea.
 
 ## 7. Cómo está hecho · 5:45–6:30
 
@@ -192,8 +196,9 @@ Opcional: unos segundos de `docs/features/` en GitHub.
 ## Después de grabar
 
 1. Sube el vídeo a YouTube (como «No listado» si no quieres que aparezca en búsquedas; sigue siendo público con el enlace) o a Drive con acceso para cualquiera con el enlace.
-2. Pon el enlace en:
+2. Si confirmaste la sugerencia del bloque 5, borra ese movimiento de la familia si no lo quieres conservar.
+3. Pon el enlace en:
    - la diapositiva `demo`, sustituyendo `[Enlace al vídeo]`;
    - su copia en `docs/presentacion/deck/slides/demo.html`;
    - el README principal, en la fila «Vídeo de demostración».
-3. Comprueba el enlace en una ventana de incógnito.
+4. Comprueba el enlace en una ventana de incógnito.
