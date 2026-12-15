@@ -6,7 +6,7 @@ La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEb
 
 Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
 
-- **Versión copiada:** `1797371273-4f14`, del 15 de diciembre de 2026.
+- **Versión copiada:** `1797373818-c70c`, del 15 de diciembre de 2026.
 - **Enlace público:** _pendiente_.
 - **Copia en PDF:** _pendiente_.
 
@@ -56,12 +56,13 @@ Las capturas se hicieron en el emulador con la familia de demostración, en dici
 
 ## Pendiente de completar
 
-La diapositiva `demo` («Cómo acceder al proyecto») todavía tiene dos huecos:
+La diapositiva `demo` («Cómo acceder al proyecto») todavía tiene un hueco:
 
-- **App (APK):** `[Enlace a la GitHub Release]`, el enlace a la release con el APK firmado.
 - **Vídeo:** `[Enlace al vídeo]`, el enlace público al vídeo de demostración.
 
-Cuando estén los enlaces, también hay que rellenar las filas _Pendiente_ de [*Entrega del proyecto final*](../../README.md#-entrega-del-proyecto-final) en el README.
+El APK ya está enlazado a la release [v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0).
+
+Cuando esté el vídeo, también hay que rellenar su fila _Pendiente_ en [*Entrega del proyecto final*](../../README.md#-entrega-del-proyecto-final) en el README.
 
 ## Cómo actualizar esta copia
 

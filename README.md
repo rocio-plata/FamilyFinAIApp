@@ -25,7 +25,7 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 | Repositorio de la app (este) | https://github.com/rocio-plata/FamilyFinAIApp |
 | Repositorio del backend | https://github.com/rocio-plata/familyFinAI-backend |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
-| APK firmado para instalar la app | _Pendiente: enlace a la GitHub Release_ |
+| APK firmado para instalar la app | [Release v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) · descarga directa: [`FamilyFinAI-1.0.apk`](https://github.com/rocio-plata/FamilyFinAIApp/releases/download/v1.0/FamilyFinAI-1.0.apk) |
 | Presentación (slides) | _Pendiente: enlace público_ · copia en el repositorio: [`docs/presentacion/`](docs/presentacion/) |
 | Vídeo de demostración | _Pendiente: enlace público_ |
 
@@ -360,7 +360,7 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 19 (bandeja de propuestas) | ✅ probada en el emulador con el backend local; falta una cuenta Integrante y TalkBack con voz (cubiertos por tests) |
 | Pruebas | 2.245 pruebas JVM y 778 instrumentadas, sin fallos en la última regresión completa (13 de diciembre de 2026). El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend | Cada feature se probó contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
-| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon); la variante `release` se probó contra él. APK de release: ⏳ pendiente de publicar |
+| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon); la variante `release` se probó contra él. APK de release: ✅ publicado en la [release v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) |
 
 ----------
 
