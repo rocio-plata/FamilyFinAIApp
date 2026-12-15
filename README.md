@@ -355,7 +355,7 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 14 (reportes) | ✅ implementada y probada; sin verificar TalkBack con voz y el cambio de familia en el emulador |
 | Feature 15 (registro por texto con IA) | ✅ probada de extremo a extremo con IA real y TalkBack |
 | Feature 16 (dictado por voz) | ✅ probada en el emulador; falta el dictado con voz real y TalkBack en un dispositivo |
-| Feature 17 (registro por recibo con IA) | ✅ probada en el emulador con IA real y dos cuentas; falta TalkBack con voz y una boleta real con la cámara de un teléfono |
+| Feature 17 (registro por recibo con IA) | ✅ probada en el emulador con IA real y dos cuentas; boleta real fotografiada con un teléfono probada por la persona (2026-12-14); falta TalkBack con voz |
 | Feature 18 (asistente) | ✅ probada en el emulador con IA real y dos cuentas; falta la cuota agotada y el servicio caído en ejecución (cubiertos por tests), el dictado con voz real y TalkBack con voz |
 | Feature 19 (bandeja de propuestas) | ✅ probada en el emulador con el backend local; falta una cuenta Integrante y TalkBack con voz (cubiertos por tests) |
 | Pruebas | 2.245 pruebas JVM y 778 instrumentadas, sin fallos en la última regresión completa (13 de diciembre de 2026). El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
@@ -367,4 +367,4 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 ## 📄 Licencia y autoría
 
 Proyecto académico (fin de máster) desarrollado por **Rocío Plata**.
-Licencia: _por definir_.
+Licencia: todos los derechos reservados. El código se publica para su evaluación académica; no se concede permiso para copiarlo, modificarlo ni distribuirlo.
