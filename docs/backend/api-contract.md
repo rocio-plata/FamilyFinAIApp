@@ -681,6 +681,19 @@ Depreca un medio de pago para que no aparezca en nuevas selecciones, pero preser
 
 ---
 
+#### `POST /families/:familyId/payment-methods/:paymentMethodId/reactivate`
+Reactiva un medio de pago archivado (inversa de `deprecate`): vuelve a aparecer en el listado sin
+`includeDeprecated` y se puede elegir en movimientos nuevos. Conserva su nombre y su posición en el
+orden del backend. Reactivar un medio ya activo responde `204` (idempotente). No hay conflicto de
+nombre posible: el nombre ya es único entre los activos y los archivados de la familia.
+- **Autenticación**: Bearer Token + Miembro.
+- **Respuesta `204 No Content`**
+- **Errores posibles**:
+  - `400`: identificador de medio de pago que no es un UUID.
+  - `404`: `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND` (no existe o es de otra familia).
+
+---
+
 #### `DELETE /families/:familyId/payment-methods/:paymentMethodId`
 Elimina físicamente un medio de pago.
 - **Autenticación**: Bearer Token + Miembro.

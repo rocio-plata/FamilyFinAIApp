@@ -3,6 +3,9 @@
 **SPEC:** `docs/features/006-payment-methods/SPEC.md` (Aprobada)
 **PLAN:** `docs/features/006-payment-methods/PLAN.md` (Aprobado)
 
+> **Ampliación del 2026-12-14:** reactivar un medio de pago archivado (SPEC RF-14 a RF-17,
+> PLAN etapas 9 a 11; tareas T-19 a T-24).
+
 <!-- Tareas de máx. 20-30 min, en orden de dependencia. Marcar [x] solo tras
 ejecutar la validación y registrar en "Evidencia" el resultado real. Si una
 tarea queda bloqueada, anotar el motivo en "Evidencia". -->
@@ -157,6 +160,56 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
   - **Evidencia:** revisión documental, sin compilación (los cambios de este paso son solo de documentos). **Actualizado:** `AGENTS.md` (nuevo punto «Medios de pago» en «Arquitectura actual del código» con capas, caché `payment_methods_cache`, excluida de las copias de seguridad, errores con ambos prefijos, ViewModel, formulario, acción pendiente y una sola operación a la vez; y el punto «Navegación» reescrito para la ruta de gestión común `managementRoute` con `CategoriesRoute` y `PaymentMethodsRoute` y para `onInsufficientRole`); `docs/ROADMAP.md` (la fila 6 pasa a `En curso` con las notas y lo no verificado, y el detalle del paso 6); `BACKEND_GAPS.md` (BG-04 y BG-06 confirmados en ejecución, y nuevos BG-07 renombrar un archivado, BG-08 `deprecate` idempotente y `500` con cuerpo vacío y BG-09 lo no verificado en ejecución). **Comprobado:** las rutas y los nombres citados existen (`PaymentMethodsRepositoryImpl`, `PaymentMethodResult`, `PaymentMethodFailure`, `PaymentMethodFormState`, `PaymentMethodPendingAction`, `PaymentMethodsEvent`, `PaymentMethodsUiState`, `PaymentMethodFormDialog`, `PaymentMethodTexts.kt`, `PaymentMethodsRoute`, `data/cache/CachePolicy.kt`, `backup_rules.xml` y `data_extraction_rules.xml` con `payment_methods_cache`) y la afirmación sobre la ruta de gestión se contrastó con `MainViewModel` (cambiar de familia se ignora con la gestión abierta; la ruta se cierra si la familia desaparece de la cabecera; `onInsufficientRole()` vuelve a consultar la cabecera). **Coherencia SPEC, PLAN y TASKS:** sin contradicciones con los requisitos ni con los criterios; diferencias de implementación respecto al plan, ya registradas en cada tarea: el «mensaje pendiente» es `PaymentMethodsEvent`; el «vacío» es `isEmpty` de `Content` y no un estado propio (T-10); `PaymentMethodTexts` se creó en T-12 y no en T-11; la comprobación de conexión la hace el repositorio; y las acciones del menú tienen su propio texto sin conexión (T-17). No se modificaron requisitos ni criterios.
     - **Criterios de aceptación** (evidencia automática en T-02 a T-16; manual en T-17): **Con evidencia en emulador y en el backend real:** CA-01 (sección y listado, regreso con la flecha y con el gesto de atrás), CA-02 (con la limitación de que las dos familias tienen los mismos nombres), CA-03, CA-04, CA-05, CA-07, CA-09, CA-10, CA-11, CA-12, CA-15 con copia local y CA-16. **Con evidencia automática y parcial en manual:** CA-08 (el aviso de vacío y el tope de 40 solo en tests de UI), CA-19 (Cancelar en el emulador; atrás y tocar fuera, solo en tests de UI) y CA-18 (test de UI con `StateRestorationTester`; falta la prueba manual de segundo plano y recreación). **Solo con evidencia automática, no verificados de extremo a extremo:** CA-06 (Integrante: el contenido no recibe el rol, pero no se probó con una cuenta Integrante), CA-13 (el caso «con movimientos»), CA-14 («Efectivo», excluido a petición de la persona) y CA-17 (pulsaciones repetidas, en los tests de ViewModel). **Sin verificar:** CA-15 sin copia local y con datos de más de 24 h en el emulador (lo cubren tests). **No verificados manualmente (T-17):** TalkBack, tamaño de fuente máximo con teclado, foco automático del campo, atrás y tocar fuera, y segundo plano con el formulario abierto; no se registró su resultado.
 
+## Ampliación del 2026-12-14 · Reactivar
+
+- [x] **T-19 · Fuente remota: reactivar**
+  - **Cubre:** RF-14, RF-17 (CA-20, CA-25) · **Depende de:** —
+  - **Alcance:** `data/paymentmethods/PaymentMethodsRemoteDataSource.kt`: `reactivatePaymentMethod` (`POST …/payment-methods/:id/reactivate`, `204`, sin cuerpo), igual que `deprecatePaymentMethod`.
+  - **Validación:** `PaymentMethodsRemoteDataSourceTest`: método, ruta codificada y Bearer; `204` éxito; `404` → `NotFound`; rol insuficiente; red; cancelación relanzada.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** `./gradlew :app:testDebugUnitTest` → 2.248 tests, 0 fallos (leído de `app/build/test-results/testDebugUnitTest`, de esta ejecución). `PaymentMethodsRemoteDataSourceTest`: 29 tests; nuevos `reactivar_enviaPostAReactivateYAcepta204` (método `POST`, ruta `/families/f-1/payment-methods/m-1/reactivate`, `204` éxito) y `reactivar_rolInsuficienteYErrorDelServidor` (`403` → `InsufficientRole`, `500` → `Unknown`, `IOException` → `Network`); `404` → `NotFound` y la cancelación relanzada se añadieron a los tests comunes. Los tests no compilaban antes de añadir `reactivatePaymentMethod` (rojo).
+
+- [x] **T-20 · Repositorio: reactivar**
+  - **Cubre:** RF-14, RF-15, RF-16 (CA-20, CA-21, CA-23) · **Depende de:** T-19
+  - **Alcance:** `domain/paymentmethods/PaymentMethodsRepository.kt` (`reactivatePaymentMethod`) y `PaymentMethodsRepositoryImpl` con `change(...)` que fija `ACTIVE` sin mover el medio; los repositorios falsos de los tests implementan el método.
+  - **Validación:** `PaymentMethodsRepositoryImplTest`: el medio pasa a activo en memoria y en caché en su misma posición; sin conexión `Offline` sin llamar; un fallo no cambia nada. Suite JVM completa (compilan los falsos).
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** misma ejecución. `PaymentMethodsRepositoryImplTest`: 46 tests; nuevo `reactivar_pasaAActivoEnSuMismaPosicion_enMemoriaYCache` (el archivado «Tarjeta vieja», tercero, queda activo y tercero en memoria y en caché; llamada `POST …/m-3/reactivate`), y reactivar se añadió a `fallosDelBackend_noAlteranNiMemoriaNiCache` y a `sinConexion_cadaOperacionDevuelveOfflineSinLlamarAlBackend` (0 llamadas). Los falsos de `PaymentMethodsViewModelTest`, `ui/movements/Fakes.kt` y `ui/family/FamilyManagementFakes.kt` implementan el método (el de `PaymentMethodsRepositoryImplTest` usa el repositorio real).
+
+- [x] **T-21 · ViewModel: reactivar y aviso**
+  - **Cubre:** RF-14, RF-16, RF-17 (CA-20, CA-23, CA-24, CA-25) · **Depende de:** T-20
+  - **Alcance:** `ui/paymentmethods/PaymentMethodsViewModel.kt` (`reactivate(method)` sin diálogo, una sola operación con el indicador fijado antes de lanzar, ignorado en un activo o con formulario o confirmación abiertos; fallos por `notifyFailure`), `PaymentMethodsUiState.kt` (`PaymentMethodsEvent.Reactivated`) y `PaymentMethodTexts.kt` (texto del aviso).
+  - **Validación:** `PaymentMethodsViewModelTest`: éxito con evento; ignorado en los casos anteriores; dos llamadas seguidas hacen una; `NotFound` avisa y refresca; `Offline` avisa con el texto de acción. `PaymentMethodTextsTest` con el evento nuevo.
+  - **Hecho cuando:** los tests pasan.
+  - **Evidencia:** `./gradlew :app:testDebugUnitTest` → 2.254 tests, 0 fallos (leído de `app/build/test-results/testDebugUnitTest`, de esta ejecución). `PaymentMethodsViewModelTest`: 58 tests; nuevos: `reactivar_sinDialogo_llamaYAvisa` (llama al repositorio, sin acción pendiente, evento `Reactivated`), `reactivar_seIgnoraEnUnActivoYConFormularioOConfirmacionAbiertos`, `reactivar_dosVecesSeguidas_haceUnaSolaLlamada_yBloqueaOtrasOperaciones` (una sola llamada, `isBusy` y otra acción rechazada mientras dura), `reactivar_medioInexistente_avisaYRefresca` y `reactivar_sinConexion_avisa`. `PaymentMethodTextsTest`: 6 tests (nuevo `elAvisoDeReactivadoTieneSuTexto`). Los tests no compilaban antes de añadir `reactivate` y el evento (rojo).
+
+- [x] **T-22 · Menú del archivado y textos de archivar**
+  - **Cubre:** RF-04, RF-08, RF-14 (CA-20, CA-22, CA-24, CA-26) · **Depende de:** T-21
+  - **Alcance:** `ui/paymentmethods/PaymentMethodsContent.kt` («Reactivar» antes de «Eliminar» en `ArchivedRow`, deshabilitado con una operación en curso; aviso «Medio de pago reactivado» con el patrón del de fallo), `PaymentMethodsScreen.kt` (callback) y `strings.xml` (acción, aviso y los textos de archivar y de la oferta de archivar, que dirán que se puede reactivar).
+  - **Validación:** `PaymentMethodsContentTest` en el emulador: menú del archivado con las dos acciones y la llamada al tocar «Reactivar»; deshabilitado en curso; aviso; textos nuevos de archivar. `assembleDebug` y `lintDebug` sin avisos nuevos.
+  - **Hecho cuando:** los tests y lint pasan.
+  - **Evidencia:** `./gradlew :app:connectedDebugAndroidTest` (clase `PaymentMethodsContentTest`) en el AVD `Pixel_9` → 46 tests, 0 fallos, 0 errores, 0 omitidos (leído de `app/build/outputs/androidTest-results/connected`, de esta ejecución). Nuevos: `anArchivedRowMenuOffersReactivateAndDelete` (sustituye a `anArchivedRowMenuOffersOnlyDelete`), `anActiveRowMenuDoesNotOfferReactivate`, `reactivateFromTheMenuCallsItWithoutAConfirmation` y `theReactivatedNoticeIsShownAndTheEventConsumed`; `archiveExplainsItCanBeReactivated_…` (antes `archiveWarnsItIsIrreversible_…`) comprueba el texto nuevo y que ya no dice «no se puede deshacer», y `theOfferToArchiveExplainsAndArchivesOnConfirm` el de la oferta. El menú deshabilitado con una operación en curso ya lo cubría `whileAnOperationRuns_…` para la fila archivada (CA-24). `assembleDebug` correcto y `lintDebug` → 0 avisos.
+
+- [x] **T-23 · Contrato y prueba en el emulador**
+  - **Cubre:** CA-20 a CA-26 · **Depende de:** T-22
+  - **Alcance:** copiar `docs/api-contract.md` y `openapi.yaml` del backend (rama `feat/reactivate-payment-method`) en `docs/backend/`; probar en el emulador contra el backend local de esa rama.
+  - **Validación:** `diff` sin diferencias entre las copias; en el emulador: archivar (texto nuevo), reactivar (sin confirmación, aviso, sección actualizada), elegirlo en un movimiento nuevo, renombrar y archivar otra vez; reactivar uno eliminado o ya reactivado por otra sesión (API). CA-26 si hay una cuenta Integrante disponible.
+  - **Hecho cuando:** cada escenario tiene resultado o motivo de bloqueo.
+  - **Evidencia:** `docs/backend/api-contract.md` y `openapi.yaml` copiados del backend (rama `feat/reactivate-payment-method`): `diff -q` sin diferencias; añaden la sección y la ruta `reactivatePaymentMethod`. Prueba el 2026-12-14 en el AVD `Pixel_9` con la app debug (`installDebug`) contra el backend local de esa rama (Postgres local), con la cuenta de prueba de `local.properties` en la familia «QA Asistente 018» (Propietario; la segunda cuenta de prueba es Integrante en ella) y dos medios creados por API para la prueba («T23 Reactivar» y «T23 Borrado»), que se eliminaron al terminar (la familia quedó con sus 4 medios originales, comprobado por API).
+    - **CA-22:** la confirmación de archivar dice «Dejará de estar disponible para nuevos movimientos. Podrás reactivarlo desde «Medios de pago archivados».» (captura revisada). La oferta de archivar al no poder eliminar no se vio en ejecución (necesita un medio con movimientos); la cubre el test instrumentado.
+    - **CA-20:** el menú del archivado ofrece «Reactivar | Eliminar»; al tocar «Reactivar», sin diálogo, «T23 Reactivar» vuelve a los activos en su lugar (antes de «T23 Borrado», creado después), la sección de archivados desaparece (quedaba en 0) y sale «Medio de pago reactivado»; el backend lo da `ACTIVE`.
+    - **CA-21:** el menú del reactivado ofrece «Renombrar | Archivar | Eliminar» y el formulario de «Nuevo movimiento» lo lista entre los medios para elegir (se cerró sin guardar). Se volvió a archivar desde la app sin problema.
+    - **CA-25:** «T23 Borrado» archivado en la app y eliminado por API (`204`); al reactivarlo en la app, aviso «Este medio de pago ya no existe. Actualizamos la lista.» y la fila desaparece. Otro caso: archivado en la app y reactivado por API desde la cuenta Integrante; al reactivarlo después en la app, «Medio de pago reactivado» (idempotente, como un éxito).
+    - **CA-26:** la cuenta Integrante reactiva por API (`204`, dos veces); en la app no se inició sesión con ella (el contenido no recibe el rol, igual que CA-06), así que el menú del Integrante no se vio en ejecución.
+    - **No verificado en ejecución:** CA-23 (sin conexión) y CA-24 (pulsaciones repetidas), cubiertos por los tests de repositorio, de ViewModel e instrumentados; TalkBack sobre «Reactivar».
+
+- [x] **T-24 · Documentación de la ampliación**
+  - **Cubre:** CA-20 a CA-26 · **Depende de:** T-23
+  - **Alcance:** `AGENTS.md` (medios de pago con reactivar), `docs/ROADMAP.md`, `BACKEND_GAPS.md` (BG-02 resuelta), `README.md` (regla de archivados) y la cobertura de esta tabla.
+  - **Validación:** revisión documental; rutas y nombres citados existen.
+  - **Hecho cuando:** documentos coherentes con lo implementado.
+  - **Evidencia:** revisión documental, sin compilación. **Actualizado:** `AGENTS.md` (medios de pago con reactivar y el evento `Reactivated`), `docs/ROADMAP.md` (fila 6: reactivar y BG-02 resuelta), `BACKEND_GAPS.md` (BG-02 resuelta en el backend, incorporada y probada; producción la tendrá al fusionar el backend), `README.md` (resumen y regla 5: los medios de pago archivados se pueden reactivar) y la tabla de cobertura. **Comprobado:** existen `PaymentMethodsViewModel.reactivate`, `PaymentMethodsEvent.Reactivated`, `PaymentMethodsRepository.reactivatePaymentMethod`, `PaymentMethodsRemoteDataSource.reactivatePaymentMethod`, las cadenas `payment_methods_action_reactivate` y `payment_methods_reactivated`, y la sección del contrato. **Coherencia:** SPEC (RF-14 a RF-17, CA-20 a CA-26), PLAN (etapas 9 a 11) y estas tareas coinciden con lo implementado; P-01 (sin confirmación) y P-02 (vuelve a su lugar del orden del backend) se cumplen.
+
 ## Cobertura de criterios
 
 | Criterio | Tareas |
@@ -180,3 +233,10 @@ indicación. Los tests JVM van en `app/src/test/…` y los de UI en
 | CA-17 | T-12, T-14 |
 | CA-18 | T-13, T-17 |
 | CA-19 | T-12, T-13 |
+| CA-20 | T-19, T-20, T-21, T-22, T-23 |
+| CA-21 | T-20, T-23 |
+| CA-22 | T-22, T-23 |
+| CA-23 | T-20, T-21 |
+| CA-24 | T-21, T-22 |
+| CA-25 | T-19, T-21, T-23 |
+| CA-26 | T-22, T-23 |

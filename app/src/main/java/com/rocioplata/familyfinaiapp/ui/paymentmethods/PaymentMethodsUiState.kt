@@ -36,7 +36,7 @@ data class PaymentMethodFormState(
 sealed interface PaymentMethodPendingAction {
     val method: PaymentMethod
 
-    /** Archivar un activo: advierte de que no se puede deshacer (RF-08). */
+    /** Archivar un activo: explica que se podrá reactivar desde los archivados (RF-08). */
     data class ConfirmArchive(override val method: PaymentMethod) : PaymentMethodPendingAction
 
     data class ConfirmDelete(override val method: PaymentMethod) : PaymentMethodPendingAction
@@ -49,6 +49,9 @@ sealed interface PaymentMethodPendingAction {
 sealed interface PaymentMethodsEvent {
     /** Una operación falló sin poder mostrarse junto al campo: aviso (RF-12). */
     data class Failed(val failure: PaymentMethodFailure) : PaymentMethodsEvent
+
+    /** Un archivado volvió a los activos (RF-14). */
+    data object Reactivated : PaymentMethodsEvent
 }
 
 sealed interface PaymentMethodsUiState {
@@ -69,7 +72,7 @@ sealed interface PaymentMethodsUiState {
         val isRefreshing: Boolean,
         val form: PaymentMethodFormState? = null,
         val pendingAction: PaymentMethodPendingAction? = null,
-        /** Hay un cambio en curso (guardar, archivar o eliminar): las acciones quedan deshabilitadas (CA-17). */
+        /** Hay un cambio en curso (guardar, archivar, reactivar o eliminar): las acciones quedan deshabilitadas (CA-17). */
         val isBusy: Boolean = false,
         val event: PaymentMethodsEvent? = null,
     ) : PaymentMethodsUiState {

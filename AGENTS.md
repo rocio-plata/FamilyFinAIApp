@@ -158,7 +158,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
 - **Medios de pago** (`domain/paymentmethods`, `data/paymentmethods`, `ui/paymentmethods`): misma
   separación por capas que categorías, sin código compartido con ella (los fallos son tipos
   distintos por funcionalidad). `PaymentMethodsRepositoryImpl` expone un `Flow` por familia
-  (`paymentMethods`) y `refresh`, y las mutaciones (crear, renombrar, archivar y eliminar) devuelven
+  (`paymentMethods`) y `refresh`, y las mutaciones (crear, renombrar, archivar, reactivar y eliminar) devuelven
   `PaymentMethodResult` con un `PaymentMethodFailure` tipado; sin conexión devuelven `Offline` sin
   llamar al backend (los cambios no tienen cola offline). Un solo `GET …?includeDeprecated=true`
   trae activos y archivados y el orden es el del backend. La caché es `payment_methods_cache`
@@ -170,7 +170,10 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   formulario de alta y renombrado (`PaymentMethodFormState`; nombre recortado, tope de 40, descarte
   con confirmación), la acción pendiente (`PaymentMethodPendingAction`: confirmar archivar o
   eliminar, y la oferta de archivar si eliminar falla por movimientos asociados) y un evento de
-  aviso (`PaymentMethodsEvent`) en un `StateFlow<PaymentMethodsUiState>`. Una sola operación de
+  aviso (`PaymentMethodsEvent`: un fallo o `Reactivated`) en un `StateFlow<PaymentMethodsUiState>`.
+  **Reactivar (ampliación del 2026-12-14)**: «Reactivar» en el menú ⋮ de un archivado llama a `reactivate` sin
+  confirmación (`POST …/:id/reactivate`, idempotente); el repositorio solo cambia el estado, así que el medio vuelve a
+  su lugar del orden del backend. Un medio que ya no existe (`NotFound`) avisa y refresca. Una sola operación de
   cambio a la vez (`isBusy`); recibe `onInsufficientRole`. `PaymentMethodsContent` es stateless
   (`PaymentMethodFormDialog` y el menú ⋮ por fila); `PaymentMethodTexts` traduce los fallos y
   distingue el aviso sin conexión de una acción del menú del del formulario.

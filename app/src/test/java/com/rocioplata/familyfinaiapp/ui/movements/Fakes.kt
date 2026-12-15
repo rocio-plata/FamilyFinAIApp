@@ -154,6 +154,7 @@ internal class FakePaymentMethods : PaymentMethodsRepository {
     override suspend fun renamePaymentMethod(familyId: String, paymentMethodId: String, name: String) =
         error("No se usa")
     override suspend fun deprecatePaymentMethod(familyId: String, paymentMethodId: String) = error("No se usa")
+    override suspend fun reactivatePaymentMethod(familyId: String, paymentMethodId: String) = error("No se usa")
     override suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String) = error("No se usa")
     var defaultResult: PaymentMethodResult<String?> = PaymentMethodResult.Success(null)
     var defaultRequests = 0

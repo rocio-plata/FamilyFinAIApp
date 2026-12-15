@@ -120,6 +120,11 @@ class PaymentMethodsRepositoryImpl(
             methods.update(paymentMethodId) { it.copy(status = PaymentMethodStatus.DEPRECATED) }
         }
 
+    override suspend fun reactivatePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> =
+        change(familyId, { remote.reactivatePaymentMethod(familyId, paymentMethodId) }) { methods, _ ->
+            methods.update(paymentMethodId) { it.copy(status = PaymentMethodStatus.ACTIVE) }
+        }
+
     override suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> =
         change(familyId, { remote.deletePaymentMethod(familyId, paymentMethodId) }) { methods, _ ->
             methods.filterNot { it.id == paymentMethodId }

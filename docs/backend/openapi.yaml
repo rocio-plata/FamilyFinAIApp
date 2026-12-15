@@ -602,6 +602,19 @@ paths:
       responses:
         '204': { description: Medio de pago obsoleto }
 
+  /families/{familyId}/payment-methods/{paymentMethodId}/reactivate:
+    post:
+      tags: [Financial Tracking]
+      summary: Reactiva un medio de pago archivado (idempotente)
+      operationId: reactivatePaymentMethod
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { $ref: '#/components/parameters/PaymentMethodId' }
+      responses:
+        '204': { description: Medio de pago activo }
+        '404': { description: Medio de pago inexistente o de otra familia }
+
   /families/{familyId}/me/default-payment-method:
     get:
       tags: [Financial Tracking]

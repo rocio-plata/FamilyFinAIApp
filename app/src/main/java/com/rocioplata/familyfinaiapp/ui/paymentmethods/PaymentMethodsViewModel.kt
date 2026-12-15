@@ -142,6 +142,27 @@ class PaymentMethodsViewModel(
     /** Pide confirmación para eliminar un medio, activo o archivado (RF-09). */
     fun requestDelete(method: PaymentMethod) = requestAction(PaymentMethodPendingAction.ConfirmDelete(method))
 
+    /**
+     * Devuelve un archivado a los activos sin confirmación (RF-14, P-01). Se ignora en un activo, con el formulario o
+     * una confirmación abiertos y con otra operación en curso (RF-16).
+     */
+    fun reactivate(method: PaymentMethod) {
+        if (method.status != PaymentMethodStatus.DEPRECATED) return
+        if (formState.value != null || opState.value.pending != null) return
+        if (!startOperation()) return
+        viewModelScope.launch {
+            val result = try {
+                repository.reactivatePaymentMethod(familyId, method.id)
+            } finally {
+                finishOperation()
+            }
+            when (result) {
+                is PaymentMethodResult.Success -> opState.update { it.copy(event = PaymentMethodsEvent.Reactivated) }
+                is PaymentMethodResult.Failure -> notifyFailure(result.failure)
+            }
+        }
+    }
+
     /** Acepta el diálogo pendiente (confirmar archivar, confirmar eliminar u ofrecer archivar). */
     fun confirmPendingAction() {
         val action = opState.value.pending ?: return

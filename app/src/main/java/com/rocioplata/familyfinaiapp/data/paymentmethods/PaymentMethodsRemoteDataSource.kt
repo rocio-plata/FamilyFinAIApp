@@ -79,6 +79,12 @@ class PaymentMethodsRemoteDataSource(
             client.post { paymentMethodsUrl(familyId, paymentMethodId, "deprecate"); applyTimeouts() }
         }
 
+    /** Reactiva un archivado (RF-14 de la ampliación del 2026-12-14); idempotente en el backend. */
+    suspend fun reactivatePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> =
+        sendDiscardingBody(HttpStatusCode.NoContent) {
+            client.post { paymentMethodsUrl(familyId, paymentMethodId, "reactivate"); applyTimeouts() }
+        }
+
     suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit> =
         sendDiscardingBody(HttpStatusCode.NoContent) {
             client.delete { paymentMethodsUrl(familyId, paymentMethodId); applyTimeouts() }

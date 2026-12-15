@@ -436,6 +436,24 @@ class PaymentMethodsRepositoryImplTest {
     }
 
     @Test
+    fun reactivar_pasaAActivoEnSuMismaPosicion_enMemoriaYCache() = runTest {
+        val env = loaded()
+        env.backend.responder = { noContent }
+
+        val result = env.repository.reactivatePaymentMethod("f-1", "m-3")
+
+        assertEquals(PaymentMethodResult.Success(Unit), result)
+        val expected = listOf(
+            remoteMethods[0],
+            remoteMethods[1],
+            PaymentMethod("m-3", "Tarjeta vieja", PaymentMethodStatus.ACTIVE),
+        )
+        assertEquals(expected, env.current())
+        assertEquals(expected, env.cached()?.value)
+        assertEquals(HttpMethod.Post to "/families/f-1/payment-methods/m-3/reactivate", env.backend.requests.single().let { it.first to it.second })
+    }
+
+    @Test
     fun eliminar_desapareceDeMemoriaYCache() = runTest {
         val env = loaded()
         env.backend.responder = { noContent }
@@ -465,6 +483,7 @@ class PaymentMethodsRepositoryImplTest {
 
             assertEquals(PaymentMethodResult.Failure(failure), env.repository.deletePaymentMethod("f-1", "m-1"))
             assertEquals(PaymentMethodResult.Failure(failure), env.repository.deprecatePaymentMethod("f-1", "m-1"))
+            assertEquals(PaymentMethodResult.Failure(failure), env.repository.reactivatePaymentMethod("f-1", "m-3"))
             assertEquals(remoteMethods, env.current())
             assertEquals(remoteMethods, env.cached()?.value)
         }
@@ -492,6 +511,7 @@ class PaymentMethodsRepositoryImplTest {
         assertEquals(offline, env.repository.renamePaymentMethod("f-1", "m-1", "X"))
         assertEquals(offline, env.repository.deprecatePaymentMethod("f-1", "m-1"))
         assertEquals(offline, env.repository.deletePaymentMethod("f-1", "m-1"))
+        assertEquals(offline, env.repository.reactivatePaymentMethod("f-1", "m-3"))
 
         assertEquals(0, env.backend.calls.get())
         assertEquals(remoteMethods, env.current())

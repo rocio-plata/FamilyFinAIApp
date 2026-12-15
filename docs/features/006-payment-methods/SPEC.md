@@ -2,6 +2,10 @@
 
 **Estado:** Aprobada <!-- Borrador | En revisión | Aprobada -->
 
+> **Ampliación del 2026-12-14, aprobada ese día:** reactivar un medio de pago archivado
+> (RF-14 a RF-17, CA-20 a CA-26; modifica RF-04 y RF-08). El backend añadió la operación
+> en la rama `feat/reactivate-payment-method` (BG-02).
+
 <!-- PARA LA PERSONA
 Copia esta plantilla como SPEC.md en una carpeta de la funcionalidad.
 Pide al agente que la complete contigo usando MOBILE_GUIDELINES.md.
@@ -51,6 +55,13 @@ categorías (005), que se abre desde "Gestionar" en Inicio. No existe ninguna
 pantalla de medios de pago ni de Perfil. El backend ya ofrece crear, listar,
 renombrar, archivar y eliminar medios de pago (contrato §3.4.1).
 
+*(Ampliación del 2026-12-14.)* El backend ofrece ahora
+`POST /families/:familyId/payment-methods/:paymentMethodId/reactivate`: cualquier miembro reactiva
+un medio archivado de su familia; es idempotente (reactivar uno ya activo responde `204`), un medio
+inexistente o de otra familia responde `404 FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND`, y no hay
+conflicto de nombre posible porque el nombre ya es único entre activos y archivados. Hasta ahora la
+app trata archivar como irreversible y lo advierte.
+
 Debe conservarse: la cabecera, las cinco pestañas, la sección "Categorías" de
 Inicio y su gestión (005), la familia activa elegida en la cabecera y el
 comportamiento de sesión de la 003.
@@ -76,7 +87,8 @@ criterios, decisiones del plan y tareas. -->
   Si no hay ninguno, la sección no se muestra.
 - **RF-04:** Cada medio de pago tiene un menú ⋮ con las acciones disponibles
   según su estado: en un activo, "Renombrar", "Archivar" y "Eliminar"; en un
-  archivado, solo "Eliminar".
+  archivado, "Reactivar" y "Eliminar" *(«Reactivar» desde la ampliación del
+  2026-12-14, RF-14; antes solo "Eliminar")*.
 
 **Permisos**
 
@@ -100,8 +112,11 @@ criterios, decisiones del plan y tareas. -->
 
 **Archivar y eliminar**
 
-- **RF-08:** Archivar un medio activo pide confirmación advirtiendo que no
-  puede deshacerse. Al confirmarse, el medio pasa a la sección de archivados.
+- **RF-08:** Archivar un medio activo pide confirmación explicando que dejará
+  de estar disponible para nuevos movimientos y que se puede reactivar desde
+  "Medios de pago archivados" *(ampliación del 2026-12-14; antes advertía que
+  no podía deshacerse)*. Lo mismo en la oferta de archivar de RF-09. Al
+  confirmarse, el medio pasa a la sección de archivados.
 - **RF-09:** Eliminar un medio (activo o archivado) pide confirmación. Al
   confirmarse, desaparece del listado. Si el backend responde que tiene
   movimientos asociados, se informa; si está activo se ofrece archivarlo en su
@@ -113,6 +128,22 @@ criterios, decisiones del plan y tareas. -->
   el predeterminado del usuario (BG-01); se revisará en la spec de Perfil.
   *(Desde la ampliación de la 009 del 2026-12-08, el miembro puede elegir otro
   en «Mi familia»; el aviso no cambia.)*
+
+**Reactivar (ampliación del 2026-12-14)**
+
+- **RF-14:** "Reactivar", en el menú ⋮ de un medio archivado, lo devuelve a los
+  activos sin pedir confirmación (la acción es reversible y no borra nada). Al
+  terminar con éxito, el medio aparece entre los activos en su lugar del orden
+  del backend, la cantidad de archivados baja (la sección desaparece si queda
+  en cero) y un aviso breve confirma «Medio de pago reactivado».
+- **RF-15:** Un medio reactivado vuelve a poder renombrarse, archivarse y
+  elegirse en movimientos nuevos y como predeterminado, como cualquier activo.
+- **RF-16:** Reactivar requiere conexión (como RF-12) y, mientras está en
+  curso, no se puede iniciar otra operación de cambio; pulsaciones repetidas
+  no la duplican.
+- **RF-17:** Si el medio ya no existe (otro miembro lo eliminó), se informa y
+  se actualiza la lista. Si otro miembro ya lo había reactivado, el resultado
+  es el mismo que un éxito.
 
 **Datos sin conexión**
 
@@ -141,7 +172,8 @@ Acordado:
 - Ver el predeterminado de otros miembros.
 - Reordenar los medios de pago.
 - Hacer cambios sin conexión para enviarlos después.
-- Reactivar un medio de pago archivado: el backend no lo ofrece (BG-02).
+- ~~Reactivar un medio de pago archivado: el backend no lo ofrece (BG-02).~~
+  Entra en el alcance con la ampliación del 2026-12-14 (RF-14 a RF-17).
 
 Pertenecen a otras specs: elegir el medio de pago al registrar un movimiento,
 filtrar movimientos por medio de pago y el reporte por medio de pago.
@@ -159,7 +191,8 @@ Incluye pantallas afectadas, navegación y alternativas relevantes. -->
    nombre y guarda.
 4. Archivar o eliminar: elige la acción en el menú ⋮ y confirma en un diálogo;
    el listado queda actualizado, o se le informa de por qué no fue posible.
-5. Despliega "Medios de pago archivados" para consultarlos o eliminarlos.
+5. Despliega "Medios de pago archivados" para consultarlos, reactivarlos
+   (ampliación del 2026-12-14) o eliminarlos.
 6. Volver atrás desde el listado lleva a Inicio.
 
 ## Datos y reglas de negocio
@@ -178,7 +211,9 @@ y comportamiento, sin diseñar tablas, DTO, DAO ni almacenamiento. -->
   también los archivados. La app muestra el mensaje junto al campo y conserva
   lo escrito.
 - Orden: el que devuelve el backend.
-- Archivar es irreversible (BG-02). Un medio archivado no puede renombrarse.
+- Archivar es reversible desde la ampliación del 2026-12-14: un archivado se
+  puede reactivar (RF-14). Un medio archivado no puede renombrarse sin
+  reactivarlo antes.
 - Ni archivar ni eliminar son posibles mientras el medio sea el predeterminado
   de algún miembro; eliminar, además, solo si no tiene movimientos asociados.
   El backend es quien lo determina y comprueba primero el predeterminado.
@@ -226,6 +261,8 @@ No conviertas una preferencia del agente en una restricción. -->
 
 - Solo se construye la app (frontend), según `docs/backend/api-contract.md`
   §3.4.1 y `docs/backend/openapi.yaml`. No se piden cambios al backend.
+  *(La ampliación del 2026-12-14 usa la ruta de reactivar que el backend añadió
+  para ella, BG-02.)*
 - No hay mockup de medios de pago en `docs/ui/snapshots`; la referencia visual
   es el patrón de la gestión de categorías (005) y `docs/DESIGN.md`.
 
@@ -252,6 +289,13 @@ Repite el formato según sea necesario. -->
 - **CA-15 · RF-11:** Dado un listado ya descargado, cuando lo abre sin conexión, entonces ve los medios de pago, con aviso si los datos tienen más de 24 h; sin datos guardados ve un error con "Reintentar".
 - **CA-16 · RF-12:** Dado el dispositivo sin conexión, cuando intenta crear, renombrar, archivar o eliminar, entonces la acción no se aplica, se le informa y lo escrito se conserva.
 - **CA-19 · RF-13:** Dado el formulario con cambios sin guardar, cuando intenta cerrarlo, entonces se le pide confirmación; si confirma sale sin guardar y si no, permanece en el formulario con lo escrito. Sin cambios, se cierra directamente.
+- **CA-20 · RF-04/RF-14:** Dado un medio archivado, cuando abre su menú ⋮, entonces ve "Reactivar" y "Eliminar"; al tocar "Reactivar", sin confirmación, el medio aparece entre los activos, la cantidad de archivados baja (o la sección desaparece) y ve «Medio de pago reactivado».
+- **CA-21 · RF-15:** Dado un medio recién reactivado, cuando abre su menú ⋮ o registra un movimiento, entonces puede renombrarlo y archivarlo, y lo encuentra entre los medios para elegir.
+- **CA-22 · RF-08:** Dado un medio activo, cuando elige "Archivar" (o se le ofrece archivar al no poder eliminarlo), entonces la confirmación dice que podrá reactivarlo desde "Medios de pago archivados" y no que la acción no se puede deshacer.
+- **CA-23 · RF-16:** Dado el dispositivo sin conexión, cuando toca "Reactivar", entonces no se aplica y se informa de que requiere conexión.
+- **CA-24 · RF-16:** Dada una reactivación en curso, cuando pulsa de nuevo o intenta otra acción de cambio, entonces se realiza una sola operación.
+- **CA-25 · RF-17:** Dado un medio archivado que otro miembro eliminó, cuando lo reactiva, entonces se le informa y la lista se actualiza sin él; si otro miembro ya lo había reactivado, ve el mismo resultado que un éxito.
+- **CA-26 · RF-05/RF-14:** Dado un Integrante, cuando abre el menú de un archivado, entonces puede reactivarlo igual que el Propietario.
 - **CA-17 · RF-06/RF-07/RF-08/RF-09:** Dada una acción en curso, cuando pulsa repetidamente, entonces la operación se realiza una sola vez.
 - **CA-18 · Mobile:** Dado el formulario con un nombre escrito, cuando se recrea la pantalla o la app pasa a segundo plano y regresa, entonces el formulario sigue abierto con lo escrito.
 
@@ -281,6 +325,13 @@ No marques los criterios como superados durante la especificación. -->
 | CA-16 | Sin conexión, intentar cada acción de cambio | No se aplica; mensaje; texto conservado |
 | CA-17 | Pulsar repetidamente Guardar y las acciones de confirmación | Una sola operación |
 | CA-18 | Con el formulario abierto, recrear la pantalla y pasar a segundo plano | Formulario abierto con lo escrito |
+| CA-20 | Reactivar un archivado con y sin más archivados | Sin confirmación; entre los activos; cantidad o sección actualizadas; aviso |
+| CA-21 | Tras reactivar, abrir su menú y el formulario de un movimiento | Acciones de activo; elegible |
+| CA-22 | Abrir la confirmación de archivar y la oferta de archivar al no poder eliminar | Dice que se puede reactivar |
+| CA-23 | Sin conexión, tocar "Reactivar" | No se aplica; aviso de conexión |
+| CA-24 | Pulsar varias veces "Reactivar" | Una sola operación |
+| CA-25 | Reactivar un medio que otra sesión eliminó y uno que otra sesión ya reactivó | Aviso y lista actualizada; éxito |
+| CA-26 | Sesión de un Integrante | Puede reactivar |
 | CA-19 | Cerrar el formulario con cambios (Cancelar, atrás y tocar fuera): confirmar y no confirmar; cerrarlo sin cambios | Confirmación antes de descartar; sin cambios, cierre directo |
 
 ## Decisiones pendientes
@@ -288,7 +339,11 @@ No marques los criterios como superados durante la especificación. -->
 <!-- Al resolverlas, actualiza las secciones afectadas. Escribe Ninguna cuando
 no queden pendientes funcionales ni restricciones por decidir. -->
 
-Ninguna.
+Ninguna. Decisiones de la ampliación del 2026-12-14, confirmadas al aprobarla:
+
+- **P-01:** Reactivar no pide confirmación, como en las categorías (010).
+- **P-02:** El reactivado vuelve a su lugar en el orden del backend (no hay
+  reordenar medios de pago), y no al final como en las categorías.
 
 <!-- ANTES DE SOLICITAR APROBACIÓN
 Comprueba que el alcance está acordado, los flujos son coherentes, los puntos

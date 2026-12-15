@@ -19,6 +19,9 @@ interface PaymentMethodsRepository {
 
     suspend fun deprecatePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit>
 
+    /** Devuelve un archivado a los activos sin cambiar su posición en la lista (RF-14, P-02). */
+    suspend fun reactivatePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit>
+
     suspend fun deletePaymentMethod(familyId: String, paymentMethodId: String): PaymentMethodResult<Unit>
 
     /**
