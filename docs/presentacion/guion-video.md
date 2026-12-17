@@ -1,12 +1,12 @@
 # Guion del vídeo del TFM
 
-Vídeo de unos **7 minutos** que explica FamilyFin AI. Lo que pide la entrega (requisito 5 del documento del TFM):
+Vídeo de unos **7 minutos y medio** que explica FamilyFin AI. Lo que pide la entrega (requisito 5 del documento del TFM):
 
 - grabar la pantalla mientras se explica (obligatorio);
 - salir en cámara es opcional;
 - publicarlo en una URL pública y enlazarla en la documentación.
 
-**Qué se graba:** la app de release ([v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0)) en el emulador o en un teléfono, contra el backend de producción. Algunas diapositivas de la [presentación](README.md) acompañan la parte técnica. La voz va encima y la cámara es opcional: al principio y al final, en una esquina.
+**Qué se graba:** la app de release ([v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0)) en el emulador o en un teléfono, contra el backend de producción. En el bloque 3 hay dos emuladores a la vez, uno con tu cuenta (Daniel) y otro con la de la otra persona de la familia (Elena), para enseñar que los dos aportan a la misma economía. Si en tu caso los nombres van al revés, cámbialos en la locución. Algunas diapositivas de la [presentación](README.md) acompañan la parte técnica. La voz va encima y la cámara es opcional: al principio y al final, en una esquina.
 
 Cada bloque tiene tres partes:
 - **En pantalla:** lo que hay que tocar.
@@ -18,13 +18,13 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 | Bloque | Tiempo | Qué se ve |
 | --- | --- | --- |
 | 1. Presentación | 0:00–0:30 | Diapositiva de portada, después la pantalla de acceso |
-| 2. Dos familias | 0:30–1:15 | Selector de familias |
-| 3. El día a día | 1:15–2:30 | Inicio, alta de un gasto, Movimientos, deslizar de mes |
-| 4. Entender el mes | 2:30–3:30 | Reportes y Presupuestos |
-| 5. La IA propone | 3:30–5:15 | Escribir con IA, Dictar, Recibo, Asistente |
-| 6. Lo que la app hace sola | 5:15–5:45 | Lo destacado del mes |
-| 7. Cómo está hecho | 5:45–6:30 | Diapositivas de arquitectura, metodología y cifras |
-| 8. Cierre | 6:30–7:00 | Diapositiva «Cómo acceder al proyecto» y cierre |
+| 2. Una familia, varias personas | 0:30–1:30 | Selector de familias y «Mi familia» |
+| 3. El día a día, entre dos | 1:30–3:00 | Inicio, alta de un gasto en un teléfono, aparece en el otro, deslizar de mes |
+| 4. Entender el mes | 3:00–4:00 | Reportes y Presupuestos |
+| 5. La IA propone | 4:00–5:45 | Escribir con IA, Dictar, Recibo, Asistente |
+| 6. Lo que la app hace sola | 5:45–6:15 | Lo destacado del mes |
+| 7. Cómo está hecho | 6:15–7:00 | Diapositivas de arquitectura, metodología y cifras |
+| 8. Cierre | 7:00–7:30 | Diapositiva «Cómo acceder al proyecto» y cierre |
 
 ---
 
@@ -37,6 +37,10 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 
   Esta familia no tiene propuestas, así que el vídeo no las enseña: quedan en la diapositiva de capturas.
 - **La cuenta.** Usa una cuenta con su familia personal y la compartida. Comprueba que la personal existe y tiene dos o tres movimientos distintos, para que se note el cambio en el bloque 2.
+- **El segundo teléfono.** Para el bloque 3 hace falta un segundo emulador (o un teléfono real) con la app v1.0 y la sesión de Elena ya iniciada en «Familia Segura Sanz», en la pestaña Movimientos del mes en curso. Inicia esa sesión antes de grabar, fuera de cámara.
+  - Ponlos uno al lado del otro y graba con **⌘ + ⇧ + 5 → «Grabar la parte seleccionada»**, con un recuadro que abarque las dos ventanas.
+  - Aplica también al segundo el modo demo de la barra de estado.
+  - Comprueba que en «Mi familia» se ven los dos miembros con su rol.
 - **Ensayar la IA.** Prueba antes, en esa misma cuenta:
   - el texto del bloque 5;
   - la frase que vas a dictar;
@@ -63,12 +67,13 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 
 **Si falla:** si el inicio de sesión tarda, corta y empieza el bloque 2 con la sesión ya abierta.
 
-## 2. Dos familias · 0:30–1:15
+## 2. Una familia, varias personas · 0:30–1:30
 
-**En pantalla:**
+**En pantalla:** solo tu teléfono (Daniel).
 1. Toca la cabecera para abrir el selector de familias.
-2. Cambia de «Mis finanzas personales» a la familia compartida.
+2. Cambia de «Mis finanzas personales» a «Familia Segura Sanz».
 3. Deja ver un momento cómo cambian los datos de Inicio.
+4. Vuelve a abrir el selector y toca «Mi familia»: los miembros, Daniel y Elena, con su rol, y la moneda. Vuelve atrás.
 
 **Locución:**
 
@@ -77,16 +82,20 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 > Por eso, en FamilyFin AI una persona puede estar en varias familias. Al registrarte se crea tu familia personal, y puedes crear otras o aceptar invitaciones. Cada familia tiene sus propias categorías, medios de pago, presupuestos y moneda, y lo de una nunca aparece en la otra.
 >
 > Cambio de familia con un toque y toda la app pasa a mostrar la compartida.
+>
+> Esta familia somos dos: Elena y yo. Cada uno tiene su propia cuenta y su propio teléfono, pero la economía es una sola. Quien crea la familia es Propietario e invita a los demás; los roles se ven en la app, pero quien decide qué puede hacer cada uno es siempre el backend.
 
-## 3. El día a día · 1:15–2:30
+**Si falla:** si los roles no son los que dice la locución, di solo «cada uno con su rol».
 
-**En pantalla:**
-1. **Inicio:** el dashboard del mes con el gráfico de anillo y las tarjetas por categoría y por medio de pago.
-2. **Alta manual:** toca «+».
+## 3. El día a día, entre dos · 1:30–3:00
+
+**En pantalla:** los dos teléfonos a la vez, el tuyo (Daniel) a la izquierda y el de Elena a la derecha, en Movimientos.
+1. **Inicio** (tu teléfono): el dashboard del mes con el gráfico de anillo y las tarjetas por categoría y por medio de pago.
+2. **Alta manual** (tu teléfono): toca «+».
    - En el monto escribe una suma, por ejemplo `12000+3500`, y deja ver el resultado.
    - Elige categoría y medio de pago y guarda.
-3. **Movimientos:** el gasto recién creado aparece arriba, con quién lo registró.
-4. **Cambio de mes:** desliza hacia la derecha para ver el mes anterior, y después vuelve.
+3. **Movimientos** (tu teléfono): el gasto recién creado aparece arriba, registrado por «Tú».
+4. **Cambio de mes y el otro teléfono:** en el teléfono de Elena, desliza hacia la derecha para ver el mes anterior y vuelve deslizando hacia la izquierda. Al volver, el gasto que acabas de registrar ya está arriba, registrado por Daniel.
 
 **Locución:**
 
@@ -94,11 +103,15 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 >
 > Registrar un gasto a mano es rápido. Puedo escribir una suma directamente en el monto, por ejemplo una compra en dos partes, y la app me da el total.
 >
-> En Movimientos aparece al instante, con quién lo registró. Para cambiar de mes basta con deslizar.
+> En Movimientos aparece al instante. Y a la derecha está el teléfono de Elena. Para cambiar de mes basta con deslizar, y al volver a este mes la app pide los datos al servidor: ahí está mi gasto, con mi nombre. Cada movimiento dice quién lo registró, así que los dos sabemos de dónde sale cada peso, sin tener que contárnoslo.
 >
 > Un detalle importante: el dashboard no se pide al servidor, se calcula en el teléfono a partir de los movimientos. Por eso coincide siempre con la lista, se actualiza al momento y funciona también sin conexión.
 
-## 4. Entender el mes · 2:30–3:30
+**Si falla:**
+- Si el gasto no aparece en el teléfono de Elena al volver de mes, manda la app a segundo plano y vuelve a abrirla: también se actualiza al volver a primer plano.
+- Si grabar los dos a la vez se complica, graba el paso 4 aparte, solo con el teléfono de Elena, y móntalo después del paso 3.
+
+## 4. Entender el mes · 3:00–4:00
 
 **En pantalla:**
 1. **Reportes:** los gastos del mes agrupados por categoría y comparados con el mes anterior.
@@ -117,7 +130,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 
 **Si falla:** si la categoría cerca del límite ya no es Servicios, cambia el nombre en la locución.
 
-## 5. La IA propone · 3:30–5:15
+## 5. La IA propone · 4:00–5:45
 
 **En pantalla:**
 1. **Escribir con IA:** pestaña «IA», «+».
@@ -145,7 +158,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 - Si un paso tarda más de unos segundos, corta y repite ese paso.
 - La respuesta del Asistente cambia de una vez a otra (a veces se despide con «¡Un abrazo!»). Lo que importa son las cifras: señala el total al decir «las cifras cuadran».
 
-## 6. Lo que la app hace sola · 5:15–5:45
+## 6. Lo que la app hace sola · 5:45–6:15
 
 **En pantalla:** pestaña «IA», arriba, «Lo destacado del mes». Señala:
 1. «Servicios» cerca de su presupuesto;
@@ -160,7 +173,7 @@ El tiempo de cada bloque es orientativo. Unas 130 palabras por minuto, con pausa
 
 **Si falla:** si la proyección es de otra categoría o de otro día, cambia la locución por lo que se vea.
 
-## 7. Cómo está hecho · 5:45–6:30
+## 7. Cómo está hecho · 6:15–7:00
 
 **En pantalla:** tres diapositivas, unos 15 segundos cada una:
 1. `arquitectura` («Dos repositorios, un solo sistema»);
@@ -179,7 +192,7 @@ Opcional: unos segundos de `docs/features/` en GitHub.
 >
 > El resultado son veinte funcionalidades, más de dos mil doscientas pruebas en la app y casi setecientos commits.
 
-## 8. Cierre · 6:30–7:00
+## 8. Cierre · 7:00–7:30
 
 **En pantalla:** diapositiva `demo` («Cómo acceder al proyecto») y, para terminar, la diapositiva de cierre (`cierre`).
 
@@ -196,7 +209,7 @@ Opcional: unos segundos de `docs/features/` en GitHub.
 ## Después de grabar
 
 1. Sube el vídeo a YouTube (como «No listado» si no quieres que aparezca en búsquedas; sigue siendo público con el enlace) o a Drive con acceso para cualquiera con el enlace.
-2. Si confirmaste la sugerencia del bloque 5, borra ese movimiento de la familia si no lo quieres conservar.
+2. Borra de la familia los movimientos de prueba que no quieras conservar: el gasto manual del bloque 3 y, si la confirmaste, la sugerencia del bloque 5.
 3. Pon el enlace en:
    - la diapositiva `demo`, sustituyendo `[Enlace al vídeo]`;
    - su copia en `docs/presentacion/deck/slides/demo.html`;
