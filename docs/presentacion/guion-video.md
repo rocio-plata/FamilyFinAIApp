@@ -200,7 +200,7 @@ Opcional: unos segundos de `docs/features/` en GitHub.
 
 > Puedes instalar la app desde la release de GitHub, en Android 14 o superior, y el código de los dos repositorios es público. Todos los enlaces están en el README.
 >
-> Lo siguiente sería una versión web que use el mismo backend, para registrar desde el computador, y notificaciones push.
+> Lo siguiente sería una versión web que use el mismo backend, para registrar desde el computador, notificaciones push y movimientos entre familias: pasar dinero de mis finanzas personales a las de la casa debería registrarse de una vez, como gasto en una e ingreso en la otra.
 >
 > Gracias por verlo.
 
