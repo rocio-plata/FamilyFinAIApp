@@ -58,15 +58,9 @@ Cada captura se corresponde con una imagen subida a la presentación. Se hiciero
 | `09-propuestas.png` | `/_blob/688fbb65c929ff19b63fa3a16f2c7a3c` | `pantallas-ia` |
 | `10-asistente.png` | `/_blob/62e1e06d89e6c7fec7391979648127a4` | `pantallas-ia` |
 
-## Pendiente de completar
+## Enlaces de la diapositiva `demo`
 
-La diapositiva `demo` («Cómo acceder al proyecto») todavía tiene un hueco:
-
-- **Vídeo:** `[Enlace al vídeo]`, el enlace público al vídeo de demostración.
-
-El APK ya está enlazado a la release [v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0).
-
-Cuando esté el vídeo, también hay que rellenar su fila _Pendiente_ en [*Entrega del proyecto final*](../../README.md#-entrega-del-proyecto-final) en el README.
+La diapositiva `demo` («Cómo acceder al proyecto») enlaza el APK de la release [v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) y el [vídeo de demostración](https://drive.google.com/file/d/1MwUxkMbNwI8OwJFvALhu619_9dcRb2A6/view), el mismo de la tabla [*Entrega del proyecto final*](../../README.md#-entrega-del-proyecto-final) del README.
 
 ## Cómo actualizar esta copia
 
