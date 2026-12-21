@@ -1,0 +1,11 @@
+<section id="app">
+<p class="eyebrow">App Android</p>
+<h2>Capas separadas y estado explícito</h2>
+<div class="cards">
+<div class="card rise"><p class="tag">Presentación</p><h3>Compose y Material 3</h3><p>ViewModels con StateFlow y pantallas sin estado propio, con carga, vacío, error y éxito definidos.</p></div>
+<div class="card rise d1"><p class="tag">Dominio</p><h3>Kotlin puro</h3><p>El dinero es un entero en la unidad menor, nunca un Double. Dashboard, reportes y presupuestos se calculan aquí.</p></div>
+<div class="card rise d2"><p class="tag">Datos</p><h3>Ktor y DataStore</h3><p>Copia local por familia para usar la app sin conexión y sesión cifrada con una clave del Keystore.</p></div>
+</div>
+<p class="note">Al calcular las cifras en la app, coinciden con «Movimientos», se actualizan al instante y funcionan sin conexión.</p>
+<aside>La app separa presentación, dominio y datos. La presentación usa Compose con ViewModels y estados explícitos: carga, vacío, error y contenido. En el dominio, el dinero es siempre un entero en la unidad menor, nunca un número decimal. Y los datos tienen una copia local por familia y la sesión cifrada con una clave del Keystore. Una decisión importante: dashboard, reportes y lo gastado en presupuestos se calculan en el teléfono. Así coinciden con los movimientos, se actualizan al instante y funcionan sin conexión.</aside>
+</section>

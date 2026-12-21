@@ -25,9 +25,9 @@ Este repositorio contiene el cliente móvil. Se construye con **Spec-Driven Deve
 | Repositorio de la app (este) | https://github.com/rocio-plata/FamilyFinAIApp |
 | Repositorio del backend | https://github.com/rocio-plata/familyFinAI-backend |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
-| APK firmado para instalar la app | _Pendiente: enlace a la GitHub Release_ |
-| Presentación (slides) | _Pendiente: enlace público_ · copia en el repositorio: _pendiente_ |
-| Vídeo de demostración | _Pendiente: enlace público_ |
+| APK firmado para instalar la app | [Release v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) · descarga directa: [`FamilyFinAI-1.0.apk`](https://github.com/rocio-plata/FamilyFinAIApp/releases/download/v1.0/FamilyFinAI-1.0.apk) |
+| Presentación (slides) | En este repositorio: [`docs/presentacion/`](docs/presentacion/) |
+| Vídeo de demostración | [Vídeo en Google Drive](https://drive.google.com/file/d/1MwUxkMbNwI8OwJFvALhu619_9dcRb2A6/view) · 14 min |
 
 La app es un cliente Android: no hay una web que abrir. El despliegue es el backend en Render, al que apunta la variante `release`, y la app se instala desde el APK de la release (ver [*Probar la app sin compilarla*](#probar-la-app-sin-compilarla)).
 
@@ -42,7 +42,7 @@ La app es un cliente Android: no hay una web que abrir. El despliegue es el back
 - **Varias familias por usuario:** además de la familia personal que se crea al registrarse, una persona puede pertenecer a otras. Siempre trabaja en la *familia activa*. Así conviven en la misma app las finanzas personales y las de la familia, sin mezclarse: cada familia tiene sus categorías, medios de pago, presupuestos y moneda.
 - **Gastos e ingresos separados:** el tipo pertenece a la categoría, y cada movimiento lo hereda.
 - **Categorías, tags y medios de pago** definidos por la familia.
-- **Dashboard, movimientos, reportes con drill-down y presupuestos mensuales.**
+- **Dashboard, movimientos, reportes con drill-down y presupuestos mensuales**, con cambio de mes deslizando hacia un lado.
 - **IA con control humano:**
   - registro por texto libre ("gasté $25.000 en bencina ayer") o dictado por voz;
   - registro por foto de recibo (un gasto por recibo);
@@ -53,7 +53,7 @@ La app es un cliente Android: no hay una web que abrir. El despliegue es el back
 
 La moneda es la de cada familia (**CLP** por defecto). El dinero se maneja siempre como un entero en la unidad menor de la moneda, nunca como `Double`.
 
-> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago (con reactivar), llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda, salir y el medio de pago predeterminado propio), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado) y ver reportes (desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico mes a mes) y registrar movimientos escribiéndolos, dictándolos o fotografiando el recibo con IA (revisión y confirmación antes de guardar) y, en la pestaña «IA», ver lo destacado del mes (con la proyección de cierre de los presupuestos), aplicar propuestas (registrar un recurrente que falta, crear los presupuestos del mes y ordenar movimientos en su categoría habitual) y preguntar al Asistente por las finanzas de la familia (también dictando). Ver la sección *Features y estado*.
+> Hoy la app ya permite registrarse e iniciar sesión, cambiar de familia, gestionar categorías (con reactivar, reordenar y color), tags y medios de pago (con reactivar), llevar los movimientos de cada mes (alta con sumas y restas en el monto, listado con resumen y filtro, detalle, edición y eliminación), ver el dashboard del mes (con comparación y monto por medio de pago), gestionar las familias (crear, reordenar, miembros y roles, invitaciones enviadas, moneda, salir y el medio de pago predeterminado propio), editar el perfil (nombre, contraseña y cerrar sesión) y consultar las notificaciones (invitaciones recibidas con aceptar y rechazar, y respuestas a las enviadas) y llevar presupuestos mensuales por categoría (crear, cambiar, quitar, copiar el mes anterior y ver lo gastado) y ver reportes (desglose con filtros, movimientos de cada monto, comparación entre meses y gráfico mes a mes) y registrar movimientos escribiéndolos, dictándolos o fotografiando el recibo con IA (revisión y confirmación antes de guardar) y, en la pestaña «IA», ver lo destacado del mes (con la proyección de cierre de los presupuestos), aplicar propuestas (registrar un recurrente que falta, crear los presupuestos del mes y ordenar movimientos en su categoría habitual) y preguntar al Asistente por las finanzas de la familia (también dictando). En Inicio, Movimientos, Presupuestos y Reportes se cambia de mes deslizando hacia un lado. Ver la sección *Features y estado*.
 
 ----------
 
@@ -147,7 +147,7 @@ app/src/main/java/com/rocioplata/familyfinaiapp/
 └── ui/
     ├── theme/           # colores y tipografía (sin hexadecimales en las pantallas)
     ├── root/            # AppRoot: login o pantalla principal según la sesión
-    ├── common/          # utilidades compartidas (p. ej. reordenar arrastrando)
+    ├── common/          # utilidades compartidas (p. ej. reordenar arrastrando, cambiar de mes deslizando)
     └── auth/  main/  categories/  paymentmethods/  movements/
         dashboard/  family/  profile/  notifications/  budgets/  reports/
         ai/  assistant/  proposals/
@@ -193,6 +193,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 17 | Registro por recibo con IA | `017-ai-receipt-entry` | ✅ | AI Assistance |
 | 18 | Asistente: chat e insights | `018-assistant` | ✅ | AI Assistance |
 | 19 | Bandeja de propuestas | `019-ai-proposals` | ✅ | Calculado en la app |
+| 20 | Cambiar de mes deslizando | `020-swipe-month` | ✅ | — |
 
 El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/ROADMAP.md`. Estados: ✅ hecha · 🚧 en curso · 📝 con spec · ⏳ pendiente.
 
@@ -358,9 +359,10 @@ Las pantallas se diseñan con **Google Stitch** como referencia visual (Material
 | Feature 17 (registro por recibo con IA) | ✅ probada en el emulador con IA real y dos cuentas; boleta real fotografiada con un teléfono probada por la persona (2026-12-14); falta TalkBack con voz |
 | Feature 18 (asistente) | ✅ probada en el emulador con IA real y dos cuentas; falta la cuota agotada y el servicio caído en ejecución (cubiertos por tests), el dictado con voz real y TalkBack con voz |
 | Feature 19 (bandeja de propuestas) | ✅ probada en el emulador con el backend local; falta una cuenta Integrante y TalkBack con voz (cubiertos por tests) |
-| Pruebas | 2.245 pruebas JVM y 778 instrumentadas, sin fallos en la última regresión completa (13 de diciembre de 2026). El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
+| Feature 20 (cambiar de mes deslizando) | ✅ probada en el emulador, también con animaciones lentas y desactivadas, recreación y fuente grande; falta la sensación del gesto en un teléfono real y TalkBack con voz |
+| Pruebas | 2.268 pruebas JVM sin fallos (17 de diciembre de 2026) y 799 instrumentadas en la última regresión completa (15 de diciembre de 2026), con un fallo de un test de «Escribir con IA», anterior a la feature 20, que quedó corregido en el test. El recuento, lo que queda sin verificar de cada feature (TalkBack, una segunda cuenta en la familia, etc.) y los tests de «atrás del sistema» que a veces fallan en un emulador saturado están en cada `TASKS.md` y en `docs/ROADMAP.md` |
 | Backend | Cada feature se probó contra el backend local; las brechas conocidas están en los `BACKEND_GAPS.md` y en `docs/backend/api-contract.md` |
-| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon); la variante `release` se probó contra él. APK de release: ⏳ pendiente de publicar |
+| Producción | Backend desplegado en https://familyfinai-backend.onrender.com (Render, con PostgreSQL en Neon); la variante `release` se probó contra él. APK de release: ✅ publicado en la [release v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) |
 
 ----------
 

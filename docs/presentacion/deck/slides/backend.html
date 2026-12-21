@@ -1,0 +1,16 @@
+<section id="backend">
+<p class="eyebrow">Backend</p>
+<h2>DDD y arquitectura hexagonal</h2>
+<div class="panel">
+<table>
+<tr><th>Contexto</th><th>Rol</th><th>Qué hace</th></tr>
+<tr><td class="k">Family &amp; Access</td><td>Upstream</td><td>Familias, miembros, roles, invitaciones y notificaciones</td></tr>
+<tr><td class="k">Financial Tracking</td><td>Core</td><td>Movimientos, categorías, etiquetas y medios de pago</td></tr>
+<tr><td class="k">Budgeting</td><td>Soporte</td><td>Presupuestos por categoría y mes</td></tr>
+<tr><td class="k">Reporting &amp; Analytics</td><td>Consumidor</td><td>Acumulados por categoría y medio de pago, alimentados por eventos</td></tr>
+<tr><td class="k">AI Assistance</td><td>Genérico</td><td>Sugerencias y Asistente; nunca escribe directamente en el dominio financiero</td></tr>
+</table>
+</div>
+<p class="note">Puertos y adaptadores en cada contexto, eventos de dominio en un bus en proceso y autenticación propia con JWT y refresh token rotatorio.</p>
+<aside>El backend está hecho con DDD y arquitectura hexagonal, en cinco contextos. Family and Access gestiona familias, miembros, roles e invitaciones. Financial Tracking es el núcleo: movimientos, categorías y medios de pago. Budgeting son los presupuestos, Reporting los acumulados, y AI Assistance la inteligencia artificial. Esta última es una capa anticorrupción: nunca escribe directamente en el dominio financiero; para guardar un movimiento confirmado llama al caso de uso público de Financial Tracking.</aside>
+</section>

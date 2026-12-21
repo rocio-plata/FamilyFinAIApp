@@ -1,0 +1,18 @@
+<section id="stack">
+<p class="eyebrow">Stack tecnológico</p>
+<h2 style="margin-bottom:40px">Herramientas elegidas</h2>
+<div class="panel">
+<table>
+<tr><th>Área</th><th>Tecnología</th></tr>
+<tr><td class="k">App</td><td>Kotlin, Jetpack Compose, Material 3, Ktor Client, DataStore, corrutinas</td></tr>
+<tr><td class="k">Backend</td><td>Node.js, TypeScript, Fastify 5, Drizzle ORM, jose (JWT)</td></tr>
+<tr><td class="k">Datos</td><td>PostgreSQL en Neon</td></tr>
+<tr><td class="k">IA</td><td>Groq y Gemini, detrás de una capa anticorrupción en el backend</td></tr>
+<tr><td class="k">Pruebas</td><td>JUnit, kotlinx-coroutines-test, pruebas de UI de Compose; node:test</td></tr>
+<tr><td class="k">Calidad</td><td>Android Lint, Biome</td></tr>
+<tr><td class="k">Despliegue</td><td>Render (backend) y APK firmado (app)</td></tr>
+<tr><td class="k">Diseño</td><td>Google Stitch y Material Design 3</td></tr>
+</table>
+</div>
+<aside>Este es el stack. En la app, Kotlin, Jetpack Compose, Ktor y DataStore. En el backend, Node.js con TypeScript, Fastify y Drizzle, y autenticación propia con JWT. Los datos en PostgreSQL. En la IA no hay un solo modelo: cada tipo de entrada tiene el suyo, porque piden cosas distintas. Para el texto escrito o dictado basta un modelo ligero y rápido, que entienda frases como «12 lucas». Para los recibos hace falta un modelo con visión, que lea la foto. Y el Asistente usa un modelo más grande, que redacta mejor la respuesta a partir de las cifras que calcula el backend. Cada uno se elige por separado entre Groq y Gemini con variables de entorno, sin tocar el código, porque los dos proveedores están detrás de la misma capa anticorrupción. El criterio fue usar pocas dependencias: sin Jest ni Zod en el backend, y en la app inyección de dependencias manual y sin librería de navegación.</aside>
+</section>
