@@ -4,16 +4,17 @@ Copia versionada de la presentación de FamilyFin AI para el Trabajo Fin de Más
 
 La presentación se edita en Claude: <https://claude.ai/artifact/P1q23BatPBphcEbydzsXfv>. El enlace es privado hasta que se comparta.
 
-Esta carpeta guarda una copia de sus archivos para tener historial y poder revisar los cambios. No es una versión que se pueda abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`. Para verla, usar el enlace.
+Para verla, abrir el **[PDF de la presentación](FamilyFinAI_Presentacion_TFM.pdf)** (19 diapositivas en 16:9, sin notas del orador), exportado desde el editor el 21 de diciembre de 2026.
 
-- **Versión copiada:** `1797785810-f2da`, del 20 de diciembre de 2026.
-- **Enlace público:** _pendiente_.
-- **Copia en PDF:** _pendiente_.
+La carpeta `deck/` guarda además una copia de los archivos de la presentación para tener historial y poder revisar los cambios. Esa copia no se puede abrir por separado: las diapositivas usan elementos del visor de Claude, como `<x-shape>` y `<x-icon>`, y las imágenes se cargan con rutas `/_blob/…`.
+
+- **Versión copiada:** `1797867382-f26d`, del 21 de diciembre de 2026 (el PDF se exportó de esta versión).
 
 ## Contenido
 
 | Ruta | Qué es |
 | --- | --- |
+| [`FamilyFinAI_Presentacion_TFM.pdf`](FamilyFinAI_Presentacion_TFM.pdf) | La presentación exportada en PDF, para verla sin el editor |
 | `deck/deck.json` | Índice: título, orden de las diapositivas, secciones y tipografía (Inter) |
 | `deck/deck.css` | Estilos compartidos por todas las diapositivas |
 | `deck/slides/<id>.html` | Una diapositiva por archivo; su `<aside>` son las notas del orador |
