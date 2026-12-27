@@ -241,6 +241,12 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   (`latestTransfer`), sin pisar lo elegido ni contar como cambio al cerrar. Se confirma con
   `AiSuggestionsRepository.confirmTransfer`, que aplica las dos partes, y termina en la pestaña con `MainNotice.TransferSaved`.
   Las pendientes se ven como «Transferencia a/desde <familia>» (o «otra familia» si no está resuelta).
+  **Frecuentes (entrega C)**: `Proposal.MissingTransfer` (`ProposalsCalculator.missingTransfers`) es una salida a otra familia
+  repetida los 3 meses anteriores que falta este mes, agrupada por concepto y destino, con las reglas del recurrente de la 019
+  (`overdue`, común a los dos); sin `counterpartFamilyId` no se propone. «Registrar» abre
+  `MovementRoute.Create(frequentTransfer)`: `MovementFormViewModel` empieza en `state.transfer` con `TransferEntry.frequent` y
+  `TransferFormViewModel` lee las dos partes de la última (`TransferLoad`, con «Reintentar») y empieza con sus datos y la fecha
+  de hoy. Lo archivado queda vacío, también el medio (`SideFields.proposesPaymentMethod` falso: no se propone otro).
 - **Dashboard** (`domain/dashboard`, `ui/dashboard`): se calcula **en la app** con los movimientos del mes
   (no usa `GET /families/:id/dashboard`, decisión del 2026-11-19), así coincide con «Movimientos», funciona con la
   copia local y se actualiza al instante. `DashboardCalculator` (puro, sin `Double`) da `monthTotals`,

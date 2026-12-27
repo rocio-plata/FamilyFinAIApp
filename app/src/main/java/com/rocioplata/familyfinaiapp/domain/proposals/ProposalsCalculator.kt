@@ -9,16 +9,18 @@ import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
 
 /**
  * Propuestas de la bandeja (019), puras y con aritmética entera. Solo cuentan los movimientos en la moneda de la
- * familia. Orden (RF-03): recurrentes que faltan por día habitual, presupuestos y ordenar categorías (más movimientos
- * afectados primero); las descartadas no salen.
+ * familia. Orden (RF-03): recurrentes que faltan por día habitual, transferencias que faltan (021), presupuestos y
+ * ordenar categorías (más movimientos afectados primero); las descartadas no salen.
  */
 object ProposalsCalculator {
     const val PREVIOUS_MONTHS = 3
@@ -56,6 +58,7 @@ object ProposalsCalculator {
         )
         return (
             missingRecurring(input, data) +
+                missingTransfers(input, data) +
                 listOfNotNull(budgetPlan(input, data, currency)) +
                 recategorize(data)
             ).filterNot { it.key in input.dismissed }
@@ -74,11 +77,7 @@ object ProposalsCalculator {
         return candidates.mapNotNull { group ->
             val (concept, categoryId) = group
             if (concept.isEmpty() || concept in registeredThisMonth) return@mapNotNull null
-            val occurrences = byMonth.map { it[group] ?: return@mapNotNull null }.flatten()
-            val latest = occurrences.minWith(newestFirst)
-            if (!occurrences.all { it.amount.isWithinToleranceOf(latest.amount) }) return@mapNotNull null
-            val usualDay = occurrences.maxOf { it.date.dayOfMonth }.coerceAtMost(input.today.lengthOfMonth())
-            if (input.today.dayOfMonth <= usualDay + RECURRING_GRACE_DAYS) return@mapNotNull null
+            val (latest, usualDay) = overdue(byMonth.map { it[group].orEmpty() }, input.today) ?: return@mapNotNull null
             val category = data.categories[categoryId] ?: return@mapNotNull null
             Proposal.MissingRecurring(
                 key = "recurring|$concept|$categoryId|$month",
@@ -90,6 +89,48 @@ object ProposalsCalculator {
                 usualDay = usualDay,
             )
         }.sortedWith(compareBy({ it.usualDay }, { ConceptKey.of(it.title) }))
+    }
+
+    /**
+     * Transferencias que salen de la familia hacia otra de la persona (RF-18 de la 021), por concepto y destino. Sin el id de
+     * la otra familia, la persona no está en las dos y no se le propone (RF-19).
+     */
+    private fun missingTransfers(input: ProposalsInput, data: Data): List<Proposal.MissingTransfer> {
+        val month = YearMonth.from(input.today)
+        fun byDestination(movements: List<Movement>) = movements
+            .filter { it.transfer?.direction == TransferDirection.OUT && it.transfer.linked && it.transfer.counterpartFamilyId != null }
+            .groupBy { ConceptKey.of(it.title) to it.transfer?.counterpartFamilyId }
+
+        val registeredThisMonth = byDestination(data.current).keys
+        val byMonth = data.previous.map(::byDestination)
+        return byMonth.first().keys.mapNotNull { group ->
+            val (concept, counterpartId) = group
+            if (concept.isEmpty() || group in registeredThisMonth) return@mapNotNull null
+            val (latest, usualDay) = overdue(byMonth.map { it[group].orEmpty() }, input.today) ?: return@mapNotNull null
+            val link = latest.transfer ?: return@mapNotNull null
+            Proposal.MissingTransfer(
+                key = "transfer|$concept|$counterpartId|$month",
+                title = latest.title.trim(),
+                counterpartFamilyName = link.counterpartFamilyName,
+                lastTransferId = link.id,
+                lastAmount = latest.amount,
+                lastDate = latest.date,
+                usualDay = usualDay,
+            )
+        }.sortedWith(compareBy({ it.usualDay }, { ConceptKey.of(it.title) }))
+    }
+
+    /**
+     * El último registro y el día habitual de algo que se repitió en todos los meses de [byMonth] con montos parecidos y que
+     * ya debería estar este mes (P-04); nulo si no se cumple.
+     */
+    private fun overdue(byMonth: List<List<Movement>>, today: LocalDate): Pair<Movement, Int>? {
+        if (byMonth.any { it.isEmpty() }) return null
+        val occurrences = byMonth.flatten()
+        val latest = occurrences.minWith(newestFirst)
+        if (!occurrences.all { it.amount.isWithinToleranceOf(latest.amount) }) return null
+        val usualDay = occurrences.maxOf { it.date.dayOfMonth }.coerceAtMost(today.lengthOfMonth())
+        return (latest to usualDay).takeIf { today.dayOfMonth > usualDay + RECURRING_GRACE_DAYS }
     }
 
     private fun Money.isWithinToleranceOf(reference: Money): Boolean =

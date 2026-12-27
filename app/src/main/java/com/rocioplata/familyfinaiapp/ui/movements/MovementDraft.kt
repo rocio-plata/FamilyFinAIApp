@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.transfers.TransferPrefill
 import java.time.LocalDate
 
@@ -37,4 +38,6 @@ data class TransferEntry(
     val draft: MovementDraft,
     /** Al revisar una sugerencia de IA: lo que propone para la otra familia y su cabecera; nulo en un alta a mano. */
     val prefill: TransferPrefill? = null,
+    /** Al registrar una transferencia frecuente que falta: de dónde salen los datos (RF-20); nulo en los demás casos. */
+    val frequent: Proposal.MissingTransfer? = null,
 )

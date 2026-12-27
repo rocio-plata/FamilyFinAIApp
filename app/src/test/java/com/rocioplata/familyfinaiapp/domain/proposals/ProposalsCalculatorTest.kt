@@ -357,7 +357,7 @@ class ProposalsCalculatorTest {
     @Test
     fun transferencias_noSonRecurrentesNiSeOrdenan_peroCuentanParaElPresupuesto() {
         val transfers = listOf(netflix(1), netflix(2), netflix(3)).map { it.asTransfer() }
-        assertTrue(proposals(transfers).isEmpty())
+        assertTrue(proposals(transfers).none { it is Proposal.MissingRecurring || it is Proposal.Recategorize })
         assertTrue(proposals((List(12) { uber(1, "transport") } + uber(1, "food").asTransfer())).isEmpty())
         assertTrue(proposals(List(12) { uber(1, "transport").asTransfer() } + uber(1, "food")).isEmpty())
 
@@ -368,5 +368,86 @@ class ProposalsCalculatorTest {
     @Test
     fun recurrente_registradoEsteMesComoTransferencia_noSePropone() {
         assertTrue(proposals(listOf(netflix(1), netflix(2), netflix(3), netflix(0).asTransfer())).isEmpty())
+    }
+
+    // --- Transferencia frecuente que falta (RF-18, RF-19 de la 021, CA-28) ---
+
+    private fun rent(
+        monthsAgo: Long,
+        day: Int = 5,
+        amount: Long = 50_000,
+        title: String = "Arriendo",
+        to: String? = "f-2",
+        direction: TransferDirection = TransferDirection.OUT,
+        linked: Boolean = true,
+    ) = movement(monthsAgo, day, amount, title, categoryId = "other").copy(
+        transfer = TransferLink("tr-$monthsAgo", direction, "Casa", to, linked, canManage = to != null),
+    )
+
+    private fun missingTransfers(vararg movements: Movement, at: LocalDate = today, dismissed: Set<String> = emptySet()) =
+        proposals(movements.toList(), at = at, dismissed = dismissed).only<Proposal.MissingTransfer>()
+
+    @Test
+    fun transferencia_tresMesesSinRegistrarEsteMes_seProponeConLosDatosDeLaUltima() {
+        val proposal = missingTransfers(rent(3), rent(2, amount = 52_000), rent(1, day = 4, title = " ARRIENDO ")).single()
+
+        assertEquals(
+            Proposal.MissingTransfer(
+                "transfer|arriendo|f-2|2026-12", "ARRIENDO", "Casa", "tr-1", Money(50_000, "CLP"), LocalDate.of(2026, 11, 4), 5,
+            ),
+            proposal,
+        )
+    }
+
+    @Test
+    fun transferencia_soloTrasTresDiasDeMargen() {
+        val months = arrayOf(rent(3), rent(2), rent(1))
+
+        assertTrue(missingTransfers(*months, at = today.withDayOfMonth(8)).isEmpty())
+        assertEquals(1, missingTransfers(*months, at = today.withDayOfMonth(9)).size)
+    }
+
+    @Test
+    fun transferencia_montoHastaEl10PorCiento_yLosTresMeses() {
+        assertEquals(1, missingTransfers(rent(3, amount = 45_000), rent(2, amount = 55_000), rent(1)).size)
+        assertTrue(missingTransfers(rent(3, amount = 44_999), rent(2), rent(1)).isEmpty())
+        assertTrue(missingTransfers(rent(3), rent(1)).isEmpty())
+        assertTrue(missingTransfers(rent(3), rent(2)).isEmpty())
+    }
+
+    @Test
+    fun transferencia_enElDestinoSinAccesoOSeparada_noSePropone() {
+        fun months(change: (Long) -> Movement) = missingTransfers(change(3), change(2), change(1))
+
+        assertTrue(months { rent(it, direction = TransferDirection.IN) }.isEmpty())
+        assertTrue(months { rent(it, to = null) }.isEmpty())
+        assertTrue(months { rent(it, linked = false) }.isEmpty())
+    }
+
+    @Test
+    fun transferencia_cadaDestinoCuentaPorSeparado() {
+        val months = arrayOf(rent(3), rent(2), rent(1))
+
+        assertTrue("Ya registrada", missingTransfers(*months, rent(0, day = 1)).isEmpty())
+        assertEquals("Registrada a otra familia", 1, missingTransfers(*months, rent(0, day = 1, to = "f-3")).size)
+        assertTrue("Repartida entre dos", missingTransfers(rent(3), rent(2, to = "f-3"), rent(1)).isEmpty())
+    }
+
+    @Test
+    fun transferencia_descartada_noVuelveEseMes() {
+        val months = arrayOf(rent(3), rent(2), rent(1))
+
+        assertTrue(missingTransfers(*months, dismissed = setOf("transfer|arriendo|f-2|2026-12")).isEmpty())
+        assertEquals(1, missingTransfers(*months, dismissed = setOf("transfer|arriendo|f-2|2026-11")).size)
+    }
+
+    @Test
+    fun transferencia_vaTrasLosRecurrentes() {
+        val movements = (1L..3L).flatMap { listOf(rent(it, day = 2), netflix(it)) }
+
+        assertEquals(
+            listOf("recurring|netflix|subs|2026-12", "transfer|arriendo|f-2|2026-12"),
+            proposals(movements).map { it.key },
+        )
     }
 }

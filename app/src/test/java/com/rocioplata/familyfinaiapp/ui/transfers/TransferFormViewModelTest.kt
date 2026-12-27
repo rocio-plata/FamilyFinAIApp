@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.transfers
 
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
 import com.rocioplata.familyfinaiapp.ui.movements.ReviewReference
 import com.rocioplata.familyfinaiapp.ui.movements.SuggestionReview
@@ -152,7 +153,11 @@ class TransferFormViewModelTest {
         }
         var stored: TransferResult<Transfer> = TransferResult.Failure(TransferFailure.NotFound)
         val edited = mutableListOf<Triple<String, String, TransferChanges>>()
-        override suspend fun transfer(familyId: String, transferId: String) = stored
+        val read = mutableListOf<Pair<String, String>>()
+        override suspend fun transfer(familyId: String, transferId: String): TransferResult<Transfer> {
+            read += familyId to transferId
+            return stored
+        }
         override suspend fun editTransfer(familyId: String, transferId: String, changes: TransferChanges): TransferResult<Unit> {
             edited += Triple(familyId, transferId, changes)
             gate?.await()
@@ -195,11 +200,12 @@ class TransferFormViewModelTest {
         others: List<Family> = listOf(casa, viaje, campo),
         prefill: TransferPrefill? = null,
         submitResult: TransferSubmitResult? = null,
+        frequent: Proposal.MissingTransfer? = null,
     ): Rig {
         lateinit var rig: Rig
         val vm = TransferFormViewModel(
             world.transfers, world.movements, world.categoriesRepository, world.methodsRepository, own, others,
-            TransferEntry("tr-1", 1, draft, prefill), dates,
+            TransferEntry("tr-1", 1, draft, prefill, frequent), dates,
             onSaved = { rig.saved += it },
             onAlreadyRegistered = { rig.alreadyRegistered++ },
             onClose = { rig.closed++ },
@@ -1092,5 +1098,122 @@ class TransferFormViewModelTest {
         assertEquals(MovementFailure.CategoryUnavailable, failed.state.counterpart?.failure)
         assertEquals("50000", failed.state.amountText)
         assertEquals(emptyList<Any>(), failed.saved)
+    }
+
+    // --- Frecuente que falta (RF-20, CA-29) ---
+
+    private val frequent = Proposal.MissingTransfer(
+        "k", "Arriendo", "Casa", "tr-old", Money(50_000, "CLP"), LocalDate.of(2026, 10, 10), 10,
+    )
+
+    /** La última, con todo activo salvo que se pidan los datos archivados de [storedTransfer]. */
+    private fun last(archived: Boolean = false) = storedTransfer().let {
+        if (archived) it
+        else it.copy(own = it.own.copy(categoryId = "f-1-EXPENSE-ACTIVE", tagId = "f-1-EXPENSE-tag", paymentMethodId = "f-1-Efectivo"))
+    }
+
+    private fun TestScope.register(
+        world: World = World(),
+        stored: TransferResult<Transfer> = TransferResult.Success(last()),
+        others: List<Family> = listOf(casa, viaje, campo),
+    ): Rig {
+        world.transfers.stored = stored
+        return create(world, others = others, frequent = frequent)
+    }
+
+    @Test
+    fun frecuente_empiezaConLosDatosDeLaUltimaYLaFechaDeHoy_yRegistraOtra() = runTest {
+        val world = World()
+        val rig = register(world)
+
+        assertEquals(listOf("f-1" to "tr-old"), world.transfers.read)
+        with(rig.state) {
+            assertEquals(TransferLoad.Ready, load)
+            assertFalse(isEditing)
+            assertEquals(listOf("50000", "Arriendo", "nota"), listOf(amountText, title, note))
+            assertEquals(today, date)
+            assertEquals("Personal" to "Casa", origin?.familyName to destination?.familyName)
+        }
+        assertTrue("Nada se registra sin guardar", world.transfers.created.isEmpty())
+
+        rig.vm.save()
+        advanceUntilIdle()
+        assertEquals(
+            NewTransfer(
+                "tr-1", TransferDirection.OUT, "f-2", Money(50_000, "CLP"), "Arriendo", "nota", today,
+                own = TransferSideInput("f-1-EXPENSE-ACTIVE", "f-1-EXPENSE-tag", "f-1-Efectivo"),
+                counterpart = TransferSideInput("f-2-INCOME-ACTIVE", null, "f-2-Efectivo"),
+            ),
+            world.transfers.created.single().second,
+        )
+        assertEquals(listOf("Casa"), rig.saved)
+    }
+
+    @Test
+    fun frecuente_loArchivadoQuedaVacio_tambienElMedio() = runTest {
+        val world = World()
+        val rig = register(world, TransferResult.Success(last(archived = true)))
+
+        assertEquals(listOf(null, null, null), rig.state.own.let { listOf(it.categoryId, it.tagId, it.paymentMethodId) })
+        rig.vm.save()
+        advanceUntilIdle()
+        assertTrue(world.transfers.created.isEmpty())
+        assertTrue(rig.state.own.categoryError && rig.state.own.paymentMethodError)
+
+        // Con otra familia ya no son los datos de la última: se propone el medio, como en un alta a mano.
+        rig.vm.onCounterpartSelect("f-4")
+        advanceUntilIdle()
+        assertEquals("f-4-Transferencia", rig.state.counterpart?.paymentMethodId)
+    }
+
+    @Test
+    fun frecuente_siNoSePuedeLeer_loDiceYSePuedeReintentar() = runTest {
+        val world = World()
+        val offline = TransferFailure.Movement(MovementFailure.Offline)
+        val rig = register(world, TransferResult.Failure(offline))
+        assertEquals(TransferLoad.Failed(offline), rig.state.load)
+        rig.vm.save()
+
+        world.transfers.stored = TransferResult.Success(last())
+        rig.vm.retryLoad()
+        advanceUntilIdle()
+        assertEquals(TransferLoad.Ready, rig.state.load)
+        assertEquals("f-2", rig.state.counterpartId)
+        assertTrue(world.transfers.created.isEmpty())
+    }
+
+    @Test
+    fun frecuente_siLaUltimaYaNoExiste_refrescaSuMesYSale() = runTest {
+        val world = World()
+        val rig = register(world, TransferResult.Failure(TransferFailure.NotFound))
+
+        assertFalse((rig.state.load as TransferLoad.Failed).canRetry)
+        assertEquals(listOf("f-1" to YearMonth.of(2026, 10)), world.refreshedMonths)
+        rig.vm.requestClose()
+        assertEquals(1, rig.closed)
+    }
+
+    @Test
+    fun frecuente_siLaOtraFamiliaYaNoSePuedeElegir_quedaSinElegir() = runTest {
+        val rig = register(others = listOf(casa.copy(currency = "USD"), campo))
+
+        assertNull(rig.state.counterpartId)
+        assertNull(rig.state.counterpart)
+        assertEquals("Arriendo", rig.state.title)
+        assertEquals(listOf(false, true), rig.state.families.map { it.isEligible })
+    }
+
+    @Test
+    fun frecuente_cerrarSinCambiosNoPregunta_yConCambiosSi() = runTest {
+        val rig = register()
+        rig.vm.requestClose()
+        assertEquals(1, rig.closed)
+
+        val changed = register()
+        changed.vm.onAmountChange("60000")
+        changed.vm.requestClose()
+        advanceUntilIdle()
+        assertTrue(changed.state.confirmingDiscard)
+        assertEquals(0, changed.closed)
     }
 }

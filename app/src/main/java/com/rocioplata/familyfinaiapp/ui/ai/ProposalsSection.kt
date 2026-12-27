@@ -33,6 +33,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.formatted
 /** Acciones de las tarjetas de «Propuestas» (019). */
 data class ProposalsActions(
     val onRegisterRecurring: (Proposal.MissingRecurring) -> Unit = {},
+    val onRegisterTransfer: (Proposal.MissingTransfer) -> Unit = {},
     val onReviewBudgets: (Proposal.BudgetPlan) -> Unit = {},
     val onReviewRecategorize: (Proposal.Recategorize) -> Unit = {},
     val onDismiss: (key: String) -> Unit = {},
@@ -80,6 +81,7 @@ private fun ProposalCard(proposal: Proposal, actions: ProposalsActions) {
     val (title, detail) = texts(proposal)
     val primary = when (proposal) {
         is Proposal.MissingRecurring -> stringResource(R.string.ai_proposals_register) to { actions.onRegisterRecurring(proposal) }
+        is Proposal.MissingTransfer -> stringResource(R.string.ai_proposals_register) to { actions.onRegisterTransfer(proposal) }
         is Proposal.BudgetPlan -> stringResource(R.string.ai_proposals_review_budgets) to { actions.onReviewBudgets(proposal) }
         is Proposal.Recategorize -> stringResource(R.string.ai_proposals_move) to { actions.onReviewRecategorize(proposal) }
     }
@@ -121,6 +123,13 @@ private fun texts(proposal: Proposal): Pair<String, String> = when (proposal) {
             proposal.usualDay,
             proposal.lastAmount.formatted(),
             proposal.category.name,
+        )
+    is Proposal.MissingTransfer -> stringResource(R.string.ai_proposals_transfer_title, proposal.title) to
+        stringResource(
+            R.string.ai_proposals_transfer_detail,
+            proposal.usualDay,
+            proposal.lastAmount.formatted(),
+            proposal.counterpartFamilyName,
         )
     is Proposal.BudgetPlan -> stringResource(R.string.ai_proposals_budgets_title, formatMonth(proposal.month)) to
         pluralStringResource(R.plurals.ai_proposals_budgets_detail, proposal.items.size, proposal.items.size)

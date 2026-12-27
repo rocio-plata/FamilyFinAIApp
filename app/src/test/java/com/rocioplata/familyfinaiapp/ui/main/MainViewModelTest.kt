@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.main
 
+import java.time.LocalDate
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.money.Money
@@ -834,6 +835,23 @@ class MainViewModelTest {
         vm.managementBack()
         advanceUntilIdle()
         assertNull(vm.route())
+    }
+
+    @Test
+    fun movimiento_registrarUnaTransferenciaFrecuente_abreElAltaYAvisaAlGuardar() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        val proposal = Proposal.MissingTransfer(
+            "transfer|arriendo|f-2|2026-12", "Arriendo", "Casa", "tr-1", Money(50_000, "CLP"), LocalDate.of(2026, 11, 5), 5,
+        )
+
+        vm.openFrequentTransfer(proposal)
+        advanceUntilIdle()
+        assertEquals(MovementRoute.Create(frequentTransfer = proposal), vm.route())
+
+        vm.onTransferSaved("Plata", "Casa")
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainNotice.TransferSaved("Plata", "Casa"), vm.uiState.value.notice)
     }
 
     @Test

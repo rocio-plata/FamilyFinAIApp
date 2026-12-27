@@ -167,6 +167,10 @@ class MainViewModel(
     fun openRecurringCreate(proposal: Proposal.MissingRecurring) =
         openRoute(MovementRoute.Create(recurring = proposal))
 
+    /** «Registrar» en una transferencia que falta (RF-20 de la 021): su formulario con los datos de la última. */
+    fun openFrequentTransfer(proposal: Proposal.MissingTransfer) =
+        openRoute(MovementRoute.Create(frequentTransfer = proposal))
+
     /** Tocar un movimiento del listado (RF-08). */
     fun openMovementDetail(movementId: String) = openRoute(MovementRoute.Detail(movementId))
 

@@ -12,12 +12,14 @@ sealed interface MovementRoute : ManagementRoute {
     /**
      * "Nuevo movimiento": el botón "+" de Inicio y de Movimientos lo abre vacío; una tarjeta de categoría del
      * dashboard lo abre con el [type] y la [categoryId] ya elegidos (RF-11 de la 008); «Registrar» en un recurrente que
-     * falta de la pestaña «IA», con los datos de su último registro ([recurring], RF-08 de la 019).
+     * falta de la pestaña «IA», con los datos de su último registro ([recurring], RF-08 de la 019), o en una transferencia que falta, ya en su formulario
+     * ([frequentTransfer], RF-20 de la 021).
      */
     data class Create(
         val categoryId: String? = null,
         val type: MovementType? = null,
         val recurring: Proposal.MissingRecurring? = null,
+        val frequentTransfer: Proposal.MissingTransfer? = null,
     ) : MovementRoute
 
     /** Detalle de un movimiento del listado. */

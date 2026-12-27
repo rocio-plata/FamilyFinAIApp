@@ -33,6 +33,7 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodResult
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.ui.transfers.TransferPrefill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,8 @@ class MovementFormViewModel(
     private val onGone: () -> Unit = onClose,
     /** La persona tiene otra familia con la que transferir (RF-01 de la 021); cambia con [onOtherFamiliesChange]. */
     hasOtherFamilies: Boolean = false,
+    /** Transferencia frecuente que falta (RF-20 de la 021): el alta empieza en su formulario, con los datos de la última. */
+    frequentTransfer: Proposal.MissingTransfer? = null,
     newTransferId: () -> String = { UUID.randomUUID().toString() },
 ) : ViewModel() {
     private val familyCurrency: String? = currency?.takeIf { Money.isKnown(it) }
@@ -128,7 +131,8 @@ class MovementFormViewModel(
         initialFields.copy(
             hasOtherFamilies = hasOtherFamilies,
             // Una transferencia sugerida empieza en su formulario, también si ya no hay otra familia: allí se explica.
-            transfer = transferPrefill?.takeIf { prefill?.transfer != null }?.let { transferEntry(it.start) },
+            transfer = transferPrefill?.takeIf { prefill?.transfer != null }?.let { transferEntry(it.start) }
+                ?: frequentTransfer?.let { transferEntry(MovementDraft.blank(today)).copy(frequent = it) },
         ),
     )
 

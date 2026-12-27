@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
+import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
@@ -56,6 +58,7 @@ class MovementFormTransferTest {
         hasOtherFamilies: Boolean = true,
         movementId: String? = null,
         prefill: MovementPrefill? = null,
+        frequent: Proposal.MissingTransfer? = null,
     ): MovementFormViewModel {
         val categories = FakeCategories().apply { data.value = CategoriesData(listOf(food, salary)) }
         val methods = FakePaymentMethods().apply { data.value = PaymentMethodsData(listOf(card)) }
@@ -65,6 +68,7 @@ class MovementFormTransferTest {
             movementId = movementId,
             prefill = prefill,
             hasOtherFamilies = hasOtherFamilies,
+            frequentTransfer = frequent,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
@@ -180,5 +184,23 @@ class MovementFormTransferTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isSaving)
         assertNull(vm.uiState.value.transfer)
+    }
+
+    @Test
+    fun unaFrecuente_empiezaEnSuFormulario_yAlCambiarDeTipoSigueComoUnAltaNormal() = runTest {
+        val frequent = Proposal.MissingTransfer("k", "Arriendo", "Casa", "tr-old", Money(50_000, "CLP"), yesterday, 5)
+        val vm = create(frequent = frequent)
+        val first = vm.uiState.value.transfer!!
+        assertEquals(frequent, first.frequent)
+        assertNotEquals("Se registra otra, no la última", frequent.lastTransferId, first.transferId)
+
+        vm.onTransferLeave(first.draft.copy(title = "Otro"), MovementType.EXPENSE)
+        vm.onTransferSelect()
+        advanceUntilIdle()
+        with(vm.uiState.value.transfer!!) {
+            assertNull("Lo escrito no se sustituye por lo de la última", this.frequent)
+            assertEquals("Otro", draft.title)
+            assertEquals(first.transferId, transferId)
+        }
     }
 }

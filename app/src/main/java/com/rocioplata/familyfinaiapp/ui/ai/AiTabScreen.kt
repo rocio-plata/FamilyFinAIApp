@@ -37,6 +37,7 @@ fun AiTabScreen(
     modifier: Modifier = Modifier,
     onOpenAssistant: (() -> Unit)? = null,
     onRegisterRecurring: (Proposal.MissingRecurring) -> Unit = {},
+    onRegisterTransfer: (Proposal.MissingTransfer) -> Unit = {},
     onReviewBudgets: (Proposal.BudgetPlan) -> Unit = {},
     onReviewRecategorize: (Proposal.Recategorize) -> Unit = {},
 ) {
@@ -119,6 +120,7 @@ fun AiTabScreen(
             onOpenAssistant = onOpenAssistant,
             proposals = ProposalsActions(
                 onRegisterRecurring = onRegisterRecurring,
+                onRegisterTransfer = onRegisterTransfer,
                 onReviewBudgets = onReviewBudgets,
                 onReviewRecategorize = onReviewRecategorize,
                 onDismiss = proposalsViewModel::dismiss,

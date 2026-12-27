@@ -89,6 +89,7 @@ class AiTabContentTest {
                     onOpenAssistant = if (withAssistant) ({ calls += "assistant" }) else null,
                     proposals = ProposalsActions(
                         onRegisterRecurring = { calls += "register:${it.key}" },
+                        onRegisterTransfer = { calls += "transfer:${it.key}" },
                         onReviewBudgets = { calls += "budgets:${it.key}" },
                         onReviewRecategorize = { calls += "recategorize:${it.key}" },
                         onDismiss = { calls += "dismiss:$it" },
@@ -403,5 +404,20 @@ class AiTabContentTest {
         rule.onNodeWithContentDescription("Descartar la sugerencia «Transferencia a Casa»").performClick()
         tag("ai_tab_row_in").performClick()
         assertEquals(listOf("discard:out", "open:in"), calls)
+    }
+
+    @Test
+    fun propuestas_transferenciaFrecuente_diceDestinoMontoYDia() {
+        val transfer = Proposal.MissingTransfer(
+            "transfer|arriendo|f-2|2026-12", "Arriendo", "Casa", "tr-1", clp(50_000), java.time.LocalDate.of(2026, 11, 5), 5,
+        )
+        show(AiTabUiState(pending = AiPendingState.Empty), proposals = ProposalsUiState.Content(listOf(transfer), isStale = false))
+
+        scrollTo("ai_proposal_${transfer.key}")
+        cardText(transfer.key, "La transferencia «Arriendo» aún no está registrada este mes")
+        cardText(transfer.key, "Suele registrarse por ${clp(50_000).formatted()} a «Casa» cerca del día 5.")
+        rule.onNodeWithTag("ai_proposal_action").assertTextContains("Registrar").performClick()
+        rule.onNodeWithTag("ai_proposal_dismiss").performClick()
+        assertEquals(listOf("transfer:${transfer.key}", "dismiss:${transfer.key}"), calls)
     }
 }

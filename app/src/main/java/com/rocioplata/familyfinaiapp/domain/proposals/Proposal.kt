@@ -30,6 +30,21 @@ sealed interface Proposal {
         val usualDay: Int,
     ) : Proposal
 
+    /**
+     * Una transferencia a otra familia de la persona que se registró los 3 meses anteriores y este mes aún falta (RF-18 de la
+     * 021). Las dos partes de la última, [lastTransferId], se leen al registrarla (RF-20).
+     */
+    data class MissingTransfer(
+        override val key: String,
+        val title: String,
+        val counterpartFamilyName: String,
+        val lastTransferId: String,
+        val lastAmount: Money,
+        val lastDate: LocalDate,
+        /** Como en [MissingRecurring]. */
+        val usualDay: Int,
+    ) : Proposal
+
     /** Presupuestos propuestos para un mes que no tiene ninguno (RF-09), en el orden de las categorías. */
     data class BudgetPlan(
         override val key: String,

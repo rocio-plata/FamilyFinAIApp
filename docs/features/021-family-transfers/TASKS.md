@@ -17,8 +17,8 @@ para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un t
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
 **Estado (2026-12-27):** entrega A terminada y fusionada en los dos repositorios (T-01 a T-20), a falta de probar TalkBack
-con voz. De la entrega B está terminado el backend (T-21 a T-24), en la rama `feat/ai-transfers`, sin publicar. Faltan la
-app de la entrega B y la entrega C.
+con voz. Entrega B terminada (T-21 a T-28), con los pull requests abiertos, a falta del dictado con voz real. Entrega C
+terminada (T-29 a T-31), solo app, en la rama `feature/021-frequent-transfers`, que parte de la de la entrega B.
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -275,23 +275,28 @@ Rama `feat/ai-transfers`, desde `main` con la entrega A integrada. TDD.
 
 Solo app.
 
-- [ ] **T-29 · Detectar la transferencia frecuente que falta**
+- [x] **T-29 · Detectar la transferencia frecuente que falta**
   - **Cubre:** RF-18, RF-19 · CA-11, CA-28 · **Depende de:** T-18
   - **Alcance:** `Proposal.MissingTransfer` y `missingTransfers` en `ProposalsCalculator`: solo salidas con la otra familia accesible, mismas constantes de la 019 y clave con el mes.
   - **Validación:** `ProposalsCalculatorTest`: día 8 y día 9, 10 % justo y más, 2 de 3 meses, ya registrada, entrada, sin id de la otra familia y descartada.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. 7 tests nuevos en `ProposalsCalculatorTest`: día 8 y 9, 10 % justo y más, meses que faltan, ya registrada, entrada, sin id de la otra familia, separada, por destino y descartada. Las reglas comunes con el recurrente pasaron a `overdue`; los tests de la 019 siguen en verde.
 
-- [ ] **T-30 · Tarjeta y registro**
+- [x] **T-30 · Tarjeta y registro**
   - **Cubre:** RF-19, RF-20 · CA-28, CA-29 · **Depende de:** T-29, T-15
   - **Alcance:** tarjeta en `ProposalsSection`; alta desde la propuesta leyendo la última transferencia; `TransferPrefill.fromFrequent` con la fecha de hoy.
   - **Validación:** `TransferFormViewModelTest` (relleno, archivados vacíos, fallo de carga con «Reintentar»), `ProposalsViewModelTest`, `MainViewModelTest` e instrumentado de la sección.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. Tests nuevos: `TransferFormViewModelTest` (6: relleno con la fecha de hoy, archivados vacíos, fallo con «Reintentar», última ya eliminada, otra familia no elegible, descarte), `MovementFormTransferTest`, `ProposalsViewModelTest`, `MainViewModelTest` y `AiTabContentTest`. **Cambio respecto al alcance:** los datos se leen del backend al abrir, así que no hay `TransferPrefill.fromFrequent`: los rellena `TransferFormViewModel` desde `TransferEntry.frequent`. Se copian también las observaciones de la última (RF-20).
 
-- [ ] **T-31 · Prueba, documentación y regresión final**
+- [x] **T-31 · Prueba, documentación y regresión final**
   - **Cubre:** RF-08, RF-18 a RF-20 · CA-11, CA-28, CA-29 · **Depende de:** T-30
   - **Alcance:** 3 meses de transferencias registradas con fechas pasadas; registrar una y descartar otra; revisar desde la otra familia y la otra cuenta; `AGENTS.md`, `README.md` y `ROADMAP.md`.
   - **Validación:** resultado de cada criterio anotado aquí; suites completas y lint.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27, emulador `Medium_Phone_API_37.0` con el backend local, 9 transferencias de septiembre a noviembre y dos cuentas:
+    - **CA-11:** ninguna se propuso como gasto recurrente ni para cambiar de categoría.
+    - **CA-28:** el día 27 se proponen «Arriendo C» ($50.000, día 5) y «Mesada C» en la familia de origen; no la que varió un 50 %. Nada en la de destino, ni en la segunda cuenta, que solo está en el destino (el backend le envía la otra familia sin id). La cuota no cambió (15 de 30). Los días 8 y 9 y el 10 % justo, solo en los tests.
+    - **CA-29:** «Registrar» abre todo relleno con la fecha de hoy; atrás sin cambios no registra nada; al guardar quedan el gasto y el ingreso de $50.000, sale el aviso y la propuesta desaparece. La descartada no vuelve al reiniciar la app. En modo avión se ofrece «Reintentar», que funciona al recuperar la conexión. Lo archivado, solo en los tests.
+    - Suites: 2405 tests JVM sin fallos; `assembleDebug` y `lintDebug` correctos. Instrumentados: 832 en tres partes. Una parte se repitió entera porque su emulador dejó de responder (fallo de «System UI») y pasó (280); en otra falló una vez `goingToTheBackgroundAndBackKeepsEverything`, por un toque simulado que no se registró, y su clase pasó después 5 de 5 veces.
+    - Los datos de la prueba se eliminaron.
 
 ## Criterios y tareas
 
