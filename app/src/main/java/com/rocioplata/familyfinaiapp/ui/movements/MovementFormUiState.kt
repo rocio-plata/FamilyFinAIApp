@@ -82,6 +82,10 @@ data class MovementFormUiState(
     val amountPreview: Money? = null,
     /** Revisión de una sugerencia de IA (015): título y botón propios, badge, texto original y avisos. */
     val suggestion: SuggestionReview? = null,
+    /** El selector de tipo ofrece «Transferencia»: la persona tiene otra familia y es un alta a mano (RF-01 de la 021). */
+    val offersTransfer: Boolean = false,
+    /** Se eligió «Transferencia»: se muestra su formulario en lugar de este. */
+    val transfer: TransferEntry? = null,
 ) {
     val currencyMissing: Boolean get() = currency == null
 }

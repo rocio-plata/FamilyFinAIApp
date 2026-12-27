@@ -49,6 +49,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 import com.rocioplata.familyfinaiapp.ui.proposals.BudgetProposalScreen
 import com.rocioplata.familyfinaiapp.ui.proposals.RecategorizeScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
+import com.rocioplata.familyfinaiapp.ui.movements.TransferAccess
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
 import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
 import com.rocioplata.familyfinaiapp.domain.auth.SessionState
@@ -258,6 +259,12 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onInsufficientRole = viewModel::onInsufficientRole,
                     onCurrencyMismatch = viewModel::onInsufficientRole,
                     modifier = modifier,
+                    transferAccess = TransferAccess(
+                        family = family,
+                        otherFamilies = (uiState.families as FamiliesState.Content).families.filter { it.id != family.id },
+                        onSaved = viewModel::onTransferSaved,
+                        onAlreadyRegistered = viewModel::onTransferAlreadyRegistered,
+                    ),
                 )
                 route is MovementRoute.Detail -> MovementDetailScreen(
                     familyId = family.id,
@@ -456,6 +463,9 @@ fun MainScreenContent(
         is MainNotice.ProposalBudgetsCreated -> proposalBudgetsText(notice)
         is MainNotice.ProposalMovementsMoved ->
             pluralStringResource(R.plurals.main_notice_proposal_movements_moved, notice.moved, notice.moved)
+        is MainNotice.TransferSaved ->
+            stringResource(R.string.main_notice_transfer_saved, notice.familyName, notice.counterpartName)
+        MainNotice.TransferAlreadyRegistered -> stringResource(R.string.main_notice_transfer_already_registered)
         null -> null
     }
     // Se confirma al recibirlo y se muestra aparte: confirmarlo limpia el estado y recompone, lo que cancelaría un efecto

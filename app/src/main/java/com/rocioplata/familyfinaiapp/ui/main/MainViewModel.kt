@@ -193,6 +193,19 @@ class MainViewModel(
         }
     }
 
+    /** Se registró una transferencia desde «Nuevo movimiento» (021): se vuelve a la pestaña con las dos familias. */
+    fun onTransferSaved(familyName: String, counterpartName: String) =
+        closeCreateWith(MainNotice.TransferSaved(familyName, counterpartName))
+
+    /** La transferencia ya estaba registrada con los datos de un intento anterior (DT-02 de la 021). */
+    fun onTransferAlreadyRegistered() = closeCreateWith(MainNotice.TransferAlreadyRegistered)
+
+    private fun closeCreateWith(message: MainNotice) {
+        if (managementRoute.value?.route !is MovementRoute.Create) return
+        managementRoute.value = null
+        notice.value = message
+    }
+
     /** «Revisar y crear» en una propuesta de presupuestos de la pestaña «IA» (RF-10 de la 019). */
     fun openBudgetProposal(plan: Proposal.BudgetPlan) = openRoute(ProposalRoute.Budgets(plan))
 

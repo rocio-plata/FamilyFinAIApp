@@ -17,7 +17,7 @@ para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un t
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
 **Estado (2026-12-26):** backend de la entrega A (T-01 a T-07) terminado en la rama `feat/family-transfers` del backend,
-sin publicar. En la app está terminada la capa de datos (T-08 a T-11); faltan las pantallas (T-12 en adelante).
+sin publicar. En la app están terminados la capa de datos y el alta a mano (T-08 a T-15); faltan la consulta y la corrección (T-16 en adelante).
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -102,29 +102,29 @@ Rama `feature/021-family-transfers` de la app.
 
 ## Entrega A · App: formulario
 
-- [ ] **T-12 · Extraer las secciones del formulario**
+- [x] **T-12 · Extraer las secciones del formulario**
   - **Cubre:** RF-03 · CA-03 · **Depende de:** —
   - **Alcance:** mover a `MovementFormSections.kt` monto, concepto, categoría, medio, fecha y notas, recibiendo valores. **Sin cambios de comportamiento.**
   - **Validación:** los tests JVM e instrumentados del formulario pasan **sin modificarlos**.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. Secciones en `MovementFormSections.kt`, con un prefijo de etiqueta de test para poder tener una por familia. Sin modificar ningún test: 230 JVM de `ui.movements` y 51 instrumentados de `MovementFormContentTest`, 0 fallos.
 
-- [ ] **T-13 · Estado del formulario de transferencia**
+- [x] **T-13 · Estado del formulario de transferencia**
   - **Cubre:** RF-02 a RF-05 · CA-02, CA-03, CA-04, CA-06, CA-08, CA-19, CA-30 · **Depende de:** T-10, T-11
   - **Alcance:** `TransferFormUiState` y `TransferFormViewModel` para el alta: opciones por lado, otra familia, invertir, validación, guardado único, id estable, descarte y fallos por lado.
   - **Validación:** `TransferFormViewModelTest`: cada criterio; cambiar de familia durante una carga; doble pulsación; reintento con el mismo id; `TRANSFER_ALREADY_EXISTS` avisa, refresca y cierra (DT-02).
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `TransferFormViewModelTest`: 26 tests, 0 fallos, con datos distintos por familia. Con `TRANSFER_ALREADY_EXISTS` se refrescan, en las dos familias, los meses de todos los intentos, porque lo registrado puede tener la fecha de uno anterior.
 
-- [ ] **T-14 · Pantalla del formulario de transferencia**
+- [x] **T-14 · Pantalla del formulario de transferencia**
   - **Cubre:** RF-02 a RF-04 · CA-02, CA-04, CA-05, CA-20 · **Depende de:** T-12, T-13
   - **Alcance:** `TransferFormContent` y `TransferTexts`: los dos bloques con el nombre de su familia, selector con motivos, «Invertir», aviso de privacidad y carga o error por bloque.
   - **Validación:** instrumentado `TransferFormContentTest`: contenido, avisos por lado, semántica de los bloques y fuente al 200 %.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `TransferFormContentTest`: 12 instrumentados, 0 fallos, incluida la fuente al 200 % con nombres largos. En el emulador se vio que una caja con margen partía «Restaurantes»: los bloques ocupan todo el ancho y se separan con una línea. TalkBack no se ha probado a mano, solo la semántica (encabezados con la familia, motivo leído con la familia deshabilitada); queda para la validación final.
 
-- [ ] **T-15 · Pasar de «Nuevo movimiento» a «Transferencia»**
+- [x] **T-15 · Pasar de «Nuevo movimiento» a «Transferencia»**
   - **Cubre:** RF-01, RF-05 · CA-01, CA-06, CA-17 · **Depende de:** T-14
   - **Alcance:** opción en el selector, `MovementDraft` en los dos sentidos, familias desde `MainScreen`, aviso «Transferencia registrada en…» y clave del ViewModel.
   - **Validación:** `MovementFormViewModelTest` (qué se conserva en cada cambio de tipo y cuándo se ofrece), `MainViewModelTest` e instrumentado `TransferFormLifecycleTest` con `scenario.recreate()`.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `MovementFormTransferTest` (7 tests, en archivo propio en lugar de `MovementFormViewModelTest`), 3 en `MainViewModelTest`, 1 en `MovementFormContentTest` y `TransferFormLifecycleTest` (3 instrumentados: recrear, segundo plano y recrear durante el guardado). Con «Transferencia», el selector usa chips, porque tres segmentos cortarían la palabra. Recorrido en el emulador con el backend local: alta real de $12.345, comprobada por API (gasto en una familia e ingreso en la otra, con el mismo monto y fecha), aviso con las dos familias y total de Inicio al instante; avisos por familia al faltar las categorías; invertir; «Ingreso» y vuelta; sin conexión, aviso y datos conservados. La transferencia de prueba se eliminó. Cierre de la sección: 2338 tests JVM y 67 instrumentados del formulario, 0 fallos; `lintDebug` sin errores. La suite instrumentada completa queda para el cierre de la entrega.
 
 ## Entrega A · App: consulta y corrección
 

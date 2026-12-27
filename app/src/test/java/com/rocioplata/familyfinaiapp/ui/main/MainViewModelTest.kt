@@ -1337,6 +1337,43 @@ class MainViewModelTest {
         assertNull(vm.uiState.value.notice)
     }
 
+    // --- Transferencias entre familias (021, T-15) ---
+
+    @Test
+    fun transferencia_registradaVuelveALaPestanaDeOrigenConSuAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Movements)
+        vm.openMovementCreate()
+        advanceUntilIdle()
+        vm.onTransferSaved("Personal", "Casa")
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainDestination.Movements, vm.uiState.value.selectedTab)
+        assertEquals(MainNotice.TransferSaved("Personal", "Casa"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun transferencia_yaRegistradaCierraElAltaYAvisa() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openMovementCreate()
+        advanceUntilIdle()
+        vm.onTransferAlreadyRegistered()
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainNotice.TransferAlreadyRegistered, vm.uiState.value.notice)
+    }
+
+    @Test
+    fun transferencia_sinElAltaAbiertaNoHaceNada() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openMovementDetail("m-1")
+        advanceUntilIdle()
+        vm.onTransferSaved("Personal", "Casa")
+        advanceUntilIdle()
+        assertEquals(MovementRoute.Detail("m-1"), vm.route())
+        assertNull(vm.uiState.value.notice)
+    }
+
     // --- Gestión de familias (009, T-14) ---
 
     private val nueva = Family("f-3", "Nueva", FamilyRole.OWNER, "CLP", memberCount = 1)

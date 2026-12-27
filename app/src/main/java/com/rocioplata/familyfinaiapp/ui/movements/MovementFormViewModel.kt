@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 /**
  * Formulario de un movimiento: alta (RF-05 a RF-07, RF-14, RF-16) o, si se pasa [movementId], edición de uno
@@ -94,10 +95,17 @@ class MovementFormViewModel(
     private val onSaved: () -> Unit = onClose,
     /** [submit] dijo que lo que se revisaba ya no existe ([MovementSubmitResult.Gone]). Por defecto, igual que [onClose]. */
     private val onGone: () -> Unit = onClose,
+    /** La persona tiene otra familia con la que transferir (RF-01 de la 021); cambia con [onOtherFamiliesChange]. */
+    hasOtherFamilies: Boolean = false,
+    newTransferId: () -> String = { UUID.randomUUID().toString() },
 ) : ViewModel() {
     private val familyCurrency: String? = currency?.takeIf { Money.isKnown(it) }
     private val isEdit = movementId != null
     private val today: LocalDate = dates.today()
+
+    // Uno por formulario: cambiar de tipo y volver no permite registrar dos veces la misma transferencia (CA-08 de la 021).
+    private val transferId: String by lazy(newTransferId)
+    private var transferEntries = 0
 
     // Con lo que empieza un alta: lo que el descarte da por «sin cambios».
     private val initialFields: Fields = when {
@@ -113,7 +121,7 @@ class MovementFormViewModel(
         else -> Fields(type = initialType, categoryId = initialCategoryId, date = today)
     }
 
-    private val fields = MutableStateFlow(initialFields)
+    private val fields = MutableStateFlow(initialFields.copy(hasOtherFamilies = hasOtherFamilies))
 
     // Mes del movimiento al abrir la edición, para saber si el guardado lo mueve a otro mes.
     private var initialMonth: YearMonth? = null
@@ -168,6 +176,46 @@ class MovementFormViewModel(
             else it.copy(type = type, categoryId = null, tagId = null, errors = it.errors.copy(category = false))
         }
     }
+
+    /** Las familias de la persona cambiaron con el formulario abierto. */
+    fun onOtherFamiliesChange(hasOtherFamilies: Boolean) = fields.update { it.copy(hasOtherFamilies = hasOtherFamilies) }
+
+    /** «Transferencia» en el selector de tipo (RF-01 de la 021): su formulario empieza con lo ya escrito. */
+    fun onTransferSelect() {
+        edit {
+            if (!it.offersTransfer() || it.transfer != null) return@edit it
+            val draft = MovementDraft(
+                it.type, it.amountText, it.title, it.note, it.date, it.categoryId, it.tagId, it.paymentMethodId,
+            )
+            it.copy(transfer = TransferEntry(transferId, ++transferEntries, draft))
+        }
+    }
+
+    /**
+     * «Gasto» o «Ingreso» en el formulario de transferencia: se vuelve a este con lo escrito en él. La categoría de la
+     * familia activa se conserva si el tipo es el que ya tenía su parte.
+     */
+    fun onTransferLeave(draft: MovementDraft, type: MovementType) {
+        val sameType = draft.type == type
+        edit {
+            if (it.transfer == null) return@edit it
+            it.copy(
+                type = type,
+                amountText = draft.amountText,
+                title = draft.title,
+                note = draft.note,
+                date = draft.date,
+                categoryId = draft.categoryId.takeIf { sameType },
+                tagId = draft.tagId.takeIf { sameType },
+                paymentMethodId = draft.paymentMethodId,
+                errors = MovementFormErrors(),
+                transfer = null,
+            )
+        }
+    }
+
+    // Ni al editar, ni al revisar un recibo, ni en un recurrente propuesto.
+    private fun Fields.offersTransfer() = hasOtherFamilies && !isEdit && prefill == null
 
     fun onAmountChange(text: String) {
         edit { it.copy(amountText = MoneyInput.filter(text, fractionDigits(it.original)), errors = it.errors.copy(amount = null)) }
@@ -610,6 +658,8 @@ class MovementFormViewModel(
             isLoadingMovement = isEdit && original == null,
             savedPartially = fields.savedPartially,
             suggestion = prefill?.review,
+            offersTransfer = fields.offersTransfer(),
+            transfer = fields.transfer,
         )
     }
 
@@ -655,6 +705,9 @@ class MovementFormViewModel(
         /** El movimiento que se edita tal como está guardado (con lo ya guardado de un resultado parcial). */
         val original: Movement? = null,
         val savedPartially: Boolean = false,
+        val hasOtherFamilies: Boolean = false,
+        /** No nulo mientras se muestra el formulario de transferencia. */
+        val transfer: TransferEntry? = null,
     )
 
     private companion object {

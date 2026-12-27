@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -9,8 +10,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
+import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferFormScreen
+
+/**
+ * Lo que necesita «Nuevo movimiento» para ofrecer «Transferencia» (RF-01 de la 021): la familia activa y las demás de la
+ * persona, y qué pasa al terminar.
+ */
+data class TransferAccess(
+    val family: Family,
+    val otherFamilies: List<Family>,
+    val onSaved: (familyName: String, counterpartName: String) -> Unit,
+    val onAlreadyRegistered: () -> Unit,
+)
 
 /**
  * Entrada con estado del formulario de [familyId]: "Nuevo movimiento" o, con [movementId], "Editar movimiento". [viewModelKey] debe incluir la sesión,
@@ -42,6 +56,7 @@ fun MovementFormScreen(
     onSaved: () -> Unit = onClose,
     onGone: () -> Unit = onClose,
     onDiscardSuggestion: (() -> Unit)? = null,
+    transferAccess: TransferAccess? = null,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: MovementFormViewModel = viewModel(
@@ -66,11 +81,29 @@ fun MovementFormScreen(
                     submit = submit,
                     onSaved = onSaved,
                     onGone = onGone,
+                    hasOtherFamilies = transferAccess?.otherFamilies?.isNotEmpty() == true,
                 )
             }
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasOtherFamilies = transferAccess?.otherFamilies?.isNotEmpty() == true
+    LaunchedEffect(hasOtherFamilies) { viewModel.onOtherFamiliesChange(hasOtherFamilies) }
+
+    val transfer = state.transfer
+    if (transfer != null && transferAccess != null) {
+        TransferFormScreen(
+            access = transferAccess,
+            entry = transfer,
+            // Cada paso a «Transferencia» empieza desde lo escrito en ese momento.
+            viewModelKey = "$viewModelKey-transfer-${transfer.entry}",
+            onClose = onClose,
+            onTypeChange = viewModel::onTransferLeave,
+            onFamiliesOutdated = onInsufficientRole,
+            modifier = modifier,
+        )
+        return
+    }
 
     MovementFormContent(
         state = state,
@@ -95,5 +128,6 @@ fun MovementFormScreen(
         onNoticeConsumed = viewModel::consumeNotice,
         modifier = modifier,
         onDiscardSuggestion = onDiscardSuggestion,
+        onTransferSelect = viewModel::onTransferSelect,
     )
 }

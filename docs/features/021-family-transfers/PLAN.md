@@ -157,7 +157,7 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 <!-- Cómo se implementan los comportamientos aprobados en la spec.
 Referencia RF/CA y aplica las consideraciones relevantes de MOBILE_GUIDELINES.md. -->
 
-- **Gestión del estado de interfaz y navegación:** el tipo elegido y el borrador viven en `MovementFormViewModel`; el resto, en `TransferFormViewModel`, con clave `…-transfer-form-<familia>-<apertura>`. Guardar cierra la ruta con un aviso; una edición que cambia de mes cierra también el detalle, como en la 007.
+- **Gestión del estado de interfaz y navegación:** el tipo elegido y el borrador viven en `MovementFormViewModel`; el resto, en `TransferFormViewModel`, con la clave del formulario más `-transfer-<paso>`, para que cada paso a «Transferencia» empiece desde lo ya escrito; el id de la transferencia es del formulario y no cambia. Guardar cierra la ruta con un aviso; una edición que cambia de mes cierra también el detalle, como en la 007.
 - **Conservación y restauración del estado:** en los ViewModels: sobrevive a recrear y a segundo plano (CA-17). Al terminar el proceso se pierde, como en la 007.
 - **Ejecución, concurrencia y cancelación de operaciones:** `compareAndSet` del indicador antes de lanzar el guardado. Mientras se guarda, el formulario no cambia. Una respuesta de otra sesión se descarta por época.
 - **Errores, reintentos y prevención de duplicados:** el id se conserva mientras el formulario siga abierto, así que reintentar lo mismo devuelve la misma transferencia (CA-08).
