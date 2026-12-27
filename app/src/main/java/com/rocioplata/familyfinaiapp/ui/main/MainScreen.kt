@@ -49,6 +49,8 @@ import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 import com.rocioplata.familyfinaiapp.ui.proposals.BudgetProposalScreen
 import com.rocioplata.familyfinaiapp.ui.proposals.RecategorizeScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
+import com.rocioplata.familyfinaiapp.ui.movements.TransferAccess
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferEditScreen
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
 import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
 import com.rocioplata.familyfinaiapp.domain.auth.SessionState
@@ -258,14 +260,27 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onInsufficientRole = viewModel::onInsufficientRole,
                     onCurrencyMismatch = viewModel::onInsufficientRole,
                     modifier = modifier,
+                    transferAccess = TransferAccess(
+                        family = family,
+                        otherFamilies = (uiState.families as FamiliesState.Content).families.filter { it.id != family.id },
+                        onSaved = viewModel::onTransferSaved,
+                        onAlreadyRegistered = viewModel::onTransferAlreadyRegistered,
+                    ),
                 )
                 route is MovementRoute.Detail -> MovementDetailScreen(
                     familyId = family.id,
+                    familyName = family.name,
                     movementId = route.movementId,
                     currentUserId = (session as? SessionState.SignedIn)?.userId,
                     viewModelKey = "${viewModelKey ?: "main"}-movement-detail-${family.id}-${uiState.managementRouteInstance}",
                     onClose = viewModel::managementBack,
-                    onEdit = { viewModel.openMovementEdit(route.movementId) },
+                    onEdit = { transferId ->
+                        if (transferId == null) {
+                            viewModel.openMovementEdit(route.movementId)
+                        } else {
+                            viewModel.openTransferEdit(route.movementId, transferId)
+                        }
+                    },
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = modifier,
                 )
@@ -279,6 +294,16 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onCurrencyMismatch = viewModel::onInsufficientRole,
                     movementId = route.movementId,
                     onMovedToAnotherMonth = viewModel::closeManagement,
+                    modifier = modifier,
+                )
+                route is MovementRoute.EditTransfer -> TransferEditScreen(
+                    family = family,
+                    movementId = route.movementId,
+                    transferId = route.transferId,
+                    viewModelKey = "${viewModelKey ?: "main"}-transfer-edit-${family.id}-${uiState.managementRouteInstance}",
+                    onClose = viewModel::managementBack,
+                    onMovedToAnotherMonth = viewModel::closeManagement,
+                    onFamiliesOutdated = viewModel::onInsufficientRole,
                     modifier = modifier,
                 )
                 route is MovementRoute.AiText -> AiTextScreen(
@@ -456,6 +481,9 @@ fun MainScreenContent(
         is MainNotice.ProposalBudgetsCreated -> proposalBudgetsText(notice)
         is MainNotice.ProposalMovementsMoved ->
             pluralStringResource(R.plurals.main_notice_proposal_movements_moved, notice.moved, notice.moved)
+        is MainNotice.TransferSaved ->
+            stringResource(R.string.main_notice_transfer_saved, notice.familyName, notice.counterpartName)
+        MainNotice.TransferAlreadyRegistered -> stringResource(R.string.main_notice_transfer_already_registered)
         null -> null
     }
     // Se confirma al recibirlo y se muestra aparte: confirmarlo limpia el estado y recompone, lo que cancelaría un efecto

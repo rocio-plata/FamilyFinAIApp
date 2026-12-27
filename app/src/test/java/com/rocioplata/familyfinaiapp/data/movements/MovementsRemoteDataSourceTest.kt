@@ -11,6 +11,8 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.MonthBounds
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
 import com.rocioplata.familyfinaiapp.domain.movements.NoteUpdate
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -178,6 +180,47 @@ class MovementsRemoteDataSourceTest {
         val source = source(reply(HttpStatusCode.OK, "[${movementJson(type = "INCOME")}]"))
 
         assertEquals(MovementType.INCOME, source.movements("f-1", bounds).value().single().type)
+    }
+
+    private fun withTransfer(transfer: String) = movementJson().dropLast(1) + ""","transfer":$transfer}"""
+
+    @Test
+    fun listado_parteDeUnaTransferencia_leeSusDatos() = runTest {
+        val transfer = """{"id":"tr-1","direction":"IN","counterpartFamilyName":"Personal","counterpartFamilyId":null,
+            |"linked":true,"canManage":false}""".trimMargin()
+        val source = source(reply(HttpStatusCode.OK, "[${withTransfer(transfer)}]"))
+
+        assertEquals(
+            TransferLink("tr-1", TransferDirection.IN, "Personal", null, linked = true, canManage = false),
+            source.movements("f-1", bounds).value().single().transfer,
+        )
+    }
+
+    @Test
+    fun listado_sinTransferencia_quedaNula() = runTest {
+        val source = source(reply(HttpStatusCode.OK, "[${movementJson()},${withTransfer("null")}]"))
+
+        assertEquals(listOf(null, null), source.movements("f-1", bounds).value().map { it.transfer })
+    }
+
+    @Test
+    fun listado_sentidoDeTransferenciaDesconocido_esInvalidData() = runTest {
+        val transfer = """{"id":"tr-1","direction":"OTRO","counterpartFamilyName":"X","linked":true,"canManage":true}"""
+        val source = source(reply(HttpStatusCode.OK, "[${withTransfer(transfer)}]"))
+
+        assertEquals(MovementFailure.InvalidData, source.movements("f-1", bounds).failure())
+    }
+
+    @Test
+    fun cambiarUnaParteUnida_esBelongsToTransfer() = runTest {
+        val source = source(reply(HttpStatusCode.Conflict, errorBody("FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER")))
+
+        assertEquals(MovementFailure.BelongsToTransfer, source.deleteMovement("f-1", "i-1").failure())
+        assertEquals(
+            MovementFailure.BelongsToTransfer,
+            source.updateMovement("f-1", "i-1", MovementChanges(title = "x")).failure(),
+        )
+        assertEquals(MovementFailure.BelongsToTransfer, source.reclassifyMovement("f-1", "i-1", "c-2", null).failure())
     }
 
     @Test

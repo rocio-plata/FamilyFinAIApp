@@ -3,6 +3,7 @@ package com.rocioplata.familyfinaiapp.ui.movements
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import java.time.LocalDate
 
 /**
@@ -41,5 +42,17 @@ sealed interface MovementDetailUiState {
         val isDeleting: Boolean,
         /** Último fallo al eliminar, para avisar; [MovementDetailViewModel.consumeNotice] lo quita. */
         val notice: MovementFailure?,
-    ) : MovementDetailUiState
+        /** Nulo si no es parte de una transferencia entre familias (RF-06 de la 021). */
+        val transfer: TransferLink? = null,
+        /** El backend dijo que la persona ya no pertenece a las dos familias; [MovementDetailViewModel.consumeNotice] lo quita. */
+        val transferNotManageable: Boolean = false,
+    ) : MovementDetailUiState {
+        /** Editar y eliminar afectan a las dos familias (RF-09, RF-10 de la 021); separada, es un movimiento más (RF-12). */
+        val isLinkedTransfer: Boolean get() = transfer?.linked == true
+
+        /** Falso si solo se pertenece a una de las dos familias de la transferencia (RF-11 de la 021). */
+        val canChange: Boolean get() = transfer.canBeChanged()
+    }
 }
+
+internal fun TransferLink?.canBeChanged(): Boolean = this == null || !linked || canManage

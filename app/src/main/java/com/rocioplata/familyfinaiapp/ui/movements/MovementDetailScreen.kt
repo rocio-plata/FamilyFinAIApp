@@ -14,16 +14,17 @@ import com.rocioplata.familyfinaiapp.FamilyFinApp
  * Entrada con estado del detalle del movimiento [movementId] de [familyId]. [viewModelKey] debe incluir la
  * sesión, la familia, el movimiento y la apertura de la ruta: así abrir otro detalle nunca reutiliza el
  * estado de éste, y volver de la edición al mismo detalle sí lo conserva. [onClose] se llama al eliminar y al
- * volver al listado; [onEdit] abre la edición del movimiento.
+ * volver al listado; [onEdit] abre la edición del movimiento o, con el id de una transferencia, la de sus dos partes.
  */
 @Composable
 fun MovementDetailScreen(
     familyId: String,
+    familyName: String,
     movementId: String,
     currentUserId: String?,
     viewModelKey: String,
     onClose: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (transferId: String?) -> Unit,
     onInsufficientRole: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -34,6 +35,7 @@ fun MovementDetailScreen(
             initializer {
                 MovementDetailViewModel(
                     movements = container.movementsRepository,
+                    transfers = container.transfersRepository,
                     categories = container.categoriesRepository,
                     paymentMethods = container.paymentMethodsRepository,
                     members = container.membersRepository,
@@ -50,8 +52,12 @@ fun MovementDetailScreen(
 
     MovementDetailContent(
         state = state,
+        familyName = familyName,
         onBack = viewModel::requestClose,
-        onEdit = onEdit,
+        onEdit = {
+            val content = state as? MovementDetailUiState.Content
+            onEdit(content?.transfer?.takeIf { content.isLinkedTransfer }?.id)
+        },
         onDelete = viewModel::requestDelete,
         onConfirmDelete = viewModel::confirmDelete,
         onCancelDelete = viewModel::cancelDelete,

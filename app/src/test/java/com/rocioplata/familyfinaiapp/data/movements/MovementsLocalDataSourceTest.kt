@@ -7,6 +7,8 @@ import com.rocioplata.familyfinaiapp.data.header.Cached
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -66,6 +68,31 @@ class MovementsLocalDataSourceTest {
         source.save("f-1", november, "u-1", 1_000L, movements)
 
         assertEquals(Cached("u-1", 1_000L, movements), source.read("f-1", november))
+    }
+
+    @Test
+    fun transferencia_seGuardaYSeLee() = runTest {
+        val source = MovementsLocalDataSource(newStore())
+        val links = listOf(
+            TransferLink("tr-1", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true),
+            TransferLink("tr-2", TransferDirection.IN, "Otra", null, linked = false, canManage = true),
+        )
+        val parts = movements.zip(links) { movement, link -> movement.copy(transfer = link) }
+
+        source.save("f-1", november, "u-1", 1L, parts)
+
+        assertEquals(parts, source.read("f-1", november)?.value)
+    }
+
+    @Test
+    fun copiaAnteriorALasTransferencias_seLeeComoMovimientosNormales() = runTest {
+        val store = newStore()
+        val old = """{"schemaVersion":1,"userId":"u-1","savedAtMillis":5,"value":[{"id":"i-1","type":"EXPENSE",
+            |"amountMinor":25990,"currency":"CLP","categoryId":"c-1","tagId":"t-1","paymentMethodId":"m-1","title":"Súper",
+            |"note":"nota","date":"2026-11-10","recordedBy":"u-1","createdAtMillis":1794323100123}]}""".trimMargin()
+        store.edit { it[stringPreferencesKey("movements_f-1_2026-11")] = old }
+
+        assertEquals(Cached("u-1", 5L, movements.take(1)), MovementsLocalDataSource(store).read("f-1", november))
     }
 
     @Test

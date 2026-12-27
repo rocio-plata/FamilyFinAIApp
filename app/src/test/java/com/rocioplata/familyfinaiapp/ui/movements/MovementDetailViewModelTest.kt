@@ -13,9 +13,16 @@ import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferChanges
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferResult
+import com.rocioplata.familyfinaiapp.domain.transfers.TransfersRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,9 +76,22 @@ class MovementDetailViewModelTest {
         val vm: MovementDetailViewModel,
         val closed: () -> Int,
         val insufficientRole: () -> Int,
+        val transfers: FakeTransferDeletion,
     ) {
         val state get() = vm.uiState.value
         val content get() = state as MovementDetailUiState.Content
+    }
+
+    private class FakeTransferDeletion : TransfersRepository {
+        val deleted = mutableListOf<Pair<String, String>>()
+        var result: TransferResult<Unit> = TransferResult.Success(Unit)
+        override suspend fun deleteTransfer(familyId: String, transferId: String): TransferResult<Unit> {
+            deleted += familyId to transferId
+            return result
+        }
+        override suspend fun createTransfer(familyId: String, transfer: NewTransfer) = error("No se usa")
+        override suspend fun transfer(familyId: String, transferId: String) = error("No se usa")
+        override suspend fun editTransfer(familyId: String, transferId: String, changes: TransferChanges) = error("No se usa")
     }
 
     private fun TestScope.create(
@@ -86,15 +106,16 @@ class MovementDetailViewModelTest {
         val members = FakeMembers().apply { data.value = FamilyMembersData(listOf(rocio, luis)) }
         configure(movements, categories, paymentMethods, members)
         if (emit) movements.detail.tryEmit(movement)
+        val transfers = FakeTransferDeletion()
         var closed = 0
         var insufficient = 0
         val vm = MovementDetailViewModel(
-            movements, categories, paymentMethods, members, "f-1", "m-1", currentUserId,
+            movements, transfers, categories, paymentMethods, members, "f-1", "m-1", currentUserId,
             onClose = { closed++ }, onInsufficientRole = { insufficient++ },
         )
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
-        return Rig(movements, categories, paymentMethods, members, vm, { closed }, { insufficient })
+        return Rig(movements, categories, paymentMethods, members, vm, { closed }, { insufficient }, transfers)
     }
 
     // --- Datos resueltos (CA-10, CA-24) ---
@@ -409,5 +430,104 @@ class MovementDetailViewModelTest {
         advanceUntilIdle()
 
         assertTrue(rig.movements.deleted.isEmpty())
+    }
+
+    // --- Transferencias entre familias (021: CA-14, CA-15, CA-16, CA-18) ---
+
+    private fun part(linked: Boolean = true, canManage: Boolean = true) = movement.copy(
+        transfer = TransferLink("tr-1", TransferDirection.OUT, "Casa", "f-2".takeIf { canManage }, linked, canManage),
+    )
+
+    @Test
+    fun transferenciaVinculada_seEliminaEnteraYNoComoMovimiento() = runTest {
+        val rig = create(part())
+        assertTrue(rig.content.isLinkedTransfer && rig.content.canChange)
+
+        rig.vm.requestDelete()
+        advanceUntilIdle()
+        assertTrue(rig.content.confirmingDelete)
+        rig.vm.cancelDelete()
+        advanceUntilIdle()
+        assertTrue(rig.transfers.deleted.isEmpty())
+
+        rig.vm.requestDelete()
+        rig.vm.confirmDelete()
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertEquals(listOf("f-1" to "tr-1"), rig.transfers.deleted)
+        assertTrue(rig.movements.deleted.isEmpty())
+        assertEquals(1, rig.closed())
+    }
+
+    @Test
+    fun transferenciaDeLaQueSoloSeVeUnaParte_noSePuedeEliminar() = runTest {
+        val rig = create(part(canManage = false))
+        assertFalse(rig.content.canChange)
+
+        rig.vm.requestDelete()
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertFalse(rig.content.confirmingDelete)
+        assertTrue(rig.transfers.deleted.isEmpty() && rig.movements.deleted.isEmpty())
+    }
+
+    @Test
+    fun siSePierdeElPermisoConLaConfirmacionAbierta_noSeElimina() = runTest {
+        val rig = create(part())
+        rig.vm.requestDelete()
+        rig.movements.detail.tryEmit(part(canManage = false))
+        advanceUntilIdle()
+
+        assertFalse(rig.content.confirmingDelete)
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertTrue(rig.transfers.deleted.isEmpty())
+    }
+
+    @Test
+    fun transferenciaSeparada_seEliminaComoUnMovimientoNormal() = runTest {
+        val rig = create(part(linked = false, canManage = false))
+        assertTrue(rig.content.canChange)
+        assertEquals("Casa", rig.content.transfer?.counterpartFamilyName)
+
+        rig.vm.requestDelete()
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertTrue(rig.transfers.deleted.isEmpty())
+        assertEquals(1, rig.movements.deleted.size)
+        assertEquals(1, rig.closed())
+    }
+
+    private fun TestScope.deleteTransferFailing(failure: TransferFailure): Rig = create(part()).also {
+        it.transfers.result = TransferResult.Failure(failure)
+        it.vm.requestDelete()
+        it.vm.confirmDelete()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun fallosAlEliminarLaTransferencia() = runTest {
+        val offline = deleteTransferFailing(TransferFailure.Movement(MovementFailure.Offline))
+        assertEquals(MovementFailure.Offline, offline.content.notice)
+        assertEquals(0, offline.closed())
+
+        val gone = deleteTransferFailing(TransferFailure.NotFound)
+        assertEquals(MovementDetailUiState.Gone, gone.state)
+        assertEquals(listOf(YearMonth.of(2026, 11)), gone.movements.refreshed)
+
+        val notManageable = deleteTransferFailing(TransferFailure.NotManageable)
+        assertTrue(notManageable.content.transferNotManageable)
+        assertEquals(listOf(YearMonth.of(2026, 11)), notManageable.movements.refreshed)
+        assertEquals(1, notManageable.insufficientRole())
+        notManageable.vm.consumeNotice()
+        advanceUntilIdle()
+        assertFalse(notManageable.content.transferNotManageable)
+    }
+
+    @Test
+    fun siLaCopiaLocalNoSabiaQueEraUnaTransferencia_seRefresca() = runTest {
+        val rig = deleteFailing(MovementFailure.BelongsToTransfer)
+        assertEquals(MovementFailure.BelongsToTransfer, rig.content.notice)
+        assertEquals(listOf(YearMonth.of(2026, 11)), rig.movements.refreshed)
     }
 }

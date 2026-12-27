@@ -28,6 +28,7 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.categories.ColorUpdate
 import com.rocioplata.familyfinaiapp.domain.categories.IconUpdate
 import com.rocioplata.familyfinaiapp.domain.money.Money
+import com.rocioplata.familyfinaiapp.domain.movements.ChangeMark
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementChanges
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -173,6 +174,9 @@ class BudgetsFormsTest {
         override suspend fun editMovement(familyId: String, movementId: String, changes: MovementChanges) =
             error("No se usa")
         override suspend fun deleteMovement(familyId: String, movementId: String) = error("No se usa")
+        override suspend fun changeMark() = error("No se usa")
+        override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) = error("No se usa")
+        override suspend fun removeTransfer(transferId: String, mark: ChangeMark) = error("No se usa")
         override suspend fun lastUsedPaymentMethodId(familyId: String): String? = null
         override suspend fun clear() = Unit
         override suspend fun retainFamilies(familyIds: Set<String>) = Unit

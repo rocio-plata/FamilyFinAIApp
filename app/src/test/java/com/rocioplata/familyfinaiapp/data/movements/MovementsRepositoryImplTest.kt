@@ -14,6 +14,8 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementResult
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsData
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.session.Session
 import com.rocioplata.familyfinaiapp.session.SessionFailure
 import com.rocioplata.familyfinaiapp.session.SessionProvider
@@ -938,5 +940,89 @@ class MovementsRepositoryImplTest {
         env.session.failure = null
         assertNull(env.local.read("f-1", november))
         assertNull(env.repository.lastUsedPaymentMethodId("f-1"))
+    }
+
+    // --- Partes de una transferencia, cambiadas fuera de este repositorio (021) ---
+
+    private fun link(direction: TransferDirection, counterpartId: String) =
+        TransferLink("tr-1", direction, "Otra", counterpartId, linked = true, canManage = true)
+
+    private val outPart = confirmed.copy(id = "out", transfer = link(TransferDirection.OUT, "f-2"))
+    private val inPart = confirmed.copy(id = "in", transfer = link(TransferDirection.IN, "f-1"))
+
+    private suspend fun TestScope.loadedInBoth(): Env {
+        val env = loaded()
+        env.local.save("f-2", november, "u-1", now - 3.hours.inWholeMilliseconds, emptyList())
+        env.repository.movements("f-2", november).first()
+        return env
+    }
+
+    private suspend fun Env.ids(familyId: String, month: YearMonth = november) =
+        repository.movements(familyId, month).first().movements?.map { it.id }
+
+    @Test
+    fun aplicarExternos_llegaALasDosFamiliasYNoCambiaElUltimoMedio() = runTest {
+        val env = loadedInBoth()
+        env.local.saveLastUsedPaymentMethodId("u-1", "f-1", "m-1")
+
+        env.repository.applyExternal(mapOf("f-1" to outPart, "f-2" to inPart), env.repository.changeMark())
+
+        assertEquals(listOf("c", "b", "out", "a"), env.ids("f-1"))
+        assertEquals(listOf(inPart), env.repository.movements("f-2", november).first().movements)
+        val cached = env.local.read("f-2", november)
+        assertEquals(listOf(inPart), cached?.value)
+        assertEquals(now - 3.hours.inWholeMilliseconds, cached?.savedAtMillis)
+        assertEquals("m-1", env.repository.lastUsedPaymentMethodId("f-1"))
+        assertNull(env.repository.lastUsedPaymentMethodId("f-2"))
+        assertEquals(0, env.backend.calls.get())
+    }
+
+    @Test
+    fun aplicarExternos_conOtroMes_losMueveSiEstaCargadoYSiNoLosQuita() = runTest {
+        val env = loadedInBoth()
+        env.local.save("f-1", october, "u-1", now, emptyList())
+        env.repository.movements("f-1", october).first()
+        val mark = env.repository.changeMark()
+        env.repository.applyExternal(mapOf("f-1" to outPart, "f-2" to inPart), mark)
+
+        val day = LocalDate.of(2026, 10, 3)
+        env.repository.applyExternal(mapOf("f-1" to outPart.copy(date = day), "f-2" to inPart.copy(date = day)), mark)
+
+        assertEquals(listOf("c", "b", "a"), env.ids("f-1"))
+        assertEquals(listOf("out"), env.ids("f-1", october))
+        assertEquals(emptyList<String>(), env.ids("f-2"))
+        assertNull(env.ids("f-2", october))
+    }
+
+    @Test
+    fun quitarTransferencia_quitaSoloSusDosPartes() = runTest {
+        val env = loadedInBoth()
+        val mark = env.repository.changeMark()
+        env.repository.applyExternal(mapOf("f-1" to outPart, "f-2" to inPart), mark)
+
+        env.repository.removeTransfer("tr-1", mark)
+
+        assertEquals(ordered, env.novemberList())
+        assertEquals(emptyList<String>(), env.ids("f-2"))
+        assertEquals(ordered, env.local.read("f-1", november)?.value)
+        assertEquals(emptyList<Movement>(), env.local.read("f-2", november)?.value)
+    }
+
+    @Test
+    fun cambiosExternos_deUnaSesionYaTerminada_noSeAplican() = runTest {
+        val env = loaded()
+        val mark = env.repository.changeMark()
+        env.repository.clear()
+        // Otra persona entra y carga su propio mes antes de que llegue la respuesta anterior.
+        val kept = outPart.copy(id = "propio")
+        env.session.userId = "u-2"
+        env.local.save("f-1", november, "u-2", now, listOf(kept))
+        env.repository.movements("f-1", november).first()
+
+        env.repository.applyExternal(mapOf("f-1" to outPart), mark)
+        env.repository.removeTransfer("tr-1", mark)
+
+        assertEquals(listOf(kept), env.novemberList())
+        assertEquals(listOf(kept), env.local.read("f-1", november)?.value)
     }
 }

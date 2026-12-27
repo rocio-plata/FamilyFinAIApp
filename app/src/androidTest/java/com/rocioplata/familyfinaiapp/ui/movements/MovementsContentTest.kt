@@ -41,6 +41,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -399,6 +401,24 @@ class MovementsContentTest {
         restoration.emulateSavedInstanceStateRestore()
 
         composeTestRule.onNodeWithTag("movements_filter_EXPENSES").assertIsSelected()
+    }
+
+    // --- Transferencias entre familias (021: CA-09, CA-21) ---
+
+    @Test
+    fun aTransferIsNamedInItsRowAndReadWithIt() {
+        val out = TransferLink("tr-1", TransferDirection.OUT, "Casa", null, linked = true, canManage = false)
+        val incoming = sueldoRow.copy(transfer = out.copy(direction = TransferDirection.IN, counterpartFamilyName = "Personal"))
+        val former = exRow.copy(transfer = out.copy(linked = false))
+        show(state(content(groups = listOf(DayGroup(nov.atDay(15), clp(1_129_100), listOf(superRow, incoming, former))))))
+
+        composeTestRule.onNodeWithTag("movement_row_m-sueldo")
+            .assert(hasContentDescription("Transferencia desde Personal", substring = true))
+            .assert(hasContentDescription("Carlos Mendoza", substring = true))
+        composeTestRule.onNodeWithTag("movement_row_m-ex")
+            .assert(hasContentDescription("Transferencia a Casa", substring = true))
+            .assert(hasContentDescription("Ex-miembro", substring = true))
+        composeTestRule.onNodeWithTag("movement_row_transfer_m-super", useUnmergedTree = true).assertDoesNotExist()
     }
 }
 

@@ -26,6 +26,8 @@ import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -78,6 +80,7 @@ class MovementDetailContentTest {
                     onConfirmDelete = { calls.confirm++ },
                     onCancelDelete = { calls.cancel++ },
                     onNoticeConsumed = { calls.noticeConsumed++ },
+                    familyName = "Personal",
                 )
             }
         }
@@ -343,5 +346,60 @@ class MovementDetailContentTest {
         tag("movement_detail_edit").assertHeightIsAtLeast(48.dp)
         tag("movement_detail_delete").assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag("movement_detail_back").assertHeightIsAtLeast(40.dp)
+    }
+
+    // --- Transferencias entre familias (021: CA-09, CA-14, CA-15, CA-16) ---
+
+    private fun transfer(linked: Boolean = true, canManage: Boolean = true, confirming: Boolean = false) =
+        content(confirmingDelete = confirming)
+            .copy(transfer = TransferLink("tr-1", TransferDirection.OUT, "Casa", null, linked, canManage))
+
+    @Test
+    fun aLinkedTransferNamesBothFamiliesAndOffersItsActions() {
+        val calls = show(transfer())
+
+        tag("movement_detail_transfer").assertTextContains("Transferencia a Casa")
+            .assertTextContains("Es una transferencia entre familias: editarla o eliminarla afecta a Personal y a Casa.")
+        tag("movement_detail_edit").assertTextContains("Editar transferencia").performClick()
+        tag("movement_detail_delete").assertTextContains("Eliminar transferencia").performClick()
+        assertEquals(1 to 1, calls.edit to calls.delete)
+    }
+
+    @Test
+    fun aTransferThatCannotBeManagedExplainsWhyAndHasNoActions() {
+        show(transfer(canManage = false))
+
+        tag("movement_detail_transfer").assertTextContains("Transferencia a Casa")
+            .assertTextContains("no perteneces a las dos familias", substring = true)
+        composeTestRule.onNodeWithTag("movement_detail_edit").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("movement_detail_delete").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSeparatedTransferKeepsItsNameAndIsChangedAsANormalMovement() {
+        show(transfer(linked = false, canManage = false, confirming = true))
+
+        tag("movement_detail_transfer").assertTextContains("Transferencia a Casa")
+            .assertTextContains("solo en Personal", substring = true)
+        tag("movement_detail_edit").assertTextContains("Editar movimiento")
+        composeTestRule.onNodeWithText("¿Eliminar el movimiento?").assertExists()
+    }
+
+    @Test
+    fun deletingATransferWarnsAboutBothFamilies() {
+        val calls = show(transfer(confirming = true))
+
+        composeTestRule.onNodeWithText("¿Eliminar la transferencia?").assertExists()
+        composeTestRule.onNodeWithText("Se eliminará en las dos familias: Personal y Casa. Esta acción no se puede deshacer.")
+            .assertExists()
+        composeTestRule.onNodeWithTag("movement_detail_delete_cancel").performClick()
+        assertEquals(1 to 0, calls.cancel to calls.confirm)
+    }
+
+    @Test
+    fun losingTheRightToManageATransferIsAnnounced() {
+        val calls = show(transfer().copy(transferNotManageable = true))
+        composeTestRule.onNodeWithText("Ya no puedes cambiar esta transferencia", substring = true).assertExists()
+        assertEquals(1, calls.noticeConsumed)
     }
 }

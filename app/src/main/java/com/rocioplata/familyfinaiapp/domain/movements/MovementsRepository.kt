@@ -3,6 +3,9 @@ package com.rocioplata.familyfinaiapp.domain.movements
 import kotlinx.coroutines.flow.Flow
 import java.time.YearMonth
 
+/** Ver [MovementsRepository.changeMark]. */
+data class ChangeMark(val epoch: Int)
+
 interface MovementsRepository {
     /**
      * Datos vigentes de un mes de la familia: caché válida y, tras cada refresco o cambio correcto, los del
@@ -28,6 +31,19 @@ interface MovementsRepository {
      * pago como el último usado. Sin sesión, o si se borró todo mientras tanto, no hace nada.
      */
     suspend fun recordCreated(familyId: String, movement: Movement)
+
+    /** Marca que se toma antes de una llamada para no aplicar su resultado si la sesión termina mientras tanto. */
+    suspend fun changeMark(): ChangeMark
+
+    /**
+     * Incorpora movimientos creados o editados fuera de este repositorio (las partes de una transferencia, 021), por
+     * familia y todos a la vez: cada uno reemplaza al que tenga su id y se coloca en el mes de su fecha, si está cargado.
+     * No cambia el último medio de pago usado. Si se borró todo después de [mark], no hace nada.
+     */
+    suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark)
+
+    /** Quita de los meses cargados las dos partes de una transferencia eliminada, con la misma regla de [mark]. */
+    suspend fun removeTransfer(transferId: String, mark: ChangeMark)
 
     /**
      * Guarda solo lo modificado: primero los datos y después la categoría (RF-10). Una edición sin cambios no

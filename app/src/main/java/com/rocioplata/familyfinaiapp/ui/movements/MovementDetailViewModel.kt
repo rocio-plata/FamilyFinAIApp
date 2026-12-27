@@ -15,6 +15,9 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferResult
+import com.rocioplata.familyfinaiapp.domain.transfers.TransfersRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,10 +34,12 @@ import java.time.YearMonth
  * (el backend no tiene consulta individual, BG-06) y lo resuelve con categorías, etiquetas, medios de pago
  * (también archivados) y miembros. Se crea con una clave de la ruta, así que abrir otro detalle nunca
  * reutiliza el estado de éste. Una sola operación de eliminar a la vez (CA-18): `isDeleting` se fija antes
- * de lanzar la corrutina.
+ * de lanzar la corrutina. La parte de una transferencia que sigue unida se elimina en las dos familias a la vez (RF-10 de
+ * la 021).
  */
 class MovementDetailViewModel(
     private val movements: MovementsRepository,
+    private val transfers: TransfersRepository,
     private val categories: CategoriesRepository,
     private val paymentMethods: PaymentMethodsRepository,
     private val members: FamilyMembersRepository,
@@ -50,8 +55,8 @@ class MovementDetailViewModel(
     private val ops = MutableStateFlow(Ops())
     private var closed = false
 
-    // Mes del último valor conocido del movimiento: es el que se refresca si el backend dice que ya no existe.
-    private var lastKnownMonth: YearMonth? = null
+    // Último valor conocido: dice si se elimina el movimiento o la transferencia, y qué mes se refresca tras un rechazo.
+    private var lastKnown: Movement? = null
 
     private val catalogs = combine(
         categories.categories(familyId),
@@ -74,13 +79,16 @@ class MovementDetailViewModel(
         // Si el movimiento desaparece (otro dispositivo, un refresco) ya no se puede eliminar ni mostrar.
         viewModelScope.launch {
             movements.movement(familyId, movementId).collect { movement ->
-                if (movement == null) ops.update { it.copy(gone = true) }
+                if (movement == null) ops.update { it.copy(gone = true) } else lastKnown = movement
             }
         }
     }
 
     /** Pide confirmación para eliminar (RF-11). Ignorado mientras se elimina. */
-    fun requestDelete() = ops.update { if (it.isDeleting || it.gone) it else it.copy(confirmingDelete = true) }
+    fun requestDelete() {
+        if (!lastKnown?.transfer.canBeChanged()) return
+        ops.update { if (it.isDeleting || it.gone) it else it.copy(confirmingDelete = true) }
+    }
 
     /** Cancelar: no cambia nada ni llama al backend. */
     fun cancelDelete() = ops.update { if (it.isDeleting) it else it.copy(confirmingDelete = false) }
@@ -90,16 +98,22 @@ class MovementDetailViewModel(
      * lanzar la corrutina (CA-18). Si sale bien cierra el detalle.
      */
     fun confirmDelete() {
-        val before = ops.getAndUpdate { if (it.confirmingDelete && !it.isDeleting) it.copy(isDeleting = true, notice = null) else it }
+        val transfer = lastKnown?.transfer
+        // Un refresco pudo quitar el permiso con la confirmación abierta: el estado ya no la muestra.
+        if (!transfer.canBeChanged()) return
+        val before = ops.getAndUpdate { if (it.confirmingDelete && !it.isDeleting) it.copy(isDeleting = true).withoutNotices() else it }
         if (!before.confirmingDelete || before.isDeleting) return
         viewModelScope.launch {
-            val result = try {
-                movements.deleteMovement(familyId, movementId)
+            try {
+                if (transfer?.linked == true) {
+                    onTransferDeleteResult(transfers.deleteTransfer(familyId, transfer.id))
+                } else {
+                    onDeleteResult(movements.deleteMovement(familyId, movementId))
+                }
             } catch (e: CancellationException) {
                 ops.update { it.copy(isDeleting = false) }
                 throw e
             }
-            onDeleteResult(result)
         }
     }
 
@@ -109,16 +123,35 @@ class MovementDetailViewModel(
         finish()
     }
 
-    fun consumeNotice() = ops.update { it.copy(notice = null) }
+    fun consumeNotice() = ops.update { it.withoutNotices() }
 
     private fun onDeleteResult(result: MovementResult<Unit>) {
         when (result) {
-            is MovementResult.Success -> {
-                ops.update { it.copy(isDeleting = false, confirmingDelete = false, deleted = true) }
-                finish()
-            }
+            is MovementResult.Success -> onDeleted()
             is MovementResult.Failure -> onDeleteFailed(result.failure)
         }
+    }
+
+    private fun onTransferDeleteResult(result: TransferResult<Unit>) {
+        when (result) {
+            is TransferResult.Success -> onDeleted()
+            is TransferResult.Failure -> when (val failure = result.failure) {
+                is TransferFailure.Movement -> onDeleteFailed(failure.failure)
+                is TransferFailure.Side -> onDeleteFailed(failure.failure)
+                TransferFailure.NotFound -> onDeleteFailed(MovementFailure.NotFound)
+                // Ya no pertenece a las dos familias, o las partes se separaron: el mes trae cómo quedó.
+                TransferFailure.NotManageable, TransferFailure.CounterpartNotAccessible, TransferFailure.AlreadyExists -> {
+                    ops.update { it.copy(isDeleting = false, confirmingDelete = false, transferNotManageable = true) }
+                    refreshMonth()
+                    onInsufficientRole()
+                }
+            }
+        }
+    }
+
+    private fun onDeleted() {
+        ops.update { it.copy(isDeleting = false, confirmingDelete = false, deleted = true) }
+        finish()
     }
 
     // Un fallo no cambia el movimiento: se informa y se puede volver a intentar. Si ya no existe, se informa
@@ -126,11 +159,18 @@ class MovementDetailViewModel(
     private fun onDeleteFailed(failure: MovementFailure) {
         if (failure == MovementFailure.NotFound) {
             ops.update { it.copy(isDeleting = false, confirmingDelete = false, gone = true) }
-            lastKnownMonth?.let { month -> viewModelScope.launch { movements.refresh(familyId, month) } }
+            refreshMonth()
             return
         }
         ops.update { it.copy(isDeleting = false, confirmingDelete = false, notice = failure) }
+        // La copia local era anterior a la transferencia: al refrescar, el detalle ofrece eliminarla en las dos familias.
+        if (failure == MovementFailure.BelongsToTransfer) refreshMonth()
         if (failure == MovementFailure.NotAllowed) onInsufficientRole()
+    }
+
+    private fun refreshMonth() {
+        val month = lastKnown?.let { YearMonth.from(it.date) } ?: return
+        viewModelScope.launch { movements.refresh(familyId, month) }
     }
 
     private fun finish() {
@@ -143,10 +183,7 @@ class MovementDetailViewModel(
         ops.deleted -> MovementDetailUiState.Loading
         ops.gone -> MovementDetailUiState.Gone
         movement == null -> MovementDetailUiState.Gone
-        else -> {
-            lastKnownMonth = YearMonth.from(movement.date)
-            contentOf(movement, catalogs, ops)
-        }
+        else -> contentOf(movement, catalogs, ops)
     }
 
     private fun contentOf(movement: Movement, catalogs: Catalogs, ops: Ops): MovementDetailUiState.Content {
@@ -167,9 +204,11 @@ class MovementDetailViewModel(
                 ResolvedItem(method?.name, method?.status == PaymentMethodStatus.DEPRECATED)
             },
             recordedBy = resolveMemberLabel(movement.recordedBy, currentUserId, catalogs.members.members),
-            confirmingDelete = ops.confirmingDelete,
+            confirmingDelete = ops.confirmingDelete && movement.transfer.canBeChanged(),
             isDeleting = ops.isDeleting,
             notice = ops.notice,
+            transfer = movement.transfer,
+            transferNotManageable = ops.transferNotManageable,
         )
     }
 
@@ -183,11 +222,14 @@ class MovementDetailViewModel(
         val confirmingDelete: Boolean = false,
         val isDeleting: Boolean = false,
         val notice: MovementFailure? = null,
+        val transferNotManageable: Boolean = false,
         /** El backend dijo que el movimiento ya no existe. */
         val gone: Boolean = false,
         /** Se eliminó con éxito: se evita mostrar "ya no existe" mientras la pantalla se cierra. */
         val deleted: Boolean = false,
-    )
+    ) {
+        fun withoutNotices() = copy(notice = null, transferNotManageable = false)
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L

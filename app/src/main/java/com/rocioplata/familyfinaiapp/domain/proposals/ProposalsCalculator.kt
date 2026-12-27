@@ -67,7 +67,8 @@ object ProposalsCalculator {
             .filter { it.type == MovementType.EXPENSE }
             .mapTo(HashSet()) { ConceptKey.of(it.title) }
         val byMonth = data.previous.map { movements ->
-            movements.filter { it.type == MovementType.EXPENSE }.groupBy { ConceptKey.of(it.title) to it.categoryId }
+            // Las transferencias entre familias tienen su propia propuesta (RF-08 de la 021).
+            movements.filter { it.type == MovementType.EXPENSE && it.transfer == null }.groupBy { ConceptKey.of(it.title) to it.categoryId }
         }
         val candidates = byMonth.flatMapTo(LinkedHashSet()) { it.keys }
         return candidates.mapNotNull { group ->
@@ -130,7 +131,8 @@ object ProposalsCalculator {
     }
 
     private fun recategorize(data: Data): List<Proposal.Recategorize> {
-        val all = data.current + data.previous.flatten()
+        // Ni cuentan para la categoría habitual ni se proponen mover: se cambian desde su formulario (RF-08 de la 021).
+        val all = (data.current + data.previous.flatten()).filter { it.transfer == null }
         return all.groupBy { ConceptKey.of(it.title) to it.type }
             .mapNotNull { (group, movements) ->
                 val (concept, type) = group

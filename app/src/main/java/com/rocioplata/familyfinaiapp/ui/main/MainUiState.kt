@@ -37,6 +37,12 @@ sealed interface MainNotice {
 
     /** Se movieron [moved] movimientos a su categoría habitual (RF-13 de la 019). */
     data class ProposalMovementsMoved(val moved: Int) : MainNotice
+
+    /** Se registró una transferencia entre dos familias de la persona (RF-05 de la 021). */
+    data class TransferSaved(val familyName: String, val counterpartName: String) : MainNotice
+
+    /** La transferencia ya estaba registrada, con los datos de un intento cuya respuesta no llegó (DT-02 de la 021). */
+    data object TransferAlreadyRegistered : MainNotice
 }
 
 data class MainUiState(

@@ -29,6 +29,8 @@ data class Movement(
     val recordedBy: String,
     /** Desempata el orden dentro de un mismo día: el registrado más recientemente primero (RF-02). */
     val createdAt: Instant,
+    /** Nulo si no es parte de una transferencia entre familias (021). */
+    val transfer: TransferLink? = null,
 )
 
 /**

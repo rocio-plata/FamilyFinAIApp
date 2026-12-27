@@ -3,6 +3,8 @@ package com.rocioplata.familyfinaiapp.domain.dashboard
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import org.junit.Assert.assertEquals
@@ -319,5 +321,17 @@ class DashboardCalculatorTest {
 
         assertEquals(listOf<String?>("a"), result.ids())
         assertEquals(Money(170, "CLP"), result.total)
+    }
+
+    @Test
+    fun transferencias_cuentanComoGastoEIngresoNormales() {
+        val link = TransferLink("tr", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true)
+        val out = expense(300).copy(transfer = link)
+        val incoming = income(500).copy(transfer = link.copy(direction = TransferDirection.IN))
+
+        val result = totals(listOf(expense(100), out, incoming))
+
+        assertEquals(Money(400, "CLP"), result.expenses)
+        assertEquals(Money(500, "CLP"), result.income)
     }
 }

@@ -9,6 +9,8 @@ import com.rocioplata.familyfinaiapp.domain.categories.TagStatus
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -346,5 +348,25 @@ class ProposalsCalculatorTest {
     @Test
     fun sinDatosQueGenerenPropuestas_listaVacia() {
         assertTrue(proposals(listOf(movement(0, 1, 1_000))).isEmpty())
+    }
+
+    // --- Transferencias entre familias (021: CA-11) ---
+
+    private fun Movement.asTransfer() = copy(transfer = TransferLink("tr", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true))
+
+    @Test
+    fun transferencias_noSonRecurrentesNiSeOrdenan_peroCuentanParaElPresupuesto() {
+        val transfers = listOf(netflix(1), netflix(2), netflix(3)).map { it.asTransfer() }
+        assertTrue(proposals(transfers).isEmpty())
+        assertTrue(proposals((List(12) { uber(1, "transport") } + uber(1, "food").asTransfer())).isEmpty())
+        assertTrue(proposals(List(12) { uber(1, "transport").asTransfer() } + uber(1, "food")).isEmpty())
+
+        val plan = proposals(transfers, currentBudgets = emptyList()).only<Proposal.BudgetPlan>().single()
+        assertEquals(listOf("subs"), plan.items.map { it.category.id })
+    }
+
+    @Test
+    fun recurrente_registradoEsteMesComoTransferencia_noSePropone() {
+        assertTrue(proposals(listOf(netflix(1), netflix(2), netflix(3), netflix(0).asTransfer())).isEmpty())
     }
 }

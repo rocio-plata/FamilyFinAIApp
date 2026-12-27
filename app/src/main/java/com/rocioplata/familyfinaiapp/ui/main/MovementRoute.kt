@@ -27,6 +27,11 @@ sealed interface MovementRoute : ManagementRoute {
     data class Edit(val movementId: String) : MovementRoute
 
     /**
+     * Edición de la transferencia de la que [movementId] es una parte (RF-09 de la 021); como [Edit], solo desde su detalle.
+     */
+    data class EditTransfer(val movementId: String, val transferId: String) : MovementRoute
+
+    /**
      * «Escribir con IA» (015): el «+» de la pestaña «IA» la abre con el campo vacío; tocar una pendiente de la lista, ya en
      * la revisión de [suggestionId]. La revisión es estado de la pantalla, no otra ruta.
      */

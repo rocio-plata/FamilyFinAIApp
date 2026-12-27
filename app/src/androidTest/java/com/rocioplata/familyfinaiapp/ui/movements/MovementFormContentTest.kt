@@ -790,4 +790,29 @@ class MovementFormContentTest {
         composeTestRule.onNodeWithTag("ai_review_header").assertDoesNotExist()
         composeTestRule.onNodeWithTag("ai_review_discard").assertDoesNotExist()
     }
+
+    // --- «Transferencia» en el selector de tipo (021, T-15: CA-01) ---
+
+    @Test
+    fun transferIsOfferedOnlyWhenTheStateSaysSo() {
+        var state by mutableStateOf(state())
+        var selected = 0
+        composeTestRule.setContent {
+            FamilyFinAIAppTheme {
+                MovementFormContent(
+                    state = state, familyName = "Familia", onClose = {}, onTypeChange = {}, onAmountChange = {},
+                    onAmountOperator = {}, onAmountFocusLost = {}, onTitleChange = {}, onCategorySelect = {}, onTagSelect = {},
+                    onPaymentMethodSelect = {}, onToday = {}, onYesterday = {}, onDateSelect = {}, onNoteChange = {},
+                    onSave = {}, onRetryOptions = {}, onConfirmDiscard = {}, onDismissDiscard = {}, onNoticeConsumed = {},
+                    onTransferSelect = { selected++ },
+                )
+            }
+        }
+        composeTestRule.onAllNodesWithTag("movement_form_type_TRANSFER").assertCountEquals(0)
+
+        state = state.copy(offersTransfer = true)
+        tag("movement_form_type_EXPENSE").assertIsSelected()
+        tag("movement_form_type_TRANSFER").assertIsNotSelected().performClick()
+        assertEquals(1, selected)
+    }
 }

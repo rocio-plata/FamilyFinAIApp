@@ -12,6 +12,7 @@ import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersData
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersResult
+import com.rocioplata.familyfinaiapp.domain.movements.ChangeMark
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementChanges
 import com.rocioplata.familyfinaiapp.domain.movements.MovementEditResult
@@ -105,6 +106,9 @@ internal class FakeMovements : MovementsRepository {
     override suspend fun recordCreated(familyId: String, movement: Movement) {
         recorded += movement
     }
+    override suspend fun changeMark() = ChangeMark(0)
+    override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) = error("No se usa")
+    override suspend fun removeTransfer(transferId: String, mark: ChangeMark) = error("No se usa")
     override suspend fun lastUsedPaymentMethodId(familyId: String): String? = lastUsedPaymentMethodId
     override suspend fun clear() = Unit
     override suspend fun retainFamilies(familyIds: Set<String>) = Unit

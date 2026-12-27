@@ -721,6 +721,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FinancialItem' }
+        '409': { description: 'Es parte de una transferencia aún unida (FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER)' }
     delete:
       tags: [Financial Tracking]
       summary: Elimina un movimiento financiero
@@ -731,6 +732,7 @@ paths:
         - { $ref: '#/components/parameters/ItemId' }
       responses:
         '204': { description: Movimiento eliminado }
+        '409': { description: 'Es parte de una transferencia aún unida (FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER)' }
 
   /families/{familyId}/items/{itemId}/category:
     patch:
@@ -757,6 +759,84 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FinancialItem' }
+        '409': { description: 'Es parte de una transferencia aún unida (FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER)' }
+
+  /families/{familyId}/transfers:
+    post:
+      tags: [Financial Tracking]
+      summary: Registra una transferencia entre dos familias
+      operationId: createTransfer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferRequest' }
+      responses:
+        '201':
+          description: Las dos partes; repetir el mismo id devuelve la existente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '400': { description: 'Datos no válidos; details.side indica la parte cuando corresponde' }
+        '403': { description: No pertenece a la otra familia }
+        '404': { description: 'Categoría, etiqueta o medio inexistente en su familia (details.side)' }
+        '409': { description: Id ya usado con otro contenido o moneda distinta a la de una familia }
+
+  /families/{familyId}/transfers/{transferId}:
+    get:
+      tags: [Financial Tracking]
+      summary: Devuelve las dos partes de una transferencia
+      operationId: getTransfer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { $ref: '#/components/parameters/TransferId' }
+      responses:
+        '200':
+          description: Las dos partes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '403': { description: No pertenece a las dos familias o las partes ya están separadas }
+        '404': { description: La transferencia no existe en esta familia }
+    patch:
+      tags: [Financial Tracking]
+      summary: Cambia las dos partes de una transferencia
+      operationId: updateTransfer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { $ref: '#/components/parameters/TransferId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferUpdate' }
+      responses:
+        '200':
+          description: Las dos partes actualizadas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '400': { description: 'Datos no válidos; details.side indica la parte cuando corresponde' }
+        '403': { description: No pertenece a las dos familias o las partes ya están separadas }
+        '404': { description: La transferencia no existe en esta familia }
+        '409': { description: Moneda distinta a la de una familia }
+    delete:
+      tags: [Financial Tracking]
+      summary: Elimina las dos partes de una transferencia
+      operationId: deleteTransfer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { $ref: '#/components/parameters/TransferId' }
+      responses:
+        '204': { description: Transferencia eliminada }
+        '403': { description: No pertenece a las dos familias o las partes ya están separadas }
+        '404': { description: La transferencia no existe en esta familia }
 
   /families/{familyId}/categories:
     get:
@@ -1436,6 +1516,7 @@ components:
     FamilyId: { name: familyId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     InvitationId: { name: invitationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     MemberId: { name: memberId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    TransferId: { name: transferId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     ItemId: { name: itemId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     CategoryId: { name: categoryId, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
     TagId: { name: tagId, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
@@ -1668,6 +1749,73 @@ components:
         note: { type: [string, 'null'] }
         occurredOn: { $ref: '#/components/schemas/DateValue' }
         createdAt: { $ref: '#/components/schemas/DateValue' }
+        transfer:
+          description: Solo en movimientos listados y en las partes de una transferencia; null si no es parte de ninguna
+          oneOf:
+            - { $ref: '#/components/schemas/TransferLink' }
+            - { type: 'null' }
+    TransferDirection:
+      type: string
+      enum: [OUT, IN]
+      description: Visto desde la familia de la ruta. OUT si sale dinero de ella, IN si entra
+    TransferLink:
+      type: object
+      required: [id, direction, counterpartFamilyName, counterpartFamilyId, linked, canManage]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        direction: { $ref: '#/components/schemas/TransferDirection' }
+        counterpartFamilyName: { type: string }
+        counterpartFamilyId: { type: [string, 'null'], format: uuid }
+        linked: { type: boolean }
+        canManage: { type: boolean }
+    TransferPartRequest:
+      type: object
+      required: [categoryId, paymentMethodId]
+      properties:
+        categoryId: { $ref: '#/components/schemas/Id' }
+        tagId: { type: [string, 'null'], format: uuid }
+        paymentMethodId: { $ref: '#/components/schemas/Id' }
+    TransferRequest:
+      type: object
+      required: [id, direction, counterpartFamilyId, amount, currency, title, occurredOn, own, counterpart]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        direction: { $ref: '#/components/schemas/TransferDirection' }
+        counterpartFamilyId: { $ref: '#/components/schemas/Id' }
+        amount: { type: integer, minimum: 1 }
+        currency: { $ref: '#/components/schemas/Currency' }
+        title: { type: string, minLength: 1 }
+        note: { type: [string, 'null'] }
+        occurredOn: { type: string, format: date-time }
+        own: { $ref: '#/components/schemas/TransferPartRequest' }
+        counterpart: { $ref: '#/components/schemas/TransferPartRequest' }
+    TransferPartUpdate:
+      type: object
+      minProperties: 1
+      dependentRequired: { categoryId: [tagId], tagId: [categoryId] }
+      properties:
+        categoryId: { $ref: '#/components/schemas/Id' }
+        tagId: { type: [string, 'null'], format: uuid }
+        paymentMethodId: { $ref: '#/components/schemas/Id' }
+    TransferUpdate:
+      type: object
+      minProperties: 1
+      dependentRequired: { amount: [currency], currency: [amount] }
+      properties:
+        amount: { type: integer, minimum: 1 }
+        currency: { $ref: '#/components/schemas/Currency' }
+        title: { type: string, minLength: 1 }
+        note: { type: [string, 'null'] }
+        occurredOn: { type: string, format: date-time }
+        own: { $ref: '#/components/schemas/TransferPartUpdate' }
+        counterpart: { $ref: '#/components/schemas/TransferPartUpdate' }
+    Transfer:
+      type: object
+      required: [id, own, counterpart]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        own: { $ref: '#/components/schemas/FinancialItem' }
+        counterpart: { $ref: '#/components/schemas/FinancialItem' }
     Tag:
       type: object
       properties:

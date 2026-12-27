@@ -23,6 +23,9 @@ sealed interface MovementFailure {
     /** La moneda de la familia cambió respecto a la que usa la app. */
     data object CurrencyMismatch : MovementFailure
     data object NotFound : MovementFailure
+
+    /** Es parte de una transferencia que sigue unida: no se puede cambiar por separado (RF-11 de la 021). */
+    data object BelongsToTransfer : MovementFailure
     data object InvalidData : MovementFailure
 
     /** El backend respondió `403`: el usuario ya no puede operar en esta familia. */

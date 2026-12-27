@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.data.movements
 
 import com.rocioplata.familyfinaiapp.data.cache.CachePolicy
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
+import com.rocioplata.familyfinaiapp.domain.movements.ChangeMark
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.NoteUpdate
 import com.rocioplata.familyfinaiapp.domain.movements.MovementChanges
@@ -136,13 +137,30 @@ class MovementsRepositoryImpl(
      */
     private suspend fun record(epoch: Int, userId: String, familyId: String, created: Movement) {
         applyToLoaded(epoch, userId) { entries ->
-            val withoutOld = replaceMovement(entries, familyId, created.id) { null }
-            val key = Key(familyId, YearMonth.from(created.date))
-            val entry = withoutOld[key] ?: return@applyToLoaded withoutOld
-            withoutOld + (key to entry.copy(movements = sorted(entry.movements + created)))
+            placeMovement(entries, familyId, created)
         }
         if (epoch != currentEpoch()) return
         created.paymentMethodId?.let { local.saveLastUsedPaymentMethodId(userId, familyId, it) }
+    }
+
+    override suspend fun changeMark(): ChangeMark = ChangeMark(currentEpoch())
+
+    override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) {
+        val session = session() as? MovementResult.Success ?: return
+        applyToLoaded(mark.epoch, session.value.userId) { entries ->
+            movementsByFamily.entries.fold(entries) { current, (familyId, movement) ->
+                placeMovement(current, familyId, movement)
+            }
+        }
+    }
+
+    override suspend fun removeTransfer(transferId: String, mark: ChangeMark) {
+        val session = session() as? MovementResult.Success ?: return
+        applyToLoaded(mark.epoch, session.value.userId) { entries ->
+            entries.mapValues { (_, entry) ->
+                entry.copy(movements = entry.movements.filterNot { it.transfer?.id == transferId })
+            }
+        }
     }
 
     override suspend fun editMovement(
@@ -262,6 +280,14 @@ class MovementsRepositoryImpl(
             }
         }
         state.value = after
+    }
+
+    /** Coloca un movimiento en el mes de su fecha, si está cargado, y quita el que hubiera con su id. */
+    private fun placeMovement(entries: Map<Key, Entry>, familyId: String, movement: Movement): Map<Key, Entry> {
+        val withoutOld = replaceMovement(entries, familyId, movement.id) { null }
+        val key = Key(familyId, YearMonth.from(movement.date))
+        val entry = withoutOld[key] ?: return withoutOld
+        return withoutOld + (key to entry.copy(movements = sorted(entry.movements + movement)))
     }
 
     /**
