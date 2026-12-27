@@ -17,7 +17,7 @@ para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un t
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
 **Estado (2026-12-26):** backend de la entrega A (T-01 a T-07) terminado en la rama `feat/family-transfers` del backend,
-sin publicar. La app (T-08 en adelante) está sin empezar.
+sin publicar. En la app está terminada la capa de datos (T-08 a T-11); faltan las pantallas (T-12 en adelante).
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -76,29 +76,29 @@ Misma rama. Al cerrar: los cinco comandos obligatorios del backend.
 
 Rama `feature/021-family-transfers` de la app.
 
-- [ ] **T-08 · Contrato y movimientos con transferencia**
+- [x] **T-08 · Contrato y movimientos con transferencia**
   - **Cubre:** RF-06, RF-11 · CA-09, CA-18 · **Depende de:** T-07
   - **Alcance:** sincronizar `docs/backend/`; `TransferLink` en `Movement`; lectura en `MovementJson.kt`; campo opcional en `MovementsLocalDataSource` sin subir `schemaVersion`; códigos nuevos antes que el `403` genérico.
   - **Validación:** `MovementsRemoteDataSourceTest` y `MovementsLocalDataSourceTest`: con y sin `transfer`, y una copia antigua legible; `403` normal sin cambios.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. Contrato y `openapi.yaml` idénticos a los del backend. `TransferLink` y `TransferDirection` en `domain/movements/`; campo opcional en la caché, con `schemaVersion` 1. `ITEM_BELONGS_TO_TRANSFER` es `MovementFailure.BelongsToTransfer`, con su texto. Tests nuevos: 4 en `MovementsRemoteDataSourceTest` y 2 en `MovementsLocalDataSourceTest` (uno, con una copia escrita con el formato anterior); el test de `403` pasa sin modificarlo.
 
-- [ ] **T-09 · Aplicar cambios externos a los meses cargados**
+- [x] **T-09 · Aplicar cambios externos a los meses cargados**
   - **Cubre:** RF-05, RF-09, RF-10 · CA-06, CA-12, CA-14, CA-30 · **Depende de:** T-08
   - **Alcance:** en `MovementsRepository`, `recordCreated` con opción de no recordar el medio, `applyExternal` y `removeExternal`.
   - **Validación:** `MovementsRepositoryImplTest`: mes cargado y no cargado, cambio de mes, último medio intacto y fin de sesión durante la operación.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `applyExternal` aplica las dos partes a la vez, sin tocar el último medio, y sirve para el alta y la edición, así que `recordCreated` no necesitó la opción prevista. La eliminación es `removeTransfer`, por id de transferencia. Las dos reciben una `ChangeMark` tomada antes de la llamada, que descarta la respuesta si la sesión terminó. 4 tests nuevos en `MovementsRepositoryImplTest`: mes cargado y no cargado, cambio de mes, último medio intacto y otra sesión iniciada mientras tanto.
 
-- [ ] **T-10 · Repositorio de transferencias**
+- [x] **T-10 · Repositorio de transferencias**
   - **Cubre:** RF-05, RF-09, RF-10 · CA-06, CA-08, CA-12, CA-14, CA-18, CA-19 · **Depende de:** T-09
   - **Alcance:** `domain/transfers/` y `data/transfers/`: crear, leer, editar y eliminar con `TransferFailure` tipado (incluido el lado); aplicar las dos partes a sus familias; `AppContainer`.
   - **Validación:** `TransfersRemoteDataSourceTest` y `TransfersRepositoryImplTest`: cuerpos exactos, cada código de error, sin conexión no llama, `CancellationException` se relanza y `toString()` sin datos.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `TransfersRepositoryImpl` y `TransfersRemoteDataSource`. `TransferFailure` distingue `AlreadyExists`, `CounterpartNotAccessible`, `NotManageable`, `NotFound`, `Side` (con la familia) y `Movement` (los demás, como en la 007). `TransfersRemoteDataSourceTest`: 12 tests; `TransfersRepositoryImplTest`: 8, con el repositorio de movimientos real. Probado con respuestas simuladas; con el backend en marcha se comprobará desde la pantalla (T-15).
 
-- [ ] **T-11 · Medio de pago propuesto**
+- [x] **T-11 · Medio de pago propuesto**
   - **Cubre:** RF-03 · CA-30 · **Depende de:** —
   - **Alcance:** `TransferPaymentMethod.propose`: «Transferencia» activo, si no el último usado activo, si no ninguno.
   - **Validación:** `TransferPaymentMethodTest`: activo, mayúsculas, renombrado, archivado y sin último usado.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `TransferPaymentMethodTest`: 4 tests. Cierre de la sección: `testDebugUnitTest` 2302 tests, 0 fallos y 0 omitidos; `assembleDebug`, `lintDebug` (0 errores) y compilación de los tests instrumentados, correctos. Los instrumentados no se han ejecutado: esta sección no cambia pantallas.
 
 ## Entrega A · App: formulario
 

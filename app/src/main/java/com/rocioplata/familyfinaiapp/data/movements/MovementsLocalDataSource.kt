@@ -116,6 +116,8 @@ class MovementsLocalDataSource(
         val date: String,
         val recordedBy: String,
         val createdAtMillis: Long,
+        // Opcional: una copia anterior a la 021 se lee como movimiento normal hasta el siguiente refresco.
+        val transfer: TransferLinkDto? = null,
     ) {
         fun toDomainOrNull(): Movement? {
             val movementType = MovementType.entries.firstOrNull { it.name == type } ?: return null
@@ -137,6 +139,7 @@ class MovementsLocalDataSource(
                 date = day,
                 recordedBy = recordedBy,
                 createdAt = Instant.ofEpochMilli(createdAtMillis),
+                transfer = transfer?.let { it.toDomain() ?: return null },
             )
         }
 
@@ -154,6 +157,16 @@ class MovementsLocalDataSource(
                 date = m.date.toString(),
                 recordedBy = m.recordedBy,
                 createdAtMillis = m.createdAt.toEpochMilli(),
+                transfer = m.transfer?.let {
+                    TransferLinkDto(
+                        id = it.id,
+                        direction = it.direction.name,
+                        counterpartFamilyName = it.counterpartFamilyName,
+                        counterpartFamilyId = it.counterpartFamilyId,
+                        linked = it.linked,
+                        canManage = it.canManage,
+                    )
+                },
             )
         }
     }

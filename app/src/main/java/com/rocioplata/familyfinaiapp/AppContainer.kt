@@ -43,6 +43,8 @@ import com.rocioplata.familyfinaiapp.data.profile.ProfileRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.proposals.ProposalDismissalsRepositoryImpl
 import com.rocioplata.familyfinaiapp.data.session.EncryptedSessionStore
 import com.rocioplata.familyfinaiapp.data.session.KeystoreSessionCipher
+import com.rocioplata.familyfinaiapp.data.transfers.TransfersRemoteDataSource
+import com.rocioplata.familyfinaiapp.data.transfers.TransfersRepositoryImpl
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionsRepository
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
 import com.rocioplata.familyfinaiapp.domain.assistant.AssistantRepository
@@ -59,6 +61,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
 import com.rocioplata.familyfinaiapp.domain.profile.ProfileRepository
 import com.rocioplata.familyfinaiapp.domain.proposals.ProposalDismissalsRepository
+import com.rocioplata.familyfinaiapp.domain.transfers.TransfersRepository
 import com.rocioplata.familyfinaiapp.session.SessionManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -199,6 +202,15 @@ class AppContainer(context: Context) {
             sessionProvider = sessionManager,
             connectivity = connectivityObserver,
             dates = movementDates,
+        )
+    }
+
+    /** Transferencias entre familias (021): sin estado propio, nada que vaciar en [onSessionEnded]. */
+    val transfersRepository: TransfersRepository by lazy {
+        TransfersRepositoryImpl(
+            remote = TransfersRemoteDataSource(apiClient, BuildConfig.BACKEND_BASE_URL, movementDates),
+            movements = movementsRepository,
+            connectivity = connectivityObserver,
         )
     }
 

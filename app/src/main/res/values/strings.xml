@@ -362,6 +362,7 @@
     <string name="movements_error_type_mismatch">La categoría debe ser del mismo tipo que el movimiento.</string>
     <string name="movements_error_currency_mismatch">La moneda de la familia cambió. Actualiza e inténtalo de nuevo.</string>
     <string name="movements_error_not_found">El movimiento ya no existe.</string>
+    <string name="movements_error_belongs_to_transfer">Es parte de una transferencia entre familias y no se puede cambiar por separado.</string>
     <string name="movements_error_invalid_data">Revisa los datos del movimiento.</string>
     <string name="movements_error_not_allowed">Ya no tienes acceso a esta familia.</string>
     <string name="movements_error_generic">No pudimos completar la operación. Inténtalo de nuevo.</string>

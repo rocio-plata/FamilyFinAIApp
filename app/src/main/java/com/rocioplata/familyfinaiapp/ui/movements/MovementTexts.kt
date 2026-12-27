@@ -21,6 +21,7 @@ fun MovementFailure.messageRes(): Int = when (this) {
     MovementFailure.CurrencyMismatch -> R.string.movements_error_currency_mismatch
     MovementFailure.NotFound -> R.string.movements_error_not_found
     MovementFailure.InvalidData -> R.string.movements_error_invalid_data
+    MovementFailure.BelongsToTransfer -> R.string.movements_error_belongs_to_transfer
     MovementFailure.NotAllowed -> R.string.movements_error_not_allowed
     MovementFailure.Unauthorized,
     MovementFailure.Unknown,

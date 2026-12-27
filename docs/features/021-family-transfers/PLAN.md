@@ -131,7 +131,7 @@ Señala impacto sobre modelos, contratos o componentes compartidos. -->
 | `data/transfers/` (fuente remota y repositorio) | Crear | Llamadas a `…/transfers` y aplicación a los meses cargados de las dos familias | RF-05, RF-09, RF-10 |
 | `domain/movements/Movement.kt` | Modificar | `transfer: TransferLink?`, nulo por defecto | RF-06, RF-11 |
 | `data/movements/MovementJson.kt`, `MovementsLocalDataSource.kt` | Modificar | Leer y guardar `transfer`; códigos nuevos antes que el `403` genérico | RF-06, RF-11 |
-| `MovementsRepository` | Modificar | `recordCreated` con opción de no recordar el medio; `applyExternal` y `removeExternal` para una edición o eliminación hecha por transferencia | RF-05, RF-09, RF-10 |
+| `MovementsRepository` | Modificar | `applyExternal` para las partes de un alta o una edición, sin recordar el medio, y `removeTransfer` para una eliminación; `changeMark` descarta respuestas de otra sesión | RF-05, RF-09, RF-10 |
 | `ui/movements/MovementFormSections.kt` | Crear (extraer) | Secciones comunes a los dos formularios | RF-03 |
 | `MovementFormViewModel`, `MovementFormScreen` | Modificar | «Transferencia» y paso del borrador | RF-01 |
 | `ui/transfers/` (`TransferFormViewModel`, `TransferFormUiState`, `TransferFormContent`, `TransferPrefill`, `TransferTexts`) | Crear | Formulario de alta, edición, revisión y frecuente | RF-01 a RF-05, RF-09, RF-14 a RF-16, RF-20 |

@@ -1015,10 +1015,26 @@ Consulta los movimientos registrados con filtros opcionales.
       "title": "Supermercado Lider",
       "note": "Compra semanal de despensa",
       "occurredOn": "2026-10-12T12:00:00.000Z",
-      "createdAt": "2026-10-12T12:05:00.000Z"
+      "createdAt": "2026-10-12T12:05:00.000Z",
+      "transfer": null
     }
   ]
   ```
+- **`transfer`**: `null` en un movimiento normal. Si es parte de una transferencia entre familias (3.4.4):
+  ```json
+  {
+    "id": "f1f2f3f4-0000-4111-8222-111122223333",
+    "direction": "IN",
+    "counterpartFamilyName": "Personal",
+    "counterpartFamilyId": null,
+    "linked": true,
+    "canManage": false
+  }
+  ```
+  - `direction`: `OUT` si el dinero salió de esta familia, `IN` si entró.
+  - `counterpartFamilyName`: nombre actual de la otra familia. `counterpartFamilyId` solo se informa a quien pertenece a las dos.
+  - `linked`: las dos partes siguen unidas. Es `false` si nadie pertenece ya a las dos familias o si una parte se cambió por separado.
+  - `canManage`: quien consulta puede cambiarla: con `linked` pertenece a las dos familias (rutas de 3.4.4); sin él, cada parte es un movimiento más de su familia (rutas de movimientos).
 
 ---
 
@@ -1041,6 +1057,7 @@ Actualiza datos de un movimiento existente (monto, título, nota, medio de pago,
 - **Errores posibles**:
   - `400`: `FINANCIAL_TRACKING.FUTURE_TRANSACTION_DATE`.
   - `404`: `FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND`.
+  - `409`: `FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER` (es parte de una transferencia aún unida; ver 3.4.4).
 
 ---
 
@@ -1057,7 +1074,8 @@ Reclasifica el movimiento hacia otra categoría y/o tag.
   - `400`: `FINANCIAL_TRACKING.CANNOT_RECLASSIFY_ACROSS_TYPES` (no se puede pasar un ítem de tipo EXPENSE a una categoría INCOME ni viceversa).
   - `400`: `FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE`.
   - `400`: `FINANCIAL_TRACKING.TAG_DOES_NOT_BELONG_TO_CATEGORY`.
-  - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
+  - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` (también si la categoría es de otra familia).
+  - `409`: `FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER` (es parte de una transferencia aún unida; ver 3.4.4).
 
 ---
 
@@ -1067,6 +1085,76 @@ Elimina físicamente un movimiento financiero y emite el evento de dominio corre
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
   - `404`: `FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND`.
+  - `409`: `FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER` (es parte de una transferencia aún unida; ver 3.4.4).
+
+---
+
+#### 3.4.4 Transferencias entre familias (`Transfers`)
+
+Mover dinero entre dos familias de una misma persona crea **dos movimientos unidos**: un gasto en la de origen y un
+ingreso en la de destino, con el mismo monto, concepto, nota y fecha. Cada familia pone su categoría, etiqueta y medio
+de pago. En estas rutas, `own` es la parte de la familia de la ruta y `counterpart` la de la otra; `direction` se mira
+siempre desde la familia de la ruta (`OUT` = sale dinero, su parte es un gasto; `IN` = entra, un ingreso).
+
+- **Autenticación**: Bearer Token + Miembro de la familia de la ruta **y de la otra**.
+- **Todo o nada**: las dos partes se guardan, cambian o eliminan en una sola transacción.
+- **Unión**: mientras alguien pertenezca a las dos familias, sus partes solo se cambian con estas rutas. Si ya nadie
+  pertenece a las dos, cada parte se edita y elimina con las rutas de movimientos, y el primer cambio las separa para
+  siempre: no se vuelven a unir aunque alguien vuelva a estar en ambas.
+- **Lado del error**: los errores de categoría, etiqueta, medio de pago y moneda conservan su código y añaden
+  `details.side`: `OWN` o `COUNTERPART`.
+
+#### `POST /families/:familyId/transfers`
+Registra la transferencia.
+- **Request Body**:
+  ```json
+  {
+    "id": "f1f2f3f4-0000-4111-8222-111122223333",
+    "direction": "OUT",
+    "counterpartFamilyId": "b9b2b3b4-1111-4222-8333-a1b2c3d4e5f6",
+    "amount": 50000,
+    "currency": "CLP",
+    "title": "Arriendo",
+    "note": "opcional",
+    "occurredOn": "2026-12-26T15:00:00.000Z",
+    "own": { "categoryId": "…", "tagId": null, "paymentMethodId": "…" },
+    "counterpart": { "categoryId": "…", "tagId": null, "paymentMethodId": "…" }
+  }
+  ```
+  Solo `note` y los `tagId` son opcionales. El `id` (UUID) lo genera el cliente. No se usa el medio predeterminado.
+- **Respuesta `201 Created`**: `{ "id", "own", "counterpart" }`, cada parte con el formato de `GET …/items`.
+- **Idempotencia**: repetir el mismo `id`, con el mismo contenido y la misma persona, devuelve la transferencia existente.
+- **Errores posibles**:
+  - `400`: `FINANCIAL_TRACKING.TRANSFER_BETWEEN_SAME_FAMILY`, `FINANCIAL_TRACKING.INVALID_TRANSFER_ID`, `FINANCIAL_TRACKING.FUTURE_TRANSACTION_DATE`.
+  - `400` con `details.side`: `FINANCIAL_TRACKING.TRANSFER_CATEGORY_TYPE_MISMATCH` (se necesita una categoría de gasto en el origen y de ingreso en el destino), `CATEGORY_NOT_ACTIVE`, `TAG_NOT_ACTIVE`, `TAG_DOES_NOT_BELONG_TO_CATEGORY`, `PAYMENT_METHOD_NOT_ACTIVE`.
+  - `403`: `FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE` (no pertenece a la otra familia, o no existe).
+  - `404` con `details.side`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`, `PAYMENT_METHOD_NOT_FOUND`.
+  - `409`: `FINANCIAL_TRACKING.TRANSFER_ALREADY_EXISTS` (ese `id` ya se usó con otro contenido o por otra persona); `SHARED.CURRENCY_MISMATCH` con `details.side`.
+
+#### `GET /families/:familyId/transfers/:transferId`
+Devuelve las dos partes: `200` con `{ "id", "own", "counterpart" }`.
+
+#### `PATCH /families/:familyId/transfers/:transferId`
+Cambia las dos partes a la vez. Las familias y el sentido no se pueden cambiar.
+- **Request Body** (al menos una propiedad): `amount` junto con `currency`, `title`, `note` (`null` la quita) y
+  `occurredOn` cambian en las dos partes; `own` y `counterpart` cambian solo la suya, con `categoryId` y `tagId` juntos
+  (`tagId: null` = sin etiqueta) y/o `paymentMethodId`. Lo que no se envía se conserva, aunque esté archivado.
+  ```json
+  {
+    "amount": 70000,
+    "currency": "CLP",
+    "counterpart": { "categoryId": "…", "tagId": null }
+  }
+  ```
+- **Respuesta `200 OK`**: `{ "id", "own", "counterpart" }`. Quién la registró no cambia.
+- **Errores posibles**: los de categoría, etiqueta, medio, moneda y fecha del alta.
+
+#### `DELETE /families/:familyId/transfers/:transferId`
+Elimina las dos partes. **Respuesta `204 No Content`**.
+
+**Errores comunes a `GET`, `PATCH` y `DELETE`**:
+  - `404`: `FINANCIAL_TRACKING.TRANSFER_NOT_FOUND` (no existe o no es de la familia de la ruta).
+  - `403`: `FINANCIAL_TRACKING.TRANSFER_NOT_MANAGEABLE` (no pertenece a las dos familias, o las partes ya están separadas).
 
 ---
 
@@ -1733,6 +1821,13 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 | `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND` | 404 | Medio de pago inexistente | "El medio de pago ya no existe." |
 | `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE` | 400 | Medio de pago deprecado | "Este medio de pago está archivado." |
 | `FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND` | 404 | Movimiento inexistente | "El movimiento ya no existe." |
+| `FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER` | 409 | Cambiar o eliminar por separado una parte de una transferencia aún unida | "Este movimiento es parte de una transferencia." |
+| `FINANCIAL_TRACKING.TRANSFER_NOT_FOUND` | 404 | Transferencia inexistente o de otras familias | "La transferencia ya no existe." |
+| `FINANCIAL_TRACKING.TRANSFER_NOT_MANAGEABLE` | 403 | No pertenece a las dos familias, o las partes ya están separadas | "Solo quien está en las dos familias puede cambiarla." |
+| `FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE` | 403 | Transferir a una familia a la que no pertenece | "Ya no perteneces a la otra familia." |
+| `FINANCIAL_TRACKING.TRANSFER_ALREADY_EXISTS` | 409 | El `id` ya se usó con otro contenido o por otra persona | "Esta transferencia ya se registró." |
+| `FINANCIAL_TRACKING.TRANSFER_CATEGORY_TYPE_MISMATCH` | 400 | Categoría del tipo contrario al de esa parte (`details.side`) | "Elige una categoría del tipo correcto." |
+| `FINANCIAL_TRACKING.TRANSFER_BETWEEN_SAME_FAMILY` / `INVALID_TRANSFER_ID` | 400 | Origen y destino iguales, o `id` que no es UUID | "Revisa la transferencia." |
 | `FINANCIAL_TRACKING.DUPLICATE_TAG_NAME` | 409 | Tag repetido en la categoría | "Ya existe un tag con ese nombre." |
 | `FINANCIAL_TRACKING.TAG_HAS_ASSOCIATED_ITEMS` | 409 | Borrar tag con movimientos | "Tiene movimientos asociados. Puedes archivarlo." |
 | `SHARED.INVALID_EMAIL` | 400 | Email con formato inválido | "Revisa el correo electrónico." |
