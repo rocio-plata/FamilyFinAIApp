@@ -10,6 +10,8 @@ import com.rocioplata.familyfinaiapp.domain.money.ChangeOutcome
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import org.junit.Assert.assertEquals
@@ -372,5 +374,13 @@ class ReportCalculatorTest {
             points.map { it.value },
         )
         assertEquals(listOf(false, false, false, false, true), points.map { it.isPartial })
+    }
+
+    @Test
+    fun transferencia_cuentaEnElTotalYEnSuCategoria() {
+        val out = movement(7_000, "food").copy(transfer = TransferLink("tr", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true))
+        val report = report(listOf(movement(3_000, "food"), out))
+        assertEquals(clp(10_000), report.total)
+        assertEquals(clp(10_000), report.groups.single().amount)
     }
 }

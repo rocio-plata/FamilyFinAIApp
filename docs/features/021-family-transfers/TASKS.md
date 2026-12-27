@@ -17,7 +17,7 @@ para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un t
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
 **Estado (2026-12-26):** backend de la entrega A (T-01 a T-07) terminado en la rama `feat/family-transfers` del backend,
-sin publicar. En la app están terminados la capa de datos y el alta a mano (T-08 a T-15); faltan la consulta y la corrección (T-16 en adelante).
+sin publicar. En la app está terminada la entrega A (T-08 a T-20), a falta de probar TalkBack con voz. Faltan las entregas B y C.
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -128,37 +128,48 @@ Rama `feature/021-family-transfers` de la app.
 
 ## Entrega A · App: consulta y corrección
 
-- [ ] **T-16 · Filas y detalle**
+- [x] **T-16 · Filas y detalle**
   - **Cubre:** RF-06, RF-10 a RF-12 · CA-09, CA-14, CA-15, CA-16, CA-21 · **Depende de:** T-08, T-10
   - **Alcance:** texto de transferencia en `MovementRows` (también en Reportes); en el detalle, tarjeta, motivo si no se puede gestionar y eliminación nombrando las dos familias.
   - **Validación:** `MovementDetailViewModelTest`, y los instrumentados `MovementsContentTest` y `MovementDetailContentTest`: vinculada, no gestionable, separada y «Ex-miembro».
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `transferLinkText` da el mismo texto en filas (también en Reportes) y detalle. `MovementDetailViewModelTest` (6 casos nuevos) y los instrumentados `MovementsContentTest` (1) y `MovementDetailContentTest` (5): vinculada, no gestionable, separada, «Ex-miembro» y pérdida del permiso con la confirmación abierta. 0 fallos.
 
-- [ ] **T-17 · Editar una transferencia**
+- [x] **T-17 · Editar una transferencia**
   - **Cubre:** RF-09 · CA-12, CA-13, CA-18 · **Depende de:** T-13, T-16
   - **Alcance:** `MovementRoute.EditTransfer`; carga de las dos partes; envío solo de lo modificado; familias, sentido y tipo fijos; cambio de mes.
   - **Validación:** `TransferFormViewModelTest` (edición) y `MainViewModelTest`: desde cada parte, un solo lado, archivados conservados, sin cambios no llama y transferencia ya eliminada.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. La edición es el mismo `TransferFormViewModel` con `editedMovementId`: lee las dos partes, ofrece lo archivado que ya tenían y envía solo lo modificado. Si la transferencia ya no existe o no se puede gestionar, lo explica, refresca el mes y no pide confirmar el descarte. `TransferFormViewModelTest` (12 casos nuevos), `MainViewModelTest` (1) y `TransferFormContentTest` (2 instrumentados). 0 fallos.
 
-- [ ] **T-18 · Propuestas que ignoran las transferencias y totales**
+- [x] **T-18 · Propuestas que ignoran las transferencias y totales**
   - **Cubre:** RF-07, RF-08 · CA-10, CA-11 · **Depende de:** T-08
   - **Alcance:** excluir las transferencias de `missingRecurring` y `recategorize`; siguen contando en `budgetPlan`.
   - **Validación:** `ProposalsCalculatorTest`, y casos con transferencias en los tests de las calculadoras de dashboard, presupuestos y reportes.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. Las transferencias no forman recurrentes ni cuentan u ordenan en «ordenar categorías»; siguen contando para los presupuestos propuestos. Si un recurrente ya se registró este mes como transferencia con el mismo concepto, no se propone, para no duplicarlo. `ProposalsCalculatorTest` (2), y uno en cada test de dashboard, presupuestos y reportes. 0 fallos.
 
 ## Entrega A · Prueba y cierre
 
-- [ ] **T-19 · Prueba manual de la entrega A**
+- [x] **T-19 · Prueba manual de la entrega A**
   - **Cubre:** RF-01 a RF-12 · CA-01 a CA-21, CA-30 · **Depende de:** T-15, T-17, T-18
   - **Alcance:** emulador con el backend local, dos cuentas y tres familias (una en USD): alta en los dos sentidos, corrección, permisos, salida de una familia, modo avión, corte al guardar, recreación y fuente grande.
   - **Validación:** resultado de cada criterio anotado aquí; lo que no se pueda probar, con su motivo. TalkBack con voz: la persona.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26, emulador `Medium_Phone_API_37.0` con el backend local y las dos cuentas de prueba, en una familia creada para esto («Prueba 021»). Comprobado en la app y en la respuesta del backend:
+    - **CA-01, CA-02:** opción visible con varias familias; con la familia en USD, no se puede elegir y dice el motivo; invertir.
+    - **CA-04, CA-05, CA-06, CA-18:** avisos por familia, aviso de privacidad y alta en las dos. Sin conexión no se registra nada y se conserva lo escrito; al volver, guardar la registra una sola vez.
+    - **CA-09, CA-15:** quien solo está en una familia, también si es Propietario, lee el nombre de la otra, sin su id en la respuesta, y no tiene acciones; el backend le rechaza editar y eliminar (403 y 409).
+    - **CA-10:** la transferencia suma en Inicio, Reportes y el presupuesto de su categoría («Cerca del límite»).
+    - **CA-12, CA-13:** editada desde el destino, el monto cambió en las dos y la categoría, solo en la suya. Al recrear la pantalla a mitad se conservó lo escrito (CA-17).
+    - **CA-14:** cancelar no cambia nada; confirmar la elimina en las dos.
+    - **CA-16, CA-21:** al quitar de la familia a quien estaba en las dos, la parte se lee «Ex-miembro», se gestiona como un movimiento normal y al eliminarla la otra sigue.
+    - **CA-30:** el siguiente gasto normal no propone el medio de la transferencia.
+    - **Fuera de la prueba manual, con tests:** CA-03 (archivados), CA-07 y CA-08 (fallo a mitad y mismo id, en el backend), CA-11 y CA-19. TalkBack con voz (CA-20): pendiente de la persona; la semántica y la fuente al 200 % tienen tests.
+    - **Hallazgo previo, ajeno a la 021:** el backend rechaza como futura la fecha «Hoy» si el reloj del dispositivo va adelantado, aunque sean milisegundos (visto con 0,23 s). Afecta a cualquier movimiento.
+    - **Limpieza:** transferencias y presupuesto de prueba eliminados. Queda la familia vacía «Prueba 021» (USD) en la base local, porque no hay operación para borrar familias.
 
-- [ ] **T-20 · Documentación y regresión de la entrega A**
+- [x] **T-20 · Documentación y regresión de la entrega A**
   - **Cubre:** — · **Depende de:** T-19
   - **Alcance:** `AGENTS.md`, `README.md`, `ROADMAP.md` y estado de `BACKEND_GAPS.md`.
   - **Validación:** `:app:assembleDebug`, `:app:testDebugUnitTest`, `:app:lintDebug` y `:app:connectedDebugAndroidTest` completos.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. 2361 tests JVM y 826 instrumentados, 0 fallos; `assembleDebug` y `lintDebug` sin errores. Los instrumentados se ejecutaron completos con `am instrument`, en dos mitades y en dos instancias temporales del emulador, en lugar de `connectedDebugAndroidTest`, que desinstala la app del dispositivo al terminar. `AGENTS.md`, `README.md` y `ROADMAP.md` actualizados; `BACKEND_GAPS.md` no cambia: BG-01 a BG-05 y BG-09 siguen en la rama del backend, sin publicar.
 
 ## Entrega B · Backend
 

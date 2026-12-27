@@ -20,6 +20,10 @@ data class MovementDraft(
 ) {
     /** Sin concepto, observaciones ni monto. */
     override fun toString(): String = "MovementDraft(type=$type)"
+
+    companion object {
+        fun blank(date: LocalDate) = MovementDraft(MovementType.EXPENSE, "", "", "", date, null, null, null)
+    }
 }
 
 /**

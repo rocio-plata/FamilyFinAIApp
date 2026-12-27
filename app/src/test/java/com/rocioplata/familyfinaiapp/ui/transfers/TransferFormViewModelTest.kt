@@ -12,6 +12,7 @@ import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.money.AmountOperator
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.AmountError
+import com.rocioplata.familyfinaiapp.domain.movements.CategoryChange
 import com.rocioplata.familyfinaiapp.domain.movements.DateError
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
@@ -19,8 +20,10 @@ import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementResult
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
+import com.rocioplata.familyfinaiapp.domain.movements.NoteUpdate
 import com.rocioplata.familyfinaiapp.domain.movements.TitleError
 import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
@@ -31,6 +34,7 @@ import com.rocioplata.familyfinaiapp.domain.transfers.TransferChanges
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferResult
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferSide
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferSideChange
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferSideInput
 import com.rocioplata.familyfinaiapp.domain.transfers.TransfersRepository
 import com.rocioplata.familyfinaiapp.ui.movements.FakeCategories
@@ -42,6 +46,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.TransferEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -113,6 +118,7 @@ class TransferFormViewModelTest {
                 return MovementResult.Success(Unit)
             }
             override suspend fun lastUsedPaymentMethodId(familyId: String): String? = lastUsed[familyId]
+            override fun movement(familyId: String, movementId: String) = flowOf(storedTransfer().own)
         }
         val categoriesRepository = object : CategoriesRepository by FakeCategories() {
             override fun categories(familyId: String) = categories.getValue(familyId).data
@@ -141,8 +147,14 @@ class TransferFormViewModelTest {
                 Transfer(transfer.id, part("a", MovementType.EXPENSE, transfer.own), part("b", MovementType.INCOME, transfer.counterpart)),
             )
         }
-        override suspend fun transfer(familyId: String, transferId: String) = error("No se usa")
-        override suspend fun editTransfer(familyId: String, transferId: String, changes: TransferChanges) = error("No se usa")
+        var stored: TransferResult<Transfer> = TransferResult.Failure(TransferFailure.NotFound)
+        val edited = mutableListOf<Triple<String, String, TransferChanges>>()
+        override suspend fun transfer(familyId: String, transferId: String) = stored
+        override suspend fun editTransfer(familyId: String, transferId: String, changes: TransferChanges): TransferResult<Unit> {
+            edited += Triple(familyId, transferId, changes)
+            gate?.await()
+            return failure?.let { TransferResult.Failure(it) } ?: TransferResult.Success(Unit)
+        }
         override suspend fun deleteTransfer(familyId: String, transferId: String) = error("No se usa")
     }
 
@@ -152,6 +164,7 @@ class TransferFormViewModelTest {
         var closed = 0
         var alreadyRegistered = 0
         var outdated = 0
+        var movedMonth = 0
         val state get() = vm.uiState.value
     }
 
@@ -651,5 +664,213 @@ class TransferFormViewModelTest {
         val texts = "${blank().copy(title = "Arriendo", amountText = "50000")} " +
             "${TransferNotice(TransferFailure.NotFound, "Casa")}"
         for (secret in listOf("Arriendo", "50000", "Casa")) assertFalse(secret, texts.contains(secret))
+    }
+
+    // --- Edición (RF-09: CA-12, CA-13, CA-18, CA-19) ---
+
+    /** De «Personal» a «Casa», con la categoría, la etiqueta y el medio del origen archivados. */
+    private fun storedTransfer(direction: TransferDirection = TransferDirection.OUT): Transfer {
+        fun link(to: TransferDirection, id: String, name: String) = TransferLink("tr-1", to, name, id, linked = true, canManage = true)
+        val expense = Movement(
+            "m-out", MovementType.EXPENSE, Money(50_000, "CLP"), "f-1-EXPENSE-DEPRECATED", "f-1-EXPENSE-old", "f-1-Vieja",
+            "Arriendo", "nota", LocalDate.of(2026, 11, 10), "u-1", Instant.EPOCH,
+            link(TransferDirection.OUT, "f-2", "Casa"),
+        )
+        val income = expense.copy(
+            id = "m-in", type = MovementType.INCOME, categoryId = "f-2-INCOME-ACTIVE", tagId = null,
+            paymentMethodId = "f-2-Efectivo", transfer = link(TransferDirection.IN, "f-1", "Personal"),
+        )
+        return if (direction == TransferDirection.OUT) Transfer("tr-1", expense, income) else Transfer("tr-1", income, expense)
+    }
+
+    private fun TestScope.edit(world: World, own: Family = personal, stored: Transfer? = storedTransfer()): Rig {
+        if (stored != null) world.transfers.stored = TransferResult.Success(stored)
+        lateinit var rig: Rig
+        val vm = TransferFormViewModel(
+            world.transfers, world.movements, world.categoriesRepository, world.methodsRepository, own, emptyList(),
+            TransferEntry("tr-1", 1, blank()), dates,
+            onSaved = { rig.saved += it },
+            onAlreadyRegistered = { rig.alreadyRegistered++ },
+            onClose = { rig.closed++ },
+            onTypeChange = { d, type -> rig.typeChanges += d to type },
+            onFamiliesOutdated = { rig.outdated++ },
+            editedMovementId = "m-1",
+            onMovedToAnotherMonth = { rig.movedMonth++ },
+        )
+        rig = Rig(vm)
+        backgroundScope.launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+        return rig
+    }
+
+    @Test
+    fun editar_cargaLasDosPartes_conLoArchivadoQueYaTenian() = runTest {
+        val rig = edit(World())
+        with(rig.state) {
+            assertTrue(isEditing && canSave)
+            assertEquals(TransferLoad.Ready, load)
+            assertEquals(listOf("50000", "Arriendo", "nota"), listOf(amountText, title, note))
+            assertEquals("Personal" to "Casa", origin?.familyName to destination?.familyName)
+            assertEquals("f-1-EXPENSE-DEPRECATED", own.categoryId)
+            assertEquals("f-1-EXPENSE-old", own.tagId)
+            assertEquals("f-1-Vieja", own.paymentMethodId)
+            assertEquals("f-2-INCOME-ACTIVE", counterpart?.categoryId)
+            assertEquals("f-2-Efectivo", counterpart?.paymentMethodId)
+            assertEquals(listOf("f-2-INCOME-ACTIVE"), counterpart?.categories?.map { it.id })
+        }
+    }
+
+    @Test
+    fun editarSinCambios_cierraSinLlamarNiPreguntar() = runTest {
+        val world = World()
+        val rig = edit(world)
+        rig.vm.save()
+        advanceUntilIdle()
+        assertEquals(1, rig.closed)
+        assertTrue(world.transfers.edited.isEmpty())
+
+        val other = edit(World())
+        other.vm.requestClose()
+        assertEquals(1, other.closed)
+    }
+
+    @Test
+    fun editarLoComun_enviaSoloEso_desdeCualquieraDeLasPartes() = runTest {
+        for ((own, direction) in listOf(personal to TransferDirection.OUT, casa to TransferDirection.IN)) {
+            val world = World()
+            val rig = edit(world, own, storedTransfer(direction))
+            assertEquals(direction, rig.state.direction)
+            assertEquals("Personal", rig.state.origin?.familyName)
+            rig.vm.onAmountChange("60000")
+            rig.vm.onNoteChange("  ")
+            rig.vm.onDateSelect(LocalDate.of(2026, 11, 12))
+            rig.vm.save()
+            advanceUntilIdle()
+
+            val expected = TransferChanges(
+                amount = Money(60_000, "CLP"), note = NoteUpdate.Remove, date = LocalDate.of(2026, 11, 12),
+            )
+            assertEquals(listOf(Triple(own.id, "tr-1", expected)), world.transfers.edited)
+            assertEquals(1 to 0, rig.closed to rig.movedMonth)
+        }
+    }
+
+    @Test
+    fun editarUnaFamilia_noTocaLaOtra() = runTest {
+        val world = World()
+        val rig = edit(world)
+        rig.vm.onCategorySelect(TransferSide.OWN, "f-1-EXPENSE-ACTIVE")
+        rig.vm.onPaymentMethodSelect(TransferSide.OWN, "f-1-Transferencia")
+        rig.vm.save()
+        advanceUntilIdle()
+
+        val expected = TransferChanges(own = TransferSideChange(CategoryChange("f-1-EXPENSE-ACTIVE", null), "f-1-Transferencia"))
+        assertEquals(expected, world.transfers.edited.single().third)
+    }
+
+    @Test
+    fun editar_noPermiteCambiarFamiliasSentidoNiTipo() = runTest {
+        val rig = edit(World())
+        val before = rig.state
+        rig.vm.onInvert()
+        rig.vm.onCounterpartSelect("f-4")
+        rig.vm.onTypeSelect(MovementType.EXPENSE)
+        rig.vm.onOtherFamiliesChange(listOf(campo))
+        advanceUntilIdle()
+        assertEquals(before.direction to "Casa", rig.state.direction to rig.state.counterpart?.familyName)
+        assertTrue(rig.typeChanges.isEmpty())
+    }
+
+    @Test
+    fun editarALaFechaDeOtroMes_cierraTambienElDetalle() = runTest {
+        val rig = edit(World())
+        rig.vm.onDateSelect(LocalDate.of(2026, 10, 31))
+        rig.vm.save()
+        advanceUntilIdle()
+        assertEquals(0 to 1, rig.closed to rig.movedMonth)
+    }
+
+    @Test
+    fun editarSinLasOpcionesLeidas_conservaLoQueTeniaCadaParte() = runTest {
+        val world = World()
+        world.categories.values.forEach { it.data.value = CategoriesData() }
+        world.methods.values.forEach { it.data.value = PaymentMethodsData() }
+        val rig = edit(world)
+        rig.vm.onTitleChange("Alquiler")
+        rig.vm.save()
+        advanceUntilIdle()
+        assertEquals(TransferChanges(title = "Alquiler"), world.transfers.edited.single().third)
+    }
+
+    @Test
+    fun siNoSePuedeLeer_loDiceYSePuedeReintentar() = runTest {
+        val world = World()
+        val offline = TransferFailure.Movement(MovementFailure.Offline)
+        world.transfers.stored = TransferResult.Failure(offline)
+        val rig = edit(world, stored = null)
+        assertEquals(TransferLoad.Failed(offline), rig.state.load)
+        assertTrue((rig.state.load as TransferLoad.Failed).canRetry)
+        rig.vm.save()
+        assertTrue(world.refreshedMonths.isEmpty())
+
+        world.transfers.stored = TransferResult.Success(storedTransfer())
+        rig.vm.retryLoad()
+        advanceUntilIdle()
+        assertEquals(TransferLoad.Ready, rig.state.load)
+        assertEquals("Arriendo", rig.state.title)
+    }
+
+    @Test
+    fun siAlAbrirYaNoExiste_refrescaElMesDelMovimiento() = runTest {
+        val world = World()
+        val rig = edit(world, stored = null)
+        val load = rig.state.load as TransferLoad.Failed
+        assertEquals(TransferFailure.NotFound, load.failure)
+        assertFalse(load.canRetry)
+        assertEquals(listOf("f-1" to YearMonth.of(2026, 11)), world.refreshedMonths)
+        rig.vm.requestClose()
+        assertEquals(1, rig.closed)
+    }
+
+    @Test
+    fun siAlGuardarYaNoExisteONoEsDeLaPersona_loDiceYNoPreguntaAlSalir() = runTest {
+        for ((failure, shown, outdated) in listOf(
+            Triple(TransferFailure.NotFound, TransferFailure.NotFound, 0),
+            Triple(TransferFailure.NotManageable, TransferFailure.NotManageable, 1),
+            Triple(TransferFailure.CounterpartNotAccessible, TransferFailure.NotManageable, 1),
+        )) {
+            val world = World().apply { transfers.failure = failure }
+            val rig = edit(world)
+            rig.vm.onAmountChange("1")
+            rig.vm.save()
+            advanceUntilIdle()
+            assertEquals(TransferLoad.Failed(shown), rig.state.load)
+            assertEquals(outdated, rig.outdated)
+            assertTrue("f-1" to YearMonth.of(2026, 11) in world.refreshedMonths)
+            rig.vm.requestClose()
+            assertEquals(1, rig.closed)
+        }
+    }
+
+    @Test
+    fun editarSinConexion_conservaLoEscrito_yUnaSolaLlamadaALaVez() = runTest {
+        val world = World().apply { transfers.failure = TransferFailure.Movement(MovementFailure.Offline) }
+        val gate = CompletableDeferred<Unit>().also { world.transfers.gate = it }
+        val rig = edit(world)
+        rig.vm.onAmountChange("60000")
+        rig.vm.save()
+        rig.vm.save()
+        advanceUntilIdle()
+        assertTrue(rig.state.isSaving)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, world.transfers.edited.size)
+        assertEquals("60000", rig.state.amountText)
+        assertEquals(TransferFailure.Movement(MovementFailure.Offline), rig.state.notice?.failure)
+        rig.vm.requestClose()
+        advanceUntilIdle()
+        assertTrue(rig.state.confirmingDiscard)
+        assertEquals(0, rig.closed)
     }
 }

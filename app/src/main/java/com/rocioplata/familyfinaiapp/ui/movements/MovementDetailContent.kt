@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,10 +60,12 @@ import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
 import com.rocioplata.familyfinaiapp.ui.theme.Expense
 import com.rocioplata.familyfinaiapp.ui.theme.FamilyFinAIAppTheme
 import com.rocioplata.familyfinaiapp.ui.theme.Income
+import com.rocioplata.familyfinaiapp.ui.transfers.transferLinkText
 import java.time.LocalDate
 
 /**
@@ -70,7 +73,8 @@ import java.time.LocalDate
  * concepto, medio de pago, categoría, etiqueta, fecha, quién lo registró (iniciales, nombre y rol; nunca el
  * correo), observaciones y las acciones "Editar movimiento" y "Eliminar movimiento" con confirmación. Sin
  * estado: recibe [state] y callbacks. Lo archivado se indica (CA-10) y un movimiento que ya no existe se
- * informa con "Volver al listado" (CA-22).
+ * informa con "Volver al listado" (CA-22). La parte de una transferencia nombra la otra familia y, si no se puede
+ * gestionar, dice el motivo en lugar de las acciones (RF-06, RF-10 a RF-12 de la 021).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,13 +87,19 @@ fun MovementDetailContent(
     onCancelDelete: () -> Unit,
     onNoticeConsumed: () -> Unit,
     modifier: Modifier = Modifier,
+    /** La familia del movimiento, para nombrarla junto a la otra en una transferencia. */
+    familyName: String = "",
 ) {
     // Siempre activo: mientras se elimina, el ViewModel ignora el cierre y atrás no debe llegar a la pantalla de abajo.
     BackHandler(onBack = onBack)
 
     val snackbar = remember { SnackbarHostState() }
-    val notice = (state as? MovementDetailUiState.Content)?.notice
-    val noticeText = notice?.let { stringResource(it.messageRes()) }
+    val content = state as? MovementDetailUiState.Content
+    val notice = when {
+        content?.transferNotManageable == true -> R.string.transfers_error_not_manageable
+        else -> content?.notice?.messageRes()
+    }
+    val noticeText = notice?.let { stringResource(it) }
     var message by remember { mutableStateOf<String?>(null) }
     // Consumir el aviso cambia la clave del primer efecto: el aviso se muestra aparte para no cancelarse a sí mismo.
     LaunchedEffect(notice) {
@@ -124,12 +134,13 @@ fun MovementDetailContent(
             when (state) {
                 MovementDetailUiState.Loading -> LoadingState()
                 MovementDetailUiState.Gone -> GoneState(onBack)
-                is MovementDetailUiState.Content -> ContentState(state, onEdit, onDelete)
+                is MovementDetailUiState.Content -> ContentState(state, familyName, onEdit, onDelete)
             }
         }
     }
-    if ((state as? MovementDetailUiState.Content)?.confirmingDelete == true) {
-        DeleteDialog(isDeleting = state.isDeleting, onConfirm = onConfirmDelete, onCancel = onCancelDelete)
+    if (content?.confirmingDelete == true) {
+        val counterpartName = content.transfer?.takeIf { content.isLinkedTransfer }?.counterpartFamilyName
+        DeleteDialog(familyName, counterpartName, isDeleting = content.isDeleting, onConfirm = onConfirmDelete, onCancel = onCancelDelete)
     }
 }
 
@@ -159,7 +170,7 @@ private fun GoneState(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ContentState(content: MovementDetailUiState.Content, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ContentState(content: MovementDetailUiState.Content, familyName: String, onEdit: () -> Unit, onDelete: () -> Unit) {
     val busy = content.isDeleting
     Column(
         modifier = Modifier
@@ -170,16 +181,19 @@ private fun ContentState(content: MovementDetailUiState.Content, onEdit: () -> U
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         HeroCard(content)
+        content.transfer?.let { TransferCard(it, familyName) }
         DataCard(content)
         RecordedByCard(content.recordedBy)
         content.note?.let { NoteCard(it) }
+        if (!content.canChange) return@Column
+        val linked = content.isLinkedTransfer
         FilledTonalButton(
             onClick = onEdit,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("movement_detail_edit"),
         ) {
             Icon(Icons.Filled.Edit, contentDescription = null)
-            Text(stringResource(R.string.movement_detail_edit), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
+            Text(stringResource(if (linked) R.string.transfer_detail_edit else R.string.movement_detail_edit), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
         }
         Button(
             onClick = onDelete,
@@ -191,7 +205,7 @@ private fun ContentState(content: MovementDetailUiState.Content, onEdit: () -> U
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("movement_detail_delete"),
         ) {
             Icon(Icons.Filled.Delete, contentDescription = null)
-            Text(stringResource(R.string.movement_detail_delete), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
+            Text(stringResource(if (linked) R.string.transfer_detail_delete else R.string.movement_detail_delete), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -249,6 +263,32 @@ private fun HeroCard(content: MovementDetailUiState.Content) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** De qué transferencia es parte y a quién afectan los cambios, o por qué no se puede cambiar. */
+@Composable
+private fun TransferCard(link: TransferLink, familyName: String) {
+    val explanation = when {
+        !link.linked -> stringResource(R.string.transfer_detail_separated, familyName)
+        link.canManage -> stringResource(R.string.transfer_detail_linked, familyName, link.counterpartFamilyName)
+        else -> stringResource(R.string.transfer_detail_not_manageable)
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(
+            modifier = Modifier.padding(16.dp).fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("movement_detail_transfer"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(transferLinkText(link), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = explanation,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -384,12 +424,33 @@ private fun NoteCard(note: String) {
 }
 
 @Composable
-private fun DeleteDialog(isDeleting: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
+private fun DeleteDialog(
+    familyName: String,
+    /** La otra familia si se elimina una transferencia en las dos; nulo en un movimiento normal o ya separado. */
+    counterpartName: String?,
+    isDeleting: Boolean,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = { if (!isDeleting) onCancel() },
         modifier = Modifier.testTag("movement_detail_delete_dialog"),
-        title = { Text(stringResource(R.string.movement_detail_delete_title)) },
-        text = { Text(stringResource(R.string.movement_detail_delete_message)) },
+        title = {
+            Text(
+                stringResource(
+                    if (counterpartName != null) R.string.transfer_detail_delete_title else R.string.movement_detail_delete_title,
+                ),
+            )
+        },
+        text = {
+            Text(
+                if (counterpartName != null) {
+                    stringResource(R.string.transfer_detail_delete_message, familyName, counterpartName)
+                } else {
+                    stringResource(R.string.movement_detail_delete_message)
+                },
+            )
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,

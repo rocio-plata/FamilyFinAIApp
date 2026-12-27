@@ -173,6 +173,10 @@ class MainViewModel(
     /** "Editar" en el detalle (RF-09); solo del movimiento cuyo detalle está abierto. */
     fun openMovementEdit(movementId: String) = openRoute(MovementRoute.Edit(movementId))
 
+    /** «Editar transferencia» en el detalle de una de sus partes. */
+    fun openTransferEdit(movementId: String, transferId: String) =
+        openRoute(MovementRoute.EditTransfer(movementId, transferId))
+
     /** «Escribir con IA» (RF-01 de la 015): vacía desde el «+» de la pestaña «IA», o en la revisión de una pendiente. */
     fun openAiText(suggestionId: String? = null) = openRoute(MovementRoute.AiText(suggestionId))
 
@@ -288,6 +292,7 @@ class MainViewModel(
             is CategoriesRoute.Create, is CategoriesRoute.Edit -> open.copy(route = CategoriesRoute.List)
             is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> null
             is MovementRoute.Edit -> open.copy(route = MovementRoute.Detail(open.route.movementId))
+            is MovementRoute.EditTransfer -> open.copy(route = MovementRoute.Detail(open.route.movementId))
         }
     }
 
@@ -311,6 +316,7 @@ class MainViewModel(
             PaymentMethodsRoute -> current == null || current == PaymentMethodsRoute
             is MovementRoute.Create, is MovementRoute.Detail, is MovementRoute.AiText -> current == null
             is MovementRoute.Edit -> current == MovementRoute.Detail(route.movementId)
+            is MovementRoute.EditTransfer -> current == MovementRoute.Detail(route.movementId)
             FamilyRoute.Manage, FamilyRoute.Create, NotificationsRoute, ProfileRoute, AssistantRoute -> current == null
             is ProposalRoute -> current == null
         }

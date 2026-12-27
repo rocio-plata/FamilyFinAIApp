@@ -164,7 +164,7 @@ Referencia RF/CA y aplica las consideraciones relevantes de MOBILE_GUIDELINES.md
   - Si tras un corte la persona **cambia datos** y reintenta, el backend responde `TRANSFER_ALREADY_EXISTS`: la app avisa de que ya se había registrado con los datos anteriores, refresca y cierra, para que se corrija desde el detalle.
   - Los fallos de categoría, etiqueta o medio traen `details.side` y se muestran en el bloque de esa familia, refrescando sus opciones.
   - `COUNTERPART_FAMILY_NOT_ACCESSIBLE`, `TRANSFER_NOT_MANAGEABLE` y `403` vuelven a consultar la cabecera (CA-19).
-  - `TRANSFER_NOT_FOUND` informa y vuelve al listado.
+  - `TRANSFER_NOT_FOUND` informa, refresca el mes y vuelve al detalle, que ya dice que no existe y ofrece volver al listado.
 - **Otras consideraciones mobile aplicables y su solución:** cada bloque es un grupo con encabezado accesible que nombra la familia; una familia deshabilitada incluye el motivo en su descripción; textos con plurales y formatos del dispositivo; áreas de 48 dp e `imePadding`, como en el formulario actual.
 
 ## Dependencias y configuración

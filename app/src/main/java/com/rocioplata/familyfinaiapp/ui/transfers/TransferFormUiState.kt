@@ -50,6 +50,17 @@ data class TransferNotice(val failure: TransferFailure, val counterpartName: Str
     override fun toString(): String = "TransferNotice(failure=$failure)"
 }
 
+/** Lectura de la transferencia que se edita; en un alta es siempre [Ready]. */
+sealed interface TransferLoad {
+    data object Ready : TransferLoad
+    data object Loading : TransferLoad
+
+    /** No se pudo leer, o ya no existe o no se puede editar ([canRetry] falso). */
+    data class Failed(val failure: TransferFailure) : TransferLoad {
+        val canRetry: Boolean get() = failure is TransferFailure.Movement
+    }
+}
+
 /** Estado del formulario de una transferencia entre familias (RF-02 a RF-05 de la 021). Vive en el ViewModel. */
 data class TransferFormUiState(
     /** Visto desde la familia activa: [TransferDirection.OUT], el dinero sale de ella. */
@@ -71,12 +82,15 @@ data class TransferFormUiState(
     val isSaving: Boolean,
     val confirmingDiscard: Boolean,
     val notice: TransferNotice?,
+    /** Las familias, el sentido y el tipo no se pueden cambiar (RF-09). */
+    val isEditing: Boolean = false,
+    val load: TransferLoad = TransferLoad.Ready,
 ) {
     val currencyMissing: Boolean get() = currency == null
 
     /** Ninguna familia se puede elegir: se explica y no se puede guardar. */
     val noEligibleFamilies: Boolean get() = families.none { it.isEligible }
-    val canSave: Boolean get() = !isSaving && !currencyMissing && !noEligibleFamilies
+    val canSave: Boolean get() = !isSaving && !currencyMissing && (isEditing || !noEligibleFamilies)
 
     val origin: TransferSideUiState? get() = if (direction == TransferDirection.OUT) own else counterpart
     val destination: TransferSideUiState? get() = if (direction == TransferDirection.OUT) counterpart else own

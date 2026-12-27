@@ -50,6 +50,7 @@ import com.rocioplata.familyfinaiapp.ui.proposals.BudgetProposalScreen
 import com.rocioplata.familyfinaiapp.ui.proposals.RecategorizeScreen
 import com.rocioplata.familyfinaiapp.ui.movements.MovementsScreen
 import com.rocioplata.familyfinaiapp.ui.movements.TransferAccess
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferEditScreen
 import com.rocioplata.familyfinaiapp.ui.paymentmethods.PaymentMethodsScreen
 import com.rocioplata.familyfinaiapp.ui.profile.ProfileScreen
 import com.rocioplata.familyfinaiapp.domain.auth.SessionState
@@ -268,11 +269,18 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                 )
                 route is MovementRoute.Detail -> MovementDetailScreen(
                     familyId = family.id,
+                    familyName = family.name,
                     movementId = route.movementId,
                     currentUserId = (session as? SessionState.SignedIn)?.userId,
                     viewModelKey = "${viewModelKey ?: "main"}-movement-detail-${family.id}-${uiState.managementRouteInstance}",
                     onClose = viewModel::managementBack,
-                    onEdit = { viewModel.openMovementEdit(route.movementId) },
+                    onEdit = { transferId ->
+                        if (transferId == null) {
+                            viewModel.openMovementEdit(route.movementId)
+                        } else {
+                            viewModel.openTransferEdit(route.movementId, transferId)
+                        }
+                    },
                     onInsufficientRole = viewModel::onInsufficientRole,
                     modifier = modifier,
                 )
@@ -286,6 +294,16 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onCurrencyMismatch = viewModel::onInsufficientRole,
                     movementId = route.movementId,
                     onMovedToAnotherMonth = viewModel::closeManagement,
+                    modifier = modifier,
+                )
+                route is MovementRoute.EditTransfer -> TransferEditScreen(
+                    family = family,
+                    movementId = route.movementId,
+                    transferId = route.transferId,
+                    viewModelKey = "${viewModelKey ?: "main"}-transfer-edit-${family.id}-${uiState.managementRouteInstance}",
+                    onClose = viewModel::managementBack,
+                    onMovedToAnotherMonth = viewModel::closeManagement,
+                    onFamiliesOutdated = viewModel::onInsufficientRole,
                     modifier = modifier,
                 )
                 route is MovementRoute.AiText -> AiTextScreen(

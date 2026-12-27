@@ -6,6 +6,8 @@ import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,5 +182,13 @@ class BudgetCalculatorTest {
             BudgetOverviewResult.UnknownCurrency,
             BudgetCalculator.overview(emptyList(), emptyList(), emptyList(), null),
         )
+    }
+
+    @Test
+    fun transferencia_cuentaEnElPresupuestoDeSuCategoria() {
+        val out = movement("a", 60).copy(transfer = TransferLink("tr", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true))
+        val row = overview(listOf(budget("a", 100)), listOf(movement("a", 30), out), listOf(category("a"))).rows.single()
+        assertEquals(clp(90), row.spent)
+        assertEquals(BudgetStatus.NEAR, row.status)
     }
 }

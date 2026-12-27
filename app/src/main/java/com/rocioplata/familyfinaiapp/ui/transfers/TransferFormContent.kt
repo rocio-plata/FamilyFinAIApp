@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.transfers
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,6 +31,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,10 +43,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rocioplata.familyfinaiapp.R
@@ -85,6 +92,7 @@ data class TransferFormActions(
     val onTagSelect: (TransferSide, String?) -> Unit = { _, _ -> },
     val onPaymentMethodSelect: (TransferSide, String) -> Unit = { _, _ -> },
     val onRetryOptions: (TransferSide) -> Unit = {},
+    val onRetryLoad: () -> Unit = {},
     val onToday: () -> Unit = {},
     val onYesterday: () -> Unit = {},
     val onDateSelect: (LocalDate) -> Unit = {},
@@ -98,6 +106,7 @@ data class TransferFormActions(
 /**
  * «Nuevo movimiento» con «Transferencia» elegida (RF-02 a RF-04 de la 021): origen y destino, la otra familia, los datos
  * comunes y un bloque por familia, siempre primero el origen. Sin estado; comparte las secciones del formulario normal.
+ * Al editar (RF-09) las familias se ven pero no se cambian, y antes se lee la transferencia.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,7 +136,7 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
         snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.imePadding()) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.movement_create_title)) },
+                title = { Text(stringResource(if (state.isEditing) R.string.transfer_form_edit_title else R.string.movement_create_title)) },
                 navigationIcon = {
                     IconButton(onClick = actions.onClose, enabled = !state.isSaving, modifier = Modifier.testTag("movement_form_close")) {
                         Icon(Icons.Filled.Close, stringResource(R.string.movement_form_close_description))
@@ -137,6 +146,17 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
         },
     ) { innerPadding ->
         val enabled = !state.isSaving
+        when (val load = state.load) {
+            TransferLoad.Ready -> Unit
+            TransferLoad.Loading -> {
+                LoadingTransfer(Modifier.padding(innerPadding))
+                return@Scaffold
+            }
+            is TransferLoad.Failed -> {
+                TransferUnavailable(load, state.own.familyName, actions, Modifier.padding(innerPadding))
+                return@Scaffold
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -147,9 +167,19 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
                 .testTag("transfer_form_content"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TypeSelector(selected = null, enabled = enabled, onTypeChange = actions.onTypeSelect, onTransferSelect = {})
-            DirectionCard(state, enabled, actions.onInvert)
-            CounterpartSelector(state, enabled, actions.onCounterpartSelect)
+            if (state.isEditing) {
+                DirectionCard(state, enabled, onInvert = null)
+                Text(
+                    text = stringResource(R.string.transfer_form_edit_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("transfer_form_edit_hint"),
+                )
+            } else {
+                TypeSelector(selected = null, enabled = enabled, onTypeChange = actions.onTypeSelect, onTransferSelect = {})
+                DirectionCard(state, enabled, actions.onInvert)
+                CounterpartSelector(state, enabled, actions.onCounterpartSelect)
+            }
             AmountField(
                 text = state.amountText,
                 currency = state.currency,
@@ -180,15 +210,48 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
             if (state.currencyMissing) {
                 Hint(stringResource(R.string.movement_form_currency_missing), "movement_form_currency_missing")
             }
-            SaveButton(stringResource(R.string.transfer_form_save), state.isSaving, state.canSave, actions.onSave)
+            SaveButton(
+                stringResource(if (state.isEditing) R.string.movement_form_save_changes else R.string.transfer_form_save),
+                state.isSaving, state.canSave, actions.onSave,
+            )
         }
     }
     if (state.confirmingDiscard) DiscardDialog(actions.onConfirmDiscard, actions.onDismissDiscard)
 }
 
-/** «Sale de … / Entra en …» con el botón de invertir (RF-02). */
 @Composable
-private fun DirectionCard(state: TransferFormUiState, enabled: Boolean, onInvert: () -> Unit) {
+private fun LoadingTransfer(modifier: Modifier) {
+    Box(modifier.fillMaxSize().testTag("transfer_form_loading"), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+/** La transferencia no se pudo leer o ya no se puede editar: el motivo y, si sirve, reintentar. */
+@Composable
+private fun TransferUnavailable(load: TransferLoad.Failed, ownName: String, actions: TransferFormActions, modifier: Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).testTag("transfer_form_unavailable"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Text(
+            text = transferFailureText(load.failure, ownName, counterpartName = null),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (load.canRetry) {
+            Button(onClick = actions.onRetryLoad, modifier = Modifier.testTag("transfer_form_load_retry")) {
+                Text(stringResource(R.string.header_retry))
+            }
+        }
+        TextButton(onClick = actions.onClose, modifier = Modifier.testTag("transfer_form_load_back")) {
+            Text(stringResource(R.string.transfer_form_load_back))
+        }
+    }
+}
+
+/** «Sale de … / Entra en …» con el botón de invertir (RF-02); sin [onInvert], solo las muestra. */
+@Composable
+private fun DirectionCard(state: TransferFormUiState, enabled: Boolean, onInvert: (() -> Unit)?) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
@@ -198,8 +261,10 @@ private fun DirectionCard(state: TransferFormUiState, enabled: Boolean, onInvert
                 DirectionLine(stringResource(R.string.transfer_form_from), state.origin?.familyName, "transfer_form_from")
                 DirectionLine(stringResource(R.string.transfer_form_to), state.destination?.familyName, "transfer_form_to")
             }
-            IconButton(onClick = onInvert, enabled = enabled, modifier = Modifier.testTag("transfer_form_invert")) {
-                Icon(Icons.Filled.SwapVert, stringResource(R.string.transfer_form_invert))
+            if (onInvert != null) {
+                IconButton(onClick = onInvert, enabled = enabled, modifier = Modifier.testTag("transfer_form_invert")) {
+                    Icon(Icons.Filled.SwapVert, stringResource(R.string.transfer_form_invert))
+                }
             }
         }
     }

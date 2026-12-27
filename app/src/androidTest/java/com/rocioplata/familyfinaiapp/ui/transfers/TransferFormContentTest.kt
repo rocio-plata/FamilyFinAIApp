@@ -1,6 +1,9 @@
 package com.rocioplata.familyfinaiapp.ui.transfers
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -271,5 +274,44 @@ class TransferFormContentTest {
             val bounds = tag(name).assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue(name, bounds.left >= screen.left && bounds.right <= screen.right)
         }
+    }
+
+    // --- Edición (CA-12, CA-13, CA-18) ---
+
+    @Test
+    fun editingShowsTheFamiliesWithoutLettingThemChange() {
+        show(filled.copy(isEditing = true, families = emptyList()))
+
+        rule.onNodeWithText("Editar transferencia").assertExists()
+        rule.onNodeWithTag("transfer_form_from").assertTextEquals("Sale de", "Personal")
+        rule.onNodeWithTag("transfer_form_to").assertTextEquals("Entra en", "Casa")
+        for (name in listOf("transfer_form_invert", "transfer_form_families", "movement_form_type_TRANSFER")) {
+            rule.onAllNodesWithTag(name).assertCountEquals(0)
+        }
+        tag("movement_form_save").assertIsEnabled().assertTextContains("Guardar cambios")
+    }
+
+    @Test
+    fun aTransferThatCannotBeReadOffersRetryOnlyWhenItHelps() {
+        val calls = mutableListOf<String>()
+        var state by mutableStateOf(
+            filled.copy(isEditing = true, load = TransferLoad.Failed(TransferFailure.Movement(MovementFailure.Offline))),
+        )
+        rule.setContent {
+            FamilyFinAIAppTheme {
+                TransferFormContent(state, TransferFormActions(onRetryLoad = { calls += "retry" }, onClose = { calls += "close" }))
+            }
+        }
+        rule.onAllNodesWithTag("transfer_form_content").assertCountEquals(0)
+        rule.onNodeWithTag("transfer_form_load_retry").performClick()
+
+        state = state.copy(load = TransferLoad.Failed(TransferFailure.NotFound))
+        rule.onNodeWithText("La transferencia ya no existe.").assertIsDisplayed()
+        rule.onAllNodesWithTag("transfer_form_load_retry").assertCountEquals(0)
+        rule.onNodeWithTag("transfer_form_load_back").performClick()
+        assertEquals(listOf("retry", "close"), calls)
+
+        state = state.copy(load = TransferLoad.Loading)
+        rule.onNodeWithTag("transfer_form_loading").assertExists()
     }
 }

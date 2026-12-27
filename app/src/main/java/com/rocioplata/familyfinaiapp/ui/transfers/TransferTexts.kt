@@ -3,9 +3,18 @@ package com.rocioplata.familyfinaiapp.ui.transfers
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.rocioplata.familyfinaiapp.R
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferSide
 import com.rocioplata.familyfinaiapp.ui.movements.messageRes
+
+/** «Transferencia a …» en el gasto y «Transferencia desde …» en el ingreso (RF-06). */
+@Composable
+internal fun transferLinkText(link: TransferLink): String = stringResource(
+    if (link.direction == TransferDirection.OUT) R.string.transfers_link_to else R.string.transfers_link_from,
+    link.counterpartFamilyName,
+)
 
 /** Texto de un fallo al guardar una transferencia. El de una de las partes dice en qué familia es. */
 @Composable

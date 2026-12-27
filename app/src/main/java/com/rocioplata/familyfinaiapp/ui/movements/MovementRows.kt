@@ -43,6 +43,7 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.ui.categories.CategoryIcons
 import com.rocioplata.familyfinaiapp.ui.theme.Expense
 import com.rocioplata.familyfinaiapp.ui.theme.Income
+import com.rocioplata.familyfinaiapp.ui.transfers.transferLinkText
 
 /**
  * Filas de movimientos agrupadas por día, compartidas por «Movimientos» y la lista de un monto de «Reportes».
@@ -75,6 +76,7 @@ internal fun dayGroupsOf(
                     tagName = movement.tagId?.let { id -> category?.tags?.firstOrNull { it.id == id }?.name },
                     paymentMethodName = movement.paymentMethodId?.let { paymentMethods[it]?.name },
                     recordedBy = resolveMemberLabel(movement.recordedBy, currentUserId, members),
+                    transfer = movement.transfer,
                 )
             },
         )
@@ -120,8 +122,10 @@ private fun MovementRowItem(row: MovementRow, onClick: () -> Unit) {
     val typeText = stringResource(row.type.labelRes())
     val categoryText = row.categoryName ?: stringResource(R.string.movements_category_unknown)
     val recordedByText = row.recordedBy.text(context::getString)
+    val transferText = row.transfer?.let { transferLinkText(it) }
     val description = listOfNotNull(
         stringResource(R.string.movements_row_description, typeText, row.title, amountText),
+        transferText,
         categoryText,
         row.tagName,
         recordedByText,
@@ -151,6 +155,16 @@ private fun MovementRowItem(row: MovementRow, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (transferText != null) {
+                Text(
+                    text = transferText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("movement_row_transfer_${row.id}"),
+                )
+            }
             Text(
                 text = listOfNotNull(categoryText, row.tagName?.let { "#$it" }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,

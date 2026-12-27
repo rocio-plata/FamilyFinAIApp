@@ -1922,4 +1922,24 @@ class MainViewModelTest {
         assertFalse(vm.uiState.value.selectorOpen)
         assertEquals(ProfileRoute, vm.route())
     }
+
+    @Test
+    fun transferencia_seEditaSoloDesdeSuDetalle_yAtrasVuelveAEl() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.openTransferEdit("m-1", "tr-1")
+        advanceUntilIdle()
+        assertNull(vm.route())
+
+        vm.openMovementDetail("m-1")
+        vm.openTransferEdit("m-2", "tr-1")
+        advanceUntilIdle()
+        assertEquals(MovementRoute.Detail("m-1"), vm.route())
+
+        vm.openTransferEdit("m-1", "tr-1")
+        advanceUntilIdle()
+        assertEquals(MovementRoute.EditTransfer("m-1", "tr-1"), vm.route())
+        vm.managementBack()
+        advanceUntilIdle()
+        assertEquals(MovementRoute.Detail("m-1"), vm.route())
+    }
 }

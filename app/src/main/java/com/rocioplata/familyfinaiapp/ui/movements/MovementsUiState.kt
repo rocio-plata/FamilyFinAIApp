@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.movements
 
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -32,6 +33,8 @@ data class MovementRow(
     val paymentMethodName: String?,
     /** El listado omite la fila de quién registró si es [MemberLabel.Unavailable] (RF-15). */
     val recordedBy: MemberLabel,
+    /** Nulo si no es parte de una transferencia entre familias (RF-06 de la 021). */
+    val transfer: TransferLink? = null,
 )
 
 /** Movimientos de un día con el subtotal de los visibles con el filtro (ingresos menos gastos, RF-17). */

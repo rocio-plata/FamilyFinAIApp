@@ -217,6 +217,22 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   desaparece pasa al estado `Gone`, con "Volver al listado"). Los dos últimos tienen una clave de ViewModel por
   apertura de la ruta (`MainUiState.managementRouteInstance`), así que cada "+" empieza con un formulario nuevo.
   Todas las operaciones de cambio permiten una sola a la vez, con el indicador fijado antes de lanzar la corrutina.
+- **Transferencias entre familias** (`domain/transfers`, `data/transfers`, `ui/transfers`; 021, entrega A): un gasto en el
+  origen y un ingreso en el destino, entre dos familias de la persona con la misma moneda. Cada parte es un `Movement` normal
+  con `transfer: TransferLink?` (sentido, nombre de la otra familia, su id solo si la persona está en ella, `linked` y
+  `canManage`), así que listados, dashboard, presupuestos y reportes la suman sin código propio. `TransfersRepositoryImpl`
+  (`createTransfer`, `transfer`, `editTransfer`, `deleteTransfer`) hace una sola llamada para las dos partes, no guarda nada y
+  las aplica a los meses cargados con `MovementsRepository.applyExternal`/`removeTransfer`, con una `ChangeMark` tomada antes
+  para descartar respuestas de otra sesión; no cambia el último medio de pago usado. **Alta**: «Transferencia» en el selector de tipo de `MovementFormContent`
+  (solo si hay otra familia y no es edición, revisión de IA ni recurrente) pasa el `MovementDraft` a `TransferFormViewModel`,
+  que vuelve con lo escrito al elegir otro tipo; el id lo genera el formulario y no cambia al reintentar. Las secciones comunes
+  a los dos formularios están en `MovementFormSections.kt`. `TransferPaymentMethod.propose` elige el medio llamado
+  «Transferencia» y, si no, el último usado. **Detalle**: vinculada y gestionable, edita (`MovementRoute.EditTransfer`, el mismo
+  ViewModel con `editedMovementId`: familias y sentido fijos, envía solo lo modificado) y elimina en las dos; no gestionable,
+  sin acciones y con el motivo; separada (`linked` falso, ya nadie está en las dos), como un movimiento normal. Usar
+  `TransferLink?.canBeChanged()`, no `canManage` a secas. `ProposalsCalculator` las ignora como recurrentes y al ordenar
+  categorías, pero cuentan en los presupuestos propuestos. Los fallos de una de las partes llegan como
+  `TransferFailure.Side` y se muestran en el bloque de su familia.
 - **Dashboard** (`domain/dashboard`, `ui/dashboard`): se calcula **en la app** con los movimientos del mes
   (no usa `GET /families/:id/dashboard`, decisión del 2026-11-19), así coincide con «Movimientos», funciona con la
   copia local y se actualiza al instante. `DashboardCalculator` (puro, sin `Double`) da `monthTotals`,
@@ -487,8 +503,8 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   abrió), no pestañas ni una librería de navegación: se abren desde «Gestionar» en Inicio, ocultan
   la cabecera y la barra inferior, impiden cambiar de familia mientras están abiertas, se cierran
   si esa familia desaparece de la cabecera y se pierden si el proceso muere (se vuelve a Inicio).
-  Las pantallas de un movimiento son también rutas en memoria (`MovementRoute.Create`, `Detail(id)` y
-  `Edit(id)`): el "+" de Inicio y de Movimientos abre `Create` y tocar una fila abre `Detail`; `Create(categoryId, type)` también se abre desde una categoría del dashboard
+  Las pantallas de un movimiento son también rutas en memoria (`MovementRoute.Create`, `Detail(id)`,
+  `Edit(id)` y `EditTransfer(id, transferId)`, que se abre y vuelve como `Edit`): el "+" de Inicio y de Movimientos abre `Create` y tocar una fila abre `Detail`; `Create(categoryId, type)` también se abre desde una categoría del dashboard
   (alta con categoría y tipo ya elegidos, solo si está activa); `Edit` solo se abre
   desde su `Detail` y atrás desde ella vuelve al detalle, mientras que `Create` y `Detail` vuelven a la pestaña de
   origen. Una edición que mueve el movimiento a otro mes cierra todo de una vez (`closeManagement()`), porque el

@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
+import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.ui.movements.MovementDraft
 import com.rocioplata.familyfinaiapp.ui.movements.TransferAccess
@@ -55,6 +56,50 @@ fun TransferFormScreen(
     TransferFormContent(state = state, actions = viewModel.actions(), modifier = modifier)
 }
 
+/**
+ * Entrada con estado de la edición de una transferencia (RF-09 de la 021), abierta desde el detalle de la parte de [family].
+ * [viewModelKey] debe incluir la sesión, la familia y la apertura de la ruta.
+ */
+@Composable
+fun TransferEditScreen(
+    family: Family,
+    movementId: String,
+    transferId: String,
+    viewModelKey: String,
+    onClose: () -> Unit,
+    onMovedToAnotherMonth: () -> Unit,
+    onFamiliesOutdated: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val container = (LocalContext.current.applicationContext as FamilyFinApp).container
+    val viewModel: TransferFormViewModel = viewModel(
+        key = viewModelKey,
+        factory = viewModelFactory {
+            initializer {
+                TransferFormViewModel(
+                    transfers = container.transfersRepository,
+                    movements = container.movementsRepository,
+                    categories = container.categoriesRepository,
+                    paymentMethods = container.paymentMethodsRepository,
+                    family = family,
+                    otherFamilies = emptyList(),
+                    entry = TransferEntry(transferId, entry = 1, MovementDraft.blank(container.movementDates.today())),
+                    dates = container.movementDates,
+                    onSaved = {},
+                    onAlreadyRegistered = {},
+                    onClose = onClose,
+                    onTypeChange = { _, _ -> },
+                    onFamiliesOutdated = onFamiliesOutdated,
+                    editedMovementId = movementId,
+                    onMovedToAnotherMonth = onMovedToAnotherMonth,
+                )
+            }
+        },
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    TransferFormContent(state = state, actions = viewModel.actions(), modifier = modifier)
+}
+
 internal fun TransferFormViewModel.actions() = TransferFormActions(
     onClose = ::requestClose,
     onTypeSelect = ::onTypeSelect,
@@ -68,6 +113,7 @@ internal fun TransferFormViewModel.actions() = TransferFormActions(
     onTagSelect = ::onTagSelect,
     onPaymentMethodSelect = ::onPaymentMethodSelect,
     onRetryOptions = ::retryOptions,
+    onRetryLoad = ::retryLoad,
     onToday = ::onToday,
     onYesterday = ::onYesterday,
     onDateSelect = ::onDateSelect,
