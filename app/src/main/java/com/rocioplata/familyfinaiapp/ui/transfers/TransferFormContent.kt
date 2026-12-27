@@ -167,7 +167,7 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
                 return@Scaffold
             }
             is TransferLoad.Failed -> {
-                TransferUnavailable(load, state.own.familyName, actions, Modifier.padding(innerPadding))
+                TransferUnavailable(load, state.own.familyName, state.isEditing, actions, Modifier.padding(innerPadding))
                 return@Scaffold
             }
         }
@@ -254,7 +254,13 @@ private fun LoadingTransfer(modifier: Modifier) {
 
 /** La transferencia no se pudo leer o ya no se puede editar: el motivo y, si sirve, reintentar. */
 @Composable
-private fun TransferUnavailable(load: TransferLoad.Failed, ownName: String, actions: TransferFormActions, modifier: Modifier) {
+private fun TransferUnavailable(
+    load: TransferLoad.Failed,
+    ownName: String,
+    isEditing: Boolean,
+    actions: TransferFormActions,
+    modifier: Modifier,
+) {
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).testTag("transfer_form_unavailable"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -272,7 +278,7 @@ private fun TransferUnavailable(load: TransferLoad.Failed, ownName: String, acti
             }
         }
         TextButton(onClick = actions.onClose, modifier = Modifier.testTag("transfer_form_load_back")) {
-            Text(stringResource(R.string.transfer_form_load_back))
+            Text(stringResource(if (isEditing) R.string.transfer_form_load_back else R.string.transfer_form_load_back_to_proposals))
         }
     }
 }

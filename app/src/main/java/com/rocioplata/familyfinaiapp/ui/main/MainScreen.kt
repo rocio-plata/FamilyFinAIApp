@@ -178,6 +178,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onOpenMovement = viewModel::openMovementDetail,
                     onOpenAssistant = viewModel::openAssistant,
                     onRegisterRecurring = viewModel::openRecurringCreate,
+                    onRegisterTransfer = viewModel::openFrequentTransfer,
                     onReviewBudgets = viewModel::openBudgetProposal,
                     onReviewRecategorize = viewModel::openRecategorize,
                     onInsufficientRole = viewModel::onInsufficientRole,
@@ -264,6 +265,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     initialCategoryId = route.categoryId,
                     // El ViewModel lo lee una sola vez, así que la fecha es la del momento de abrir.
                     prefill = route.recurring?.let { MovementPrefill.fromRecurring(it, container.movementDates.today()) },
+                    frequentTransfer = route.frequentTransfer,
                     viewModelKey = "${viewModelKey ?: "main"}-movement-form-${family.id}-${uiState.managementRouteInstance}",
                     onClose = viewModel::managementBack,
                     onInsufficientRole = viewModel::onInsufficientRole,

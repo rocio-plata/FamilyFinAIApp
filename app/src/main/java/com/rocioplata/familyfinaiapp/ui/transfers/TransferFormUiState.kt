@@ -52,7 +52,7 @@ data class TransferNotice(val failure: TransferFailure, val counterpartName: Str
     override fun toString(): String = "TransferNotice(failure=$failure)"
 }
 
-/** Lectura de la transferencia que se edita; en un alta es siempre [Ready]. */
+/** Lectura de la transferencia que se edita; en un alta es siempre [Ready], salvo en la de una frecuente, que lee la última. */
 sealed interface TransferLoad {
     data object Ready : TransferLoad
     data object Loading : TransferLoad

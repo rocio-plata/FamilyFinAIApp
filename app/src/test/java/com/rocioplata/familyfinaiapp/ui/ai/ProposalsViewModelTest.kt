@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import com.rocioplata.familyfinaiapp.domain.movements.TransferLink
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import com.rocioplata.familyfinaiapp.domain.budgets.Budget
 import com.rocioplata.familyfinaiapp.domain.budgets.BudgetsData
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
@@ -247,5 +249,28 @@ class ProposalsViewModelTest {
         val rig = create()
 
         assertTrue(aug !in rig.movements.refreshed)
+    }
+
+    @Test
+    fun transferenciaFrecuente_desapareceAlRegistrarlaODescartarla() = runTest {
+        fun transfer(month: YearMonth) = netflix(month).copy(
+            transfer = TransferLink("tr-$month", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true),
+        )
+        val withTransfers: (FakeMovements, FakeBudgets) -> Unit = { movements, _ ->
+            movements.withRecurring()
+            listOf(sep, oct, nov).forEach { movements.flowOf(it).value = MovementsData(listOf(transfer(it))) }
+        }
+        val key = "transfer|netflix|f-2|2026-12"
+
+        val registered = create(withTransfers)
+        assertEquals(listOf(key), (registered.state as ProposalsUiState.Content).items.map { it.key })
+        registered.movements.flowOf(dec).value = MovementsData(listOf(transfer(dec)))
+        advanceUntilIdle()
+        assertEquals(ProposalsUiState.Empty(isStale = false), registered.state)
+
+        val dismissed = create(withTransfers)
+        dismissed.vm.dismiss(key)
+        advanceUntilIdle()
+        assertEquals(ProposalsUiState.Empty(isStale = false), dismissed.state)
     }
 }

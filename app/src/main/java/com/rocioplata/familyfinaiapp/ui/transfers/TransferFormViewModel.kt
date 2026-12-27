@@ -30,6 +30,7 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodResult
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
 import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferChanges
@@ -67,6 +68,9 @@ import java.time.YearMonth
  *
  * Con [TransferEntry.prefill] revisa una sugerencia de IA (RF-14 a RF-16), que [submit] confirma: la categoría y la etiqueta
  * de la otra familia se rellenan con las de la última transferencia igual, sin pisar lo elegido.
+ *
+ * Con [TransferEntry.frequent] registra una que suele repetirse (RF-20): lee las dos partes de la última y empieza con sus
+ * datos y la fecha de hoy; lo que ya no esté activo queda vacío.
  */
 class TransferFormViewModel(
     private val transfers: TransfersRepository,
@@ -99,7 +103,7 @@ class TransferFormViewModel(
     private val familyCurrency: String? = family.currency?.takeIf { Money.isKnown(it) }
     private val today: LocalDate = dates.today()
 
-    private val fields = MutableStateFlow(entry.draft.toFields())
+    private val fields = MutableStateFlow(entry.draft.toFields().copy(awaitingLast = entry.frequent != null))
     private val families = MutableStateFlow(otherFamilies)
     private val ownOptions = MutableStateFlow(SideOptions(family.id))
     private val counterpartOptions = MutableStateFlow(SideOptions(familyId = null))
@@ -109,6 +113,9 @@ class TransferFormViewModel(
     // La familia que propone la sugerencia, si se puede elegir; forma parte de lo que el descarte da por «sin cambios».
     private val proposedCounterpartId: String? =
         entry.prefill?.counterpartFamilyId?.takeIf { id -> otherFamilies.any { it.id == id && it.isEligible() } }
+
+    // Con lo que empezó el alta de una frecuente: lo que el descarte da por «sin cambios».
+    private var frequentStart: Fields? = null
 
     // Meses de los intentos de guardado: si uno llegó al backend sin que volviera su respuesta, está en uno de ellos.
     private val attemptedMonths = mutableSetOf<YearMonth>()
@@ -120,6 +127,7 @@ class TransferFormViewModel(
     init {
         observe(family.id, ownOptions)
         if (isEditing) loadTransfer()
+        entry.frequent?.let(::loadLast)
         entry.prefill?.let { prefill ->
             if (proposedCounterpartId != null) setCounterpart(proposedCounterpartId) else fields.update { it.copy(issue = issueOf(prefill)) }
         }
@@ -131,9 +139,12 @@ class TransferFormViewModel(
         return if (families.value.any { it.id == id }) TransferIssue.OTHER_CURRENCY else TransferIssue.AMBIGUOUS_FAMILY
     }
 
-    /** Vuelve a pedir la transferencia que se edita, si no se pudo leer. */
+    /** Vuelve a pedir la transferencia que se edita, o la última de una frecuente, si no se pudo leer. */
     fun retryLoad() {
-        if (isEditing && fields.value.original == null && fields.value.loadFailure != null) loadTransfer()
+        val current = fields.value
+        if (current.loadFailure == null) return
+        if (isEditing && current.original == null) loadTransfer()
+        if (current.awaitingLast) entry.frequent?.let(::loadLast)
     }
 
     /**
@@ -286,6 +297,7 @@ class TransferFormViewModel(
         val untouched = when {
             isEditing -> current.original?.toFields()?.toBlankComparable()
             prefill != null -> prefill.start.toFields().copy(counterpartId = proposedCounterpartId).toBlankComparable()
+            entry.frequent != null -> frequentStart?.toBlankComparable()
             else -> Fields(date = today)
         }
         // Sin la transferencia leída, o si ya no se puede editar, no hay nada que descartar.
@@ -344,6 +356,33 @@ class TransferFormViewModel(
         }
     }
 
+    private fun loadLast(frequent: Proposal.MissingTransfer) {
+        fields.update { it.copy(loadFailure = null) }
+        viewModelScope.launch {
+            when (val result = transfers.transfer(family.id, frequent.lastTransferId)) {
+                is TransferResult.Failure -> onUnavailable(result.failure)
+                is TransferResult.Success -> startFrom(result.value)
+            }
+        }
+    }
+
+    // Si la otra familia ya no se puede elegir, queda sin elegir y el formulario dice por qué.
+    private fun startFrom(last: Transfer) {
+        val known = last.toFields()
+        val counterpartId = known.counterpartId?.takeIf { id -> families.value.any { it.id == id && it.isEligible() } }
+        setCounterpart(counterpartId)
+        val start = known.copy(
+            counterpartId = counterpartId,
+            amountText = known.amountText.takeIf { last.own.amount.currency == familyCurrency }.orEmpty(),
+            date = today,
+            own = known.own.copy(proposesPaymentMethod = false),
+            counterpart = if (counterpartId == null) SideFields() else known.counterpart.copy(proposesPaymentMethod = false),
+            original = null,
+        )
+        frequentStart = start
+        fields.value = start
+    }
+
     private fun onEditFailed(failure: TransferFailure, counterpartName: String) = when (failure) {
         TransferFailure.NotFound, TransferFailure.NotManageable, TransferFailure.CounterpartNotAccessible -> onUnavailable(failure)
         else -> onSaveFailed(failure, counterpartName)
@@ -358,6 +397,7 @@ class TransferFormViewModel(
         if (shown != TransferFailure.NotManageable && shown != TransferFailure.NotFound) return
         viewModelScope.launch {
             val date = original?.own?.date
+                ?: entry.frequent?.lastDate
                 ?: movements.movement(family.id, checkNotNull(editedMovementId)).first()?.date
                 ?: return@launch
             movements.refresh(family.id, YearMonth.from(date))
@@ -686,7 +726,7 @@ class TransferFormViewModel(
             tagId = fields.tagId?.takeIf { id -> tags.any { it.id == id } },
             paymentMethods = methods,
             paymentMethodId = fields.paymentMethodId?.takeIf { id -> methods.any { it.id == id } }
-                ?: if (isEditing) null else TransferPaymentMethod.propose(methods, options.lastUsedPaymentMethodId),
+                ?: if (isEditing || !fields.proposesPaymentMethod) null else TransferPaymentMethod.propose(methods, options.lastUsedPaymentMethodId),
             options = when {
                 options.categories != null && options.paymentMethods != null -> FormOptionsState.Ready
                 options.refreshFailed -> FormOptionsState.Error
@@ -706,7 +746,7 @@ class TransferFormViewModel(
 
     private fun Fields.digits(): Int = currency()?.let { Money.fractionDigitsOf(it) } ?: 0
 
-    private fun Fields.isLoaded() = loadFailure == null && (!isEditing || original != null)
+    private fun Fields.isLoaded() = loadFailure == null && !awaitingLast && (!isEditing || original != null)
 
     private fun amountPreview(fields: Fields): Money? {
         val currency = fields.currency() ?: return null
@@ -781,11 +821,13 @@ class TransferFormViewModel(
         val refreshFailed: Boolean = false,
     )
 
-    /** Lo elegido por la persona; sin medio elegido, el estado propone uno (P-10). */
+    /** Lo elegido por la persona; sin medio elegido, el estado propone uno (P-10), salvo con [proposesPaymentMethod] falso. */
     private data class SideFields(
         val categoryId: String? = null,
         val tagId: String? = null,
         val paymentMethodId: String? = null,
+        /** Falso en una frecuente: un medio archivado queda vacío (RF-20). */
+        val proposesPaymentMethod: Boolean = true,
         val categoryError: Boolean = false,
         val paymentMethodError: Boolean = false,
         val failure: MovementFailure? = null,
@@ -809,6 +851,8 @@ class TransferFormViewModel(
         val notice: TransferNotice? = null,
         /** La transferencia que se edita, tal como está guardada; nula en un alta o mientras se lee. */
         val original: Transfer? = null,
+        /** Aún no se han leído los datos de la última de una frecuente. */
+        val awaitingLast: Boolean = false,
         /** No se pudo leer, o ya no se puede editar. */
         val loadFailure: TransferFailure? = null,
         /** Por qué la sugerencia no trae la otra familia (RF-16); nulo al elegirla. */

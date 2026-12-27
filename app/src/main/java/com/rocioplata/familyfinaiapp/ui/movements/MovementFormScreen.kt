@@ -13,6 +13,7 @@ import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
 import com.rocioplata.familyfinaiapp.ui.transfers.TransferFormScreen
 import com.rocioplata.familyfinaiapp.ui.transfers.TransferSubmitResult
@@ -61,6 +62,8 @@ fun MovementFormScreen(
     transferAccess: TransferAccess? = null,
     /** Cómo se guarda si la sugerencia se confirma como transferencia (RF-14 de la 021); nulo fuera de una revisión. */
     submitTransfer: (suspend (NewTransfer) -> TransferSubmitResult)? = null,
+    /** Transferencia frecuente que falta (RF-20 de la 021): el alta empieza en su formulario. */
+    frequentTransfer: Proposal.MissingTransfer? = null,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: MovementFormViewModel = viewModel(
@@ -86,6 +89,7 @@ fun MovementFormScreen(
                     onSaved = onSaved,
                     onGone = onGone,
                     hasOtherFamilies = transferAccess?.otherFamilies?.isNotEmpty() == true,
+                    frequentTransfer = frequentTransfer,
                 )
             }
         },

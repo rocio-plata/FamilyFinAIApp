@@ -198,6 +198,8 @@
     <string name="ai_proposals_move">Mover</string>
     <string name="ai_proposals_recurring_title">«%1$s» aún no está registrado este mes</string>
     <string name="ai_proposals_recurring_detail">Suele registrarse por %2$s en «%3$s» cerca del día %1$d.</string>
+    <string name="ai_proposals_transfer_title">La transferencia «%1$s» aún no está registrada este mes</string>
+    <string name="ai_proposals_transfer_detail">Suele registrarse por %2$s a «%3$s» cerca del día %1$d.</string>
     <string name="ai_proposals_budgets_title">Presupuestos para %1$s</string>
     <plurals name="ai_proposals_budgets_detail">
         <item quantity="one">Te propongo %1$d presupuesto según lo que gastaron los últimos 3 meses.</item>
@@ -353,6 +355,7 @@
     <string name="transfer_form_edit_title">Editar transferencia</string>
     <string name="transfer_form_edit_hint">El monto, el concepto, la fecha y las observaciones cambian en las dos familias.</string>
     <string name="transfer_form_load_back">Volver al movimiento</string>
+    <string name="transfer_form_load_back_to_proposals">Volver a las propuestas</string>
     <string name="transfers_link_to">Transferencia a %1$s</string>
     <string name="transfers_link_from">Transferencia desde %1$s</string>
     <string name="transfer_detail_linked">Es una transferencia entre familias: editarla o eliminarla afecta a %1$s y a %2$s.</string>
