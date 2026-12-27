@@ -968,7 +968,7 @@ Registra un nuevo movimiento financiero (gasto o ingreso según la categoría).
   | `tagId` | string (UUID) | No | Debe pertenecer a la categoría especificada. |
   | `title` | string | Sí | 1 a 100 caracteres. |
   | `note` | string | No | Hasta 500 caracteres (observaciones). |
-  | `occurredOn` | string (ISO 8601) | Sí | Fecha/hora de la transacción. **No puede ser una fecha futura**. |
+  | `occurredOn` | string (ISO 8601) | Sí | Fecha/hora de la transacción. **No puede ser una fecha futura**; se admiten hasta 5 minutos de adelanto respecto al servidor, por si el reloj del dispositivo no está en hora. La misma regla vale al editar, en las transferencias y al confirmar una sugerencia. Se guarda la fecha enviada. |
 - **Respuesta `201 Created`**:
   ```json
   {
@@ -985,7 +985,7 @@ Registra un nuevo movimiento financiero (gasto o ingreso según la categoría).
   ```
 - **Errores posibles**:
   - `400`: `FINANCIAL_TRACKING.NO_DEFAULT_PAYMENT_METHOD_SET` (si no se proveyó `paymentMethodId` y el usuario no tiene default configurado).
-  - `400`: `FINANCIAL_TRACKING.FUTURE_TRANSACTION_DATE` (la fecha es futura).
+  - `400`: `FINANCIAL_TRACKING.FUTURE_TRANSACTION_DATE` (la fecha supera en más de 5 minutos la hora del servidor).
   - `400`: `FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE`.
   - `400`: `FINANCIAL_TRACKING.TAG_DOES_NOT_BELONG_TO_CATEGORY`.
   - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`, `FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND`.
@@ -1670,7 +1670,7 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 | `FINANCIAL_TRACKING.NO_DEFAULT_PAYMENT_METHOD_SET` | 400 | Se intentó crear ítem sin método y el usuario no tiene default. | Pedir al usuario que seleccione un método o configure su default. |
 | `FINANCIAL_TRACKING.DUPLICATE_CATEGORY_NAME` | 409 | Ya existe una categoría con ese nombre y tipo. | Avisar duplicado de categoría. |
 | `FINANCIAL_TRACKING.CATEGORY_HAS_ASSOCIATED_ITEMS` | 409 | No se puede eliminar categoría con transacciones. | Ofrecer deprecación. |
-| `FINANCIAL_TRACKING.FUTURE_TRANSACTION_DATE` | 400 | La fecha de la transacción es futura. | Bloquear fechas futuras en el datepicker de la app. |
+| `FINANCIAL_TRACKING.FUTURE_TRANSACTION_DATE` | 400 | La fecha de la transacción es futura (más de 5 minutos por delante del servidor). | Bloquear fechas futuras en el datepicker de la app. |
 | `FINANCIAL_TRACKING.CANNOT_RECLASSIFY_ACROSS_TYPES` | 400 | Cambio incompatible entre EXPENSE e INCOME. | Limitar las categorías seleccionables al mismo tipo. |
 | `FINANCIAL_TRACKING.TAG_DOES_NOT_BELONG_TO_CATEGORY` | 400 | El tag seleccionado no pertenece a la categoría elegida. | Filtrar los tags dependientes de la categoría. |
 | `BUDGETING.CATEGORY_NOT_EXPENSE` | 400 | Se intentó presupuestar una categoría de INCOME. | Permitir presupuestos únicamente en categorías de gastos. |

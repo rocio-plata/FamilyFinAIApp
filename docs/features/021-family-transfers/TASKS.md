@@ -162,7 +162,7 @@ Rama `feature/021-family-transfers` de la app.
     - **CA-16, CA-21:** al quitar de la familia a quien estaba en las dos, la parte se lee «Ex-miembro», se gestiona como un movimiento normal y al eliminarla la otra sigue.
     - **CA-30:** el siguiente gasto normal no propone el medio de la transferencia.
     - **Fuera de la prueba manual, con tests:** CA-03 (archivados), CA-07 y CA-08 (fallo a mitad y mismo id, en el backend), CA-11 y CA-19. TalkBack con voz (CA-20): pendiente de la persona; la semántica y la fuente al 200 % tienen tests.
-    - **Hallazgo previo, ajeno a la 021:** el backend rechaza como futura la fecha «Hoy» si el reloj del dispositivo va adelantado, aunque sean milisegundos (visto con 0,23 s). Afecta a cualquier movimiento.
+    - **Hallazgo previo, ajeno a la 021:** el backend rechaza como futura la fecha «Hoy» si el reloj del dispositivo va adelantado, aunque sean milisegundos (visto con 0,23 s). Afecta a cualquier movimiento. **Corregido el 2026-12-27** en la rama `feat/family-transfers`: el backend admite hasta 5 minutos de adelanto (comprobado con 0,25 s y 30 s; 6 minutos y un día siguen dando 400).
     - **Limpieza:** transferencias y presupuesto de prueba eliminados. Queda la familia vacía «Prueba 021» (USD) en la base local, porque no hay operación para borrar familias.
 
 - [x] **T-20 · Documentación y regresión de la entrega A**
