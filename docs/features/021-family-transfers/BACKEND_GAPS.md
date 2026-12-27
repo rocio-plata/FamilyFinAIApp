@@ -1,6 +1,7 @@
 # Brechas de backend — 021 Transferencias entre familias
 
-**Estado:** Aprobado junto con `PLAN.md` (2026-12-26). Nada está implementado.
+**Estado:** Aprobado junto con `PLAN.md` (2026-12-26). BG-01, BG-02, BG-03 y BG-09 están en la rama `feat/family-transfers`
+del backend, sin publicar; el resto está pendiente.
 
 ## Punto de partida
 
@@ -22,15 +23,15 @@ Revisado **leyendo el código** de `familyFinAI-backend` (2026-12-26), sin ejecu
 
 | ID | Brecha | Entrega | Estado |
 | --- | --- | --- | --- |
-| BG-01 | No se pueden crear las dos partes de una transferencia como una sola operación | A | Pendiente |
-| BG-02 | Los movimientos no dicen si son parte de una transferencia ni quién puede gestionarla | A | Pendiente |
-| BG-03 | No se pueden leer las dos partes juntas | A | Pendiente |
+| BG-01 | No se pueden crear las dos partes de una transferencia como una sola operación | A | En la rama del backend |
+| BG-02 | Los movimientos no dicen si son parte de una transferencia ni quién puede gestionarla | A | En la rama del backend |
+| BG-03 | No se pueden leer las dos partes juntas | A | En la rama del backend |
 | BG-04 | No se pueden editar ni eliminar las dos partes a la vez | A | Pendiente |
 | BG-05 | Las rutas de movimientos permitirían cambiar una sola parte | A | Pendiente |
 | BG-06 | No se puede consultar la última transferencia entre dos familias | B | Pendiente |
 | BG-07 | Las sugerencias por texto no reconocen transferencias | B | Pendiente |
 | BG-08 | Confirmar una sugerencia solo crea un movimiento | B | Pendiente |
-| BG-09 | Se puede asignar a un movimiento una categoría de otra familia | A | Pendiente (hallazgo previo) |
+| BG-09 | Se puede asignar a un movimiento una categoría de otra familia | A | En la rama del backend (hallazgo previo) |
 | BG-10 | Otro miembro puede confirmar o descartar una sugerencia ajena si conoce su id | B | Pendiente (hallazgo previo) |
 
 Todas las rutas van bajo `/families/:familyId`, con `authenticate` y `requireFamilyMembership`; la pertenencia a la
@@ -63,6 +64,8 @@ sale dinero de ella (su parte es un gasto) e `IN` si entra (un ingreso).
 - Validaciones: familias distintas, pertenencia a las dos, misma moneda y, en cada lado, categoría activa **de esa
   familia** y del tipo que corresponde, etiqueta activa de esa categoría y medio activo de esa familia.
 - Los errores de categoría, etiqueta y medio conservan su código y añaden `details.side`: `OWN` o `COUNTERPART`.
+- También llevan `details.side` `SHARED.CURRENCY_MISMATCH` y `FINANCIAL_TRACKING.TRANSFER_CATEGORY_TYPE_MISMATCH` (`400`,
+  categoría del tipo contrario). Dos familias iguales: `400 FINANCIAL_TRACKING.TRANSFER_BETWEEN_SAME_FAMILY`.
 - Sin acceso a la otra familia: `403 FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE`, igual si no existe.
 
 ### BG-02 · Identificar en los movimientos
@@ -88,7 +91,7 @@ sale dinero de ella (su parte es un gasto) e `IN` si entra (un ingreso).
 ### BG-03 · Leer las dos partes
 
 `GET /families/:familyId/transfers/:transferId` → `{ "id", "own", "counterpart" }`. Solo para quien pertenece a las
-dos; si no, `403 FINANCIAL_TRACKING.TRANSFER_NOT_MANAGEABLE`.
+dos; si no, o si las partes ya están separadas, `403 FINANCIAL_TRACKING.TRANSFER_NOT_MANAGEABLE`.
 
 ### BG-04 · Editar y eliminar
 

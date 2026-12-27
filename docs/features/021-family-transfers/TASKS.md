@@ -16,7 +16,8 @@ son relativas al repositorio `familyFinAI-backend`, y las del contexto financier
 para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un teléfono para el dictado con voz y
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
-**Estado (2026-12-26):** sin empezar.
+**Estado (2026-12-26):** «Entrega A · Backend: crear y leer» (T-01 a T-04) terminada en la rama `feat/family-transfers` del
+backend, sin publicar.
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -25,29 +26,29 @@ cada sección se hace un commit en la rama del repositorio que corresponda, sin 
 
 Repositorio `familyFinAI-backend`, rama `feat/family-transfers` desde `main`. TDD.
 
-- [ ] **T-01 · Validación común de categoría, etiqueta y medio**
+- [x] **T-01 · Validación común de categoría, etiqueta y medio**
   - **Cubre:** BG-09 · RF-03 · CA-03 · **Depende de:** —
   - **Alcance:** extraer de `CreateFinancialItemUseCase` y `ReclassifyFinancialItemUseCase` la comprobación de categoría, etiqueta y medio; la categoría debe ser de la familia (si no, `CATEGORY_NOT_FOUND`). Sin más cambios de comportamiento.
   - **Validación:** primero, tests que fallan con una categoría de otra familia al crear y al reclasificar; después, `npm test` completo.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `CategoryAssignmentService` y `PaymentMethodAssignmentService` (`domain/services/`), usados al crear, reclasificar y (medio) editar. Los dos tests nuevos fallaban antes del cambio: el fallo de BG-09 era real al crear y al reclasificar. `npm test`: 1227 tests, 0 fallos, sin modificar los existentes.
 
-- [ ] **T-02 · Modelo y persistencia de la transferencia**
+- [x] **T-02 · Modelo y persistencia de la transferencia**
   - **Cubre:** BG-01 · RF-05 · CA-07 · **Depende de:** T-01
   - **Alcance:** entidad `Transfer`; tabla `transfers`; `financial_items.transfer_id` con índice único `(transfer_id, type)`; migración; repositorio de transferencias; `FinancialItemRepository.save`/`delete` con transacción opcional; dobles en memoria.
   - **Validación:** tests de dominio; integración: guardar las dos partes, y un fallo en la segunda que no deja ninguna fila; `npm run db:migrate` sobre una base con datos.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. Entidad `Transfer`, `TransferId`, `TransferDirection`, repositorios Drizzle y en memoria, `transferId` en `FinancialItem` y migración `0018_family_transfers.sql`, que solo añade. `add` no sobrescribe un id existente. `transfer.test.ts`: 6 tests. Integración `transfer.repository.test.ts`: 5 tests, con un fallo en la segunda parte que no deja ninguna fila y dos altas simultáneas que dejan una. Migración aplicada a una copia de la base local (112 movimientos conservados, ninguno con transferencia); **la base local original sigue sin migrar**.
 
-- [ ] **T-03 · Crear la transferencia**
+- [x] **T-03 · Crear la transferencia**
   - **Cubre:** BG-01 · RF-02, RF-03, RF-05 · CA-02, CA-03, CA-06, CA-07, CA-08, CA-19 · **Depende de:** T-02
   - **Alcance:** `CreateTransferUseCase` (pertenencia a las dos familias, misma moneda, familias distintas, los dos lados válidos, idempotencia por id) y `POST …/transfers` con `details.side` en los errores.
   - **Validación:** unitarios por cada validación y lado; mismo id con igual y distinto contenido y de otra persona; eventos publicados tras la transacción; test de ruta con `403`, `409` y entradas inválidas.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `CreateTransferUseCase`, `GetFamilySummariesQuery` (varias familias en una consulta) y `POST …/transfers` (`transfer.routes.ts`). La repetición se comprueba antes que el resto, así que un reintento funciona aunque la categoría se haya archivado. Añadidos al contrato: `TRANSFER_CATEGORY_TYPE_MISMATCH`, `TRANSFER_BETWEEN_SAME_FAMILY` y `details.side` también en `SHARED.CURRENCY_MISMATCH`. `create-transfer.usecase.test.ts`: 15 tests; `transfers.route.test.ts`: 6 del alta.
 
-- [ ] **T-04 · Identificar y leer transferencias**
+- [x] **T-04 · Identificar y leer transferencias**
   - **Cubre:** BG-02, BG-03 · RF-06, RF-11, RF-12 · CA-09, CA-15, CA-16, CA-21 · **Depende de:** T-03
   - **Alcance:** campo `transfer` en `GET …/items`, resuelto por lotes; `GET …/transfers/:transferId`.
   - **Validación:** tests de ruta con miembro de ambas, de una sola y sin miembros comunes: el id de la otra familia no aparece en la respuesta para quien no está en ella; nombre actual tras cambiar la familia; número de consultas constante con muchos movimientos.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `GetTransferLinksQuery` (una consulta de transferencias y una de familias, con 1 u 11 movimientos), `GetTransferQuery`, `transfer` en `GET …/items` y `GET …/transfers/:transferId`. Una transferencia ya separada responde `TRANSFER_NOT_MANAGEABLE` al leer las dos partes. `get-transfer-links.query.test.ts`: 7 tests; `transfers.route.test.ts`: 5 de lectura, uno comprueba que la respuesta a quien está en una sola familia no contiene ids de la otra. Cierre de la sección: `npm test` 1267, `test:integration` 35 y `test:e2e` 10 tests, 0 fallos y 0 omitidos; `build` y `lint` sin errores. Recorrido HTTP temporal con PostgreSQL: tres envíos simultáneos con el mismo id, una sola transferencia; el e2e permanente es T-07.
 
 ## Entrega A · Backend: editar, eliminar y proteger
 
