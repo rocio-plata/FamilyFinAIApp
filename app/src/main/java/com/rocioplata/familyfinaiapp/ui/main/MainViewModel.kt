@@ -197,7 +197,7 @@ class MainViewModel(
         }
     }
 
-    /** Se registró una transferencia desde «Nuevo movimiento» (021): se vuelve a la pestaña con las dos familias. */
+    /** Se registró una transferencia desde «Nuevo movimiento» o una sugerencia de IA (021): se vuelve a la pestaña con las dos familias. */
     fun onTransferSaved(familyName: String, counterpartName: String) =
         closeCreateWith(MainNotice.TransferSaved(familyName, counterpartName))
 
@@ -205,7 +205,8 @@ class MainViewModel(
     fun onTransferAlreadyRegistered() = closeCreateWith(MainNotice.TransferAlreadyRegistered)
 
     private fun closeCreateWith(message: MainNotice) {
-        if (managementRoute.value?.route !is MovementRoute.Create) return
+        val route = managementRoute.value?.route
+        if (route !is MovementRoute.Create && route !is MovementRoute.AiText) return
         managementRoute.value = null
         notice.value = message
     }

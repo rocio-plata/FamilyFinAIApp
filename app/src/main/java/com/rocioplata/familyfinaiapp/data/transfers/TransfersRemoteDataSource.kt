@@ -1,25 +1,22 @@
 package com.rocioplata.familyfinaiapp.data.transfers
 
-import com.rocioplata.familyfinaiapp.data.movements.MovementDto
-import com.rocioplata.familyfinaiapp.data.movements.financial
-import com.rocioplata.familyfinaiapp.data.movements.movementFailureOf
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.NoteUpdate
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
 import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferChanges
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferResult
-import com.rocioplata.familyfinaiapp.domain.transfers.TransferSide
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferSideChange
-import com.rocioplata.familyfinaiapp.domain.transfers.TransferSideInput
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -75,6 +72,27 @@ class TransfersRemoteDataSource(
             client.get { transfersUrl(familyId, transferId); applyTimeouts() }
         }
 
+    /** La última igual; el backend responde `204` si no hay ninguna. */
+    suspend fun latest(
+        familyId: String,
+        counterpartFamilyId: String,
+        direction: TransferDirection,
+    ): TransferResult<Transfer?> {
+        val call = call(HttpStatusCode.OK, HttpStatusCode.NoContent) {
+            client.get {
+                transfersUrl(familyId, "latest")
+                parameter("counterpartFamilyId", counterpartFamilyId)
+                parameter("direction", direction.name)
+                applyTimeouts()
+            }
+        }
+        return when (call) {
+            is TransferResult.Failure -> call
+            is TransferResult.Success ->
+                if (call.value.status == HttpStatusCode.NoContent) TransferResult.Success(null) else parse(call.value)
+        }
+    }
+
     /** Envía solo lo modificado; la categoría y su etiqueta van siempre juntas (`tagId: null` la quita). */
     suspend fun update(familyId: String, transferId: String, changes: TransferChanges): TransferResult<Transfer> {
         require(!changes.isEmpty) { "Una edición sin cambios no se envía al backend" }
@@ -107,12 +125,6 @@ class TransfersRemoteDataSource(
             is TransferResult.Failure -> call
             is TransferResult.Success -> TransferResult.Success(Unit)
         }
-    }
-
-    private fun JsonObjectBuilder.putSide(name: String, side: TransferSideInput) = putJsonObject(name) {
-        put("categoryId", side.categoryId)
-        put("tagId", side.tagId)
-        put("paymentMethodId", side.paymentMethodId)
     }
 
     private fun JsonObjectBuilder.putSideChange(name: String, change: TransferSideChange) {
@@ -154,12 +166,16 @@ class TransfersRemoteDataSource(
         expected: HttpStatusCode,
         request: () -> HttpResponse,
     ): TransferResult<Transfer> {
-        val response = when (val call = call(expected, request)) {
+        val response = when (val call = call(expected, request = request)) {
             is TransferResult.Failure -> return call
             is TransferResult.Success -> call.value
         }
+        return parse(response)
+    }
+
+    private suspend fun parse(response: HttpResponse): TransferResult<Transfer> {
         val transfer = try {
-            response.body<TransferDto>().toDomain()
+            response.body<TransferDto>().toDomain(dates)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -169,7 +185,7 @@ class TransfersRemoteDataSource(
     }
 
     private suspend inline fun call(
-        expected: HttpStatusCode,
+        vararg expected: HttpStatusCode,
         request: () -> HttpResponse,
     ): TransferResult<HttpResponse> {
         val response = try {
@@ -181,7 +197,7 @@ class TransfersRemoteDataSource(
         } catch (e: Exception) {
             return failure(MovementFailure.Unknown)
         }
-        return if (response.status == expected) {
+        return if (response.status in expected) {
             TransferResult.Success(response)
         } else {
             TransferResult.Failure(failureOf(response))
@@ -190,8 +206,7 @@ class TransfersRemoteDataSource(
 
     private fun failure(failure: MovementFailure) = TransferResult.Failure(TransferFailure.Movement(failure))
 
-    // Solo se interpretan `error` y `details.side`; `message` no se lee ni se registra. Los códigos propios van antes
-    // que el estado: un `403` puede ser de la otra familia y no de la activa.
+    // Solo se interpretan `error` y `details.side`; `message` no se lee ni se registra.
     private suspend fun failureOf(response: HttpResponse): TransferFailure {
         val error = try {
             response.body<ErrorDto>()
@@ -200,27 +215,8 @@ class TransfersRemoteDataSource(
         } catch (e: Exception) {
             null
         }
-        val code = error?.error
-        val side = TransferSide.entries.firstOrNull { it.name == error?.details?.side }
-        return when {
-            code in ALREADY_EXISTS_CODES -> TransferFailure.AlreadyExists
-            code in COUNTERPART_NOT_ACCESSIBLE_CODES -> TransferFailure.CounterpartNotAccessible
-            code in NOT_MANAGEABLE_CODES -> TransferFailure.NotManageable
-            code in NOT_FOUND_CODES -> TransferFailure.NotFound
-            side != null -> TransferFailure.Side(side, movementFailureOf(response.status, code))
-            else -> TransferFailure.Movement(movementFailureOf(response.status, code))
-        }
+        return transferFailureOf(response.status, error?.error, error?.details?.side)
     }
-
-    /** Nulo si alguna parte no es válida o no se identifica como parte de esta transferencia. */
-    private fun TransferDto.toDomain(): Transfer? {
-        val ownPart = own.toDomain(dates)?.takeIf { it.transfer?.id == id } ?: return null
-        val counterpartPart = counterpart.toDomain(dates)?.takeIf { it.transfer?.id == id } ?: return null
-        return Transfer(id, ownPart, counterpartPart)
-    }
-
-    @Serializable
-    private data class TransferDto(val id: String, val own: MovementDto, val counterpart: MovementDto)
 
     @Serializable
     private data class ErrorDto(val error: String? = null, val details: ErrorDetailsDto? = null)
@@ -231,9 +227,5 @@ class TransfersRemoteDataSource(
     private companion object {
         const val CONNECT_TIMEOUT_MS = 10_000L
         const val REQUEST_TIMEOUT_MS = 15_000L
-        val ALREADY_EXISTS_CODES = financial("TRANSFER_ALREADY_EXISTS")
-        val COUNTERPART_NOT_ACCESSIBLE_CODES = financial("COUNTERPART_FAMILY_NOT_ACCESSIBLE")
-        val NOT_MANAGEABLE_CODES = financial("TRANSFER_NOT_MANAGEABLE")
-        val NOT_FOUND_CODES = financial("TRANSFER_NOT_FOUND")
     }
 }

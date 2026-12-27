@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.assistant
 
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
@@ -55,7 +57,8 @@ class FakeAiUsage(initial: AiUsage? = null) : AiSuggestionsRepository {
         return refreshResult()
     }
     override suspend fun refreshPending(familyId: String): AiSuggestionResult<Unit> = error("No se usa")
-    override suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> = error("No se usa")
+    override suspend fun suggest(familyId: String, text: String, supportsTransfers: Boolean): AiSuggestionResult<AiSuggestion> = error("No se usa")
+    override suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer> = error("No se usa")
     override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
         error("No se usa")
     override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement):

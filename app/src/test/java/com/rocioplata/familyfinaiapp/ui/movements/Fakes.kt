@@ -106,8 +106,11 @@ internal class FakeMovements : MovementsRepository {
     override suspend fun recordCreated(familyId: String, movement: Movement) {
         recorded += movement
     }
+    val applied = mutableListOf<Map<String, Movement>>()
     override suspend fun changeMark() = ChangeMark(0)
-    override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) = error("No se usa")
+    override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) {
+        applied += movementsByFamily
+    }
     override suspend fun removeTransfer(transferId: String, mark: ChangeMark) = error("No se usa")
     override suspend fun lastUsedPaymentMethodId(familyId: String): String? = lastUsedPaymentMethodId
     override suspend fun clear() = Unit

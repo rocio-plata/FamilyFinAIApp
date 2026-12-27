@@ -13,7 +13,9 @@ import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
 import com.rocioplata.familyfinaiapp.ui.transfers.TransferFormScreen
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferSubmitResult
 
 /**
  * Lo que necesita «Nuevo movimiento» para ofrecer «Transferencia» (RF-01 de la 021): la familia activa y las demás de la
@@ -57,6 +59,8 @@ fun MovementFormScreen(
     onGone: () -> Unit = onClose,
     onDiscardSuggestion: (() -> Unit)? = null,
     transferAccess: TransferAccess? = null,
+    /** Cómo se guarda si la sugerencia se confirma como transferencia (RF-14 de la 021); nulo fuera de una revisión. */
+    submitTransfer: (suspend (NewTransfer) -> TransferSubmitResult)? = null,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: MovementFormViewModel = viewModel(
@@ -101,6 +105,9 @@ fun MovementFormScreen(
             onTypeChange = viewModel::onTransferLeave,
             onFamiliesOutdated = onInsufficientRole,
             modifier = modifier,
+            submit = submitTransfer,
+            onGone = onGone,
+            onDiscardSuggestion = onDiscardSuggestion,
         )
         return
     }

@@ -2,6 +2,8 @@ package com.rocioplata.familyfinaiapp.domain.ai
 
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -20,8 +22,11 @@ interface AiSuggestionsRepository {
 
     suspend fun refreshPending(familyId: String): AiSuggestionResult<Unit>
 
-    /** Pide una sugerencia para [text] (RF-02); si sale bien, se añade a las pendientes y se actualiza la cuota. */
-    suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion>
+    /**
+     * Pide una sugerencia para [text] (RF-02); si sale bien, se añade a las pendientes y se actualiza la cuota. Con
+     * [supportsTransfers] (la persona tiene otra familia) puede ser una transferencia entre familias (RF-13 de la 021).
+     */
+    suspend fun suggest(familyId: String, text: String, supportsTransfers: Boolean): AiSuggestionResult<AiSuggestion>
 
     /** Pide una sugerencia de gasto a partir de la foto de un recibo ya preparada (RF-02 de la 017); igual que [suggest]. */
     suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion>
@@ -31,6 +36,12 @@ interface AiSuggestionsRepository {
      * red devuelve el mismo movimiento. Si sale bien, la sugerencia deja de estar pendiente.
      */
     suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement): AiSuggestionResult<Movement>
+
+    /**
+     * Confirma como transferencia entre familias la sugerencia cuyo id es el de [transfer] (021), se sugiriera así o no.
+     * Es idempotente como [confirm]; si sale bien, las dos partes se aplican a los meses cargados.
+     */
+    suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer>
 
     /** Descarta la sugerencia (RF-10); si ya no existe ([AiSuggestionFailure.Gone]) también deja de estar pendiente. */
     suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit>

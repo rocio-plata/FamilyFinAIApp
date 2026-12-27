@@ -217,7 +217,7 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   desaparece pasa al estado `Gone`, con "Volver al listado"). Los dos últimos tienen una clave de ViewModel por
   apertura de la ruta (`MainUiState.managementRouteInstance`), así que cada "+" empieza con un formulario nuevo.
   Todas las operaciones de cambio permiten una sola a la vez, con el indicador fijado antes de lanzar la corrutina.
-- **Transferencias entre familias** (`domain/transfers`, `data/transfers`, `ui/transfers`; 021, entrega A): un gasto en el
+- **Transferencias entre familias** (`domain/transfers`, `data/transfers`, `ui/transfers`; 021, entregas A y B): un gasto en el
   origen y un ingreso en el destino, entre dos familias de la persona con la misma moneda. Cada parte es un `Movement` normal
   con `transfer: TransferLink?` (sentido, nombre de la otra familia, su id solo si la persona está en ella, `linked` y
   `canManage`), así que listados, dashboard, presupuestos y reportes la suman sin código propio. `TransfersRepositoryImpl`
@@ -233,6 +233,14 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `TransferLink?.canBeChanged()`, no `canManage` a secas. `ProposalsCalculator` las ignora como recurrentes y al ordenar
   categorías, pero cuentan en los presupuestos propuestos. Los fallos de una de las partes llegan como
   `TransferFailure.Side` y se muestran en el bloque de su familia.
+  **Desde la IA (entrega B)**: con otra familia, `suggest` envía `supportsTransfers` y la sugerencia puede traer
+  `AiSuggestion.transfer` (`SuggestedTransfer`: sentido, la otra familia o el motivo por el que no se eligió, `TransferIssue`).
+  La revisión es el mismo formulario: `MovementFormViewModel` empieza en `state.transfer` con un `TransferPrefill`, el tipo se
+  puede cambiar en los dos sentidos (en textos; no en recibos ni recurrentes) y el id de la transferencia es el de la
+  sugerencia. Solo en la revisión, la categoría y la etiqueta de la otra familia se rellenan con las de la última igual
+  (`latestTransfer`), sin pisar lo elegido ni contar como cambio al cerrar. Se confirma con
+  `AiSuggestionsRepository.confirmTransfer`, que aplica las dos partes, y termina en la pestaña con `MainNotice.TransferSaved`.
+  Las pendientes se ven como «Transferencia a/desde <familia>» (o «otra familia» si no está resuelta).
 - **Dashboard** (`domain/dashboard`, `ui/dashboard`): se calcula **en la app** con los movimientos del mes
   (no usa `GET /families/:id/dashboard`, decisión del 2026-11-19), así coincide con «Movimientos», funciona con la
   copia local y se actualiza al instante. `DashboardCalculator` (puro, sin `Double`) da `monthTotals`,

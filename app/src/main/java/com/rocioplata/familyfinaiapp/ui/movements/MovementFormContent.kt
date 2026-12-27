@@ -269,7 +269,7 @@ private fun FamilyLine(familyName: String, currency: String?) {
  * CA-19). Todo es texto que lee TalkBack, no solo color o icono, y los avisos se anuncian al aparecer (CA-17).
  */
 @Composable
-private fun SuggestionHeader(review: SuggestionReview) {
+internal fun SuggestionHeader(review: SuggestionReview) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("ai_review_header")) {
         Surface(
             shape = RoundedCornerShape(50),

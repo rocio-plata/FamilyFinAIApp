@@ -33,6 +33,7 @@ import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.ui.ai.AiTabScreen
 import com.rocioplata.familyfinaiapp.ui.ai.AiTextScreen
 import com.rocioplata.familyfinaiapp.ui.assistant.AssistantChatScreen
+import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
@@ -166,6 +167,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
             } else {
                 AiTabScreen(
                     familyId = family.id,
+                    familyNames = (uiState.families as? FamiliesState.Content)?.families.orEmpty().associate { it.id to it.name },
                     currency = family.currency,
                     // Como las demás pestañas: cambiar de familia (también volver a una) empieza de nuevo.
                     viewModelKey = "${viewModelKey ?: "main"}-ai-tab-${family.id}-${uiState.activeFamilyInstance}",
@@ -188,6 +190,13 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
             val family = (uiState.families as? FamiliesState.Content)?.activeFamily
             val key = "${viewModelKey ?: "main"}-categories-${family?.id}"
             val canManage = family?.role == FamilyRole.OWNER
+            // La otra familia de una transferencia, a mano o desde una sugerencia de IA (021).
+            fun transferAccess(active: Family) = TransferAccess(
+                family = active,
+                otherFamilies = (uiState.families as? FamiliesState.Content)?.families.orEmpty().filter { it.id != active.id },
+                onSaved = viewModel::onTransferSaved,
+                onAlreadyRegistered = viewModel::onTransferAlreadyRegistered,
+            )
             when {
                 // «Perfil» no depende de una familia (RF-01 de la 011).
                 route == ProfileRoute -> ProfileScreen(
@@ -260,12 +269,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onInsufficientRole = viewModel::onInsufficientRole,
                     onCurrencyMismatch = viewModel::onInsufficientRole,
                     modifier = modifier,
-                    transferAccess = TransferAccess(
-                        family = family,
-                        otherFamilies = (uiState.families as FamiliesState.Content).families.filter { it.id != family.id },
-                        onSaved = viewModel::onTransferSaved,
-                        onAlreadyRegistered = viewModel::onTransferAlreadyRegistered,
-                    ),
+                    transferAccess = transferAccess(family),
                 )
                 route is MovementRoute.Detail -> MovementDetailScreen(
                     familyId = family.id,
@@ -316,6 +320,7 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     onCurrencyMismatch = viewModel::onInsufficientRole,
                     initialSuggestionId = route.suggestionId,
                     modifier = modifier,
+                    transferAccess = transferAccess(family),
                 )
                 route is MovementRoute -> MovementRoutePlaceholder(route, onBack = viewModel::managementBack, modifier = modifier)
                 route == PaymentMethodsRoute -> PaymentMethodsScreen(

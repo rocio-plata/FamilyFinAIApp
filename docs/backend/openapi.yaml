@@ -785,6 +785,26 @@ paths:
         '404': { description: 'Categoría, etiqueta o medio inexistente en su familia (details.side)' }
         '409': { description: Id ya usado con otro contenido o moneda distinta a la de una familia }
 
+  /families/{familyId}/transfers/latest:
+    get:
+      tags: [Financial Tracking]
+      summary: Devuelve la última transferencia registrada por quien consulta entre dos familias
+      operationId: getLatestTransfer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { name: counterpartFamilyId, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: direction, in: query, required: true, schema: { $ref: '#/components/schemas/TransferDirection' } }
+      responses:
+        '200':
+          description: Las dos partes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transfer' }
+        '204': { description: No hay ninguna }
+        '400': { description: HTTP.INVALID_REQUEST_BODY }
+        '403': { description: No pertenece a la otra familia }
+
   /families/{familyId}/transfers/{transferId}:
     get:
       tags: [Financial Tracking]
@@ -1415,6 +1435,10 @@ paths:
               required: [rawText]
               properties:
                 rawText: { type: string, minLength: 1, maxLength: 500 }
+                supportsTransfers:
+                  type: boolean
+                  default: false
+                  description: El cliente sabe revisar transferencias entre familias.
       responses:
         '201':
           description: Sugerencia creada
@@ -1478,20 +1502,25 @@ paths:
               $ref: '#/components/schemas/SuggestionEdits'
       responses:
         '201':
-          description: Movimiento creado
+          description: Movimiento creado, o las dos partes si se confirma con transfer
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/FinancialItem' }
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/FinancialItem' }
+                  - { $ref: '#/components/schemas/Transfer' }
         '400':
           description: >-
-            HTTP.INVALID_REQUEST_BODY, AI_ASSISTANCE.SUGGESTION_NOT_PENDING,
+            HTTP.INVALID_REQUEST_BODY, AI_ASSISTANCE.TRANSFER_FROM_RECEIPT,
+            AI_ASSISTANCE.SUGGESTION_NOT_PENDING,
             AI_ASSISTANCE.SUGGESTION_EXPIRED, AI_ASSISTANCE.CATEGORY_REQUIRED,
             FINANCIAL_TRACKING.NO_DEFAULT_PAYMENT_METHOD_SET,
             FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_ACTIVE o FINANCIAL_TRACKING.INVALID_NOTE
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-        '404': { description: AI_ASSISTANCE.SUGGESTION_NOT_FOUND o FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND }
+        '403': { description: 'Con transfer, no pertenece a la otra familia' }
+        '404': { description: 'AI_ASSISTANCE.SUGGESTION_NOT_FOUND (también si la pidió otra persona) o FINANCIAL_TRACKING.PAYMENT_METHOD_NOT_FOUND' }
         '409': { description: SHARED.CURRENCY_MISMATCH }
 
   /families/{familyId}/suggestions/{suggestionId}:
@@ -1505,6 +1534,7 @@ paths:
         - { $ref: '#/components/parameters/SuggestionId' }
       responses:
         '204': { description: Sugerencia descartada }
+        '404': { description: 'AI_ASSISTANCE.SUGGESTION_NOT_FOUND (también si la pidió otra persona)' }
 
 components:
   securitySchemes:
@@ -1944,7 +1974,7 @@ components:
         usage: { $ref: '#/components/schemas/AiUsage' }
     Suggestion:
       type: object
-      required: [id, familyId, requestedBy, status, source, type, amount, categoryId, tagId, occurredOn, title, confidence, expiresAt]
+      required: [id, familyId, requestedBy, status, source, type, amount, categoryId, tagId, occurredOn, title, confidence, expiresAt, transfer]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         familyId: { $ref: '#/components/schemas/Id' }
@@ -1967,8 +1997,24 @@ components:
         receiptImageRef:
           type: string
           description: Nombre de archivo enviado por el cliente; la imagen no se almacena.
+        transfer:
+          description: Transferencia propuesta entre esta familia y otra de la persona; null en un movimiento normal
+          oneOf:
+            - { $ref: '#/components/schemas/SuggestedTransfer' }
+            - { type: 'null' }
+    SuggestedTransfer:
+      type: object
+      required: [direction, counterpartFamilyId, issue]
+      properties:
+        direction: { $ref: '#/components/schemas/TransferDirection' }
+        counterpartFamilyId: { type: [string, 'null'], format: uuid }
+        issue:
+          type: [string, 'null']
+          enum: [AMBIGUOUS_FAMILY, OTHER_CURRENCY, null]
+          description: Por qué falta elegir la otra familia.
     SuggestionEdits:
       type: object
+      dependentRequired: { transfer: [paymentMethodId] }
       properties:
         amount:
           type: integer
@@ -1985,6 +2031,14 @@ components:
           format: uuid
           description: Sin él se usa el medio de pago predeterminado del usuario.
         note: { type: string, maxLength: 500 }
+        transfer:
+          type: object
+          description: Confirma la sugerencia como transferencia; no se admite en un recibo.
+          required: [direction, counterpartFamilyId, counterpart]
+          properties:
+            direction: { $ref: '#/components/schemas/TransferDirection' }
+            counterpartFamilyId: { $ref: '#/components/schemas/Id' }
+            counterpart: { $ref: '#/components/schemas/TransferPartRequest' }
     Error:
       type: object
       required: [error, message]

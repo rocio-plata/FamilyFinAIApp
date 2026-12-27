@@ -15,8 +15,11 @@ import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImagePreparer
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
 import com.rocioplata.familyfinaiapp.ui.movements.MovementPrefill
 import com.rocioplata.familyfinaiapp.ui.movements.MovementSubmitResult
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferSubmitResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -52,6 +55,8 @@ class AiTextViewModel(
     private val clock: Clock = Clock.systemUTC(),
     private val receiptPreparer: ReceiptImagePreparer,
     private val receiptFiles: ReceiptCaptureFiles,
+    /** La persona tiene otra familia: el texto puede ser una transferencia (RF-13 de la 021). */
+    private var hasOtherFamilies: Boolean = false,
 ) : ViewModel() {
     private val state = MutableStateFlow(AiTextUiState(isOpeningSuggestion = initialSuggestionId != null))
     val uiState: StateFlow<AiTextUiState> = state.asStateFlow()
@@ -82,6 +87,11 @@ class AiTextViewModel(
     /** Al volver a primer plano se actualiza la cuota. */
     fun onStart() = refreshUsage()
 
+    /** Las familias de la persona cambiaron con la pantalla abierta. */
+    fun onOtherFamiliesChange(hasOtherFamilies: Boolean) {
+        this.hasOtherFamilies = hasOtherFamilies
+    }
+
     fun onTextChange(text: String) = state.update { it.copy(text = text) }
 
     /**
@@ -107,7 +117,7 @@ class AiTextViewModel(
         if (!state.compareAndSet(current, current.copy(isSuggesting = true, notice = null))) return
         val text = current.text.trim()
         viewModelScope.launch {
-            val result = guarded { repository.suggest(familyId, text) }
+            val result = guarded { repository.suggest(familyId, text, supportsTransfers = hasOtherFamilies) }
             when (result) {
                 is AiSuggestionResult.Success -> state.update {
                     it.copy(isSuggesting = false, reviewing = reviewingOf(result.value, ReviewOrigin.TEXT))
@@ -189,6 +199,17 @@ class AiTextViewModel(
             }
         }
     }
+
+    /** «Confirmar» con «Transferencia» elegida (RF-14 de la 021): [transfer] lleva el id de la sugerencia. */
+    suspend fun confirmTransfer(transfer: NewTransfer): TransferSubmitResult =
+        when (val result = repository.confirmTransfer(familyId, transfer)) {
+            is AiSuggestionResult.Success -> TransferSubmitResult.Success
+            is AiSuggestionResult.Failure -> when (val failure = result.failure) {
+                AiSuggestionFailure.Gone -> TransferSubmitResult.Gone
+                is AiSuggestionFailure.Transfer -> TransferSubmitResult.Failure(failure.failure)
+                else -> TransferSubmitResult.Failure(TransferFailure.Movement(failure.asMovementFailure()))
+            }
+        }
 
     /** El formulario guardó el movimiento. */
     fun onReviewSaved() {
@@ -353,7 +374,7 @@ class AiTextViewModel(
         AiSuggestionFailure.Unauthorized -> MovementFailure.Unauthorized
         AiSuggestionFailure.Gone, AiSuggestionFailure.Unparseable, AiSuggestionFailure.ProviderUnavailable,
         AiSuggestionFailure.UnreadableReceipt, AiSuggestionFailure.UnsupportedImage, AiSuggestionFailure.UnreadableImage,
-        is AiSuggestionFailure.UsageLimit, AiSuggestionFailure.Unknown,
+        is AiSuggestionFailure.UsageLimit, is AiSuggestionFailure.Transfer, AiSuggestionFailure.Unknown,
         -> MovementFailure.Unknown
     }
 

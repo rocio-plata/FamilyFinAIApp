@@ -25,6 +25,8 @@ import java.time.Instant
 @Composable
 fun AiTabScreen(
     familyId: String,
+    /** Nombre de cada familia de la persona, para las transferencias pendientes (RF-17 de la 021). */
+    familyNames: Map<String, String>,
     currency: String?,
     viewModelKey: String,
     highlightsViewModelKey: String,
@@ -125,6 +127,7 @@ fun AiTabScreen(
         modifier = modifier,
         highlights = highlights,
         proposals = proposals,
+        familyNames = familyNames,
     )
 }
 

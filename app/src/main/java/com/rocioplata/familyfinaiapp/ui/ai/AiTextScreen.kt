@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.ui.movements.MovementFormScreen
+import com.rocioplata.familyfinaiapp.ui.movements.TransferAccess
 
 /**
  * Entrada con estado de «Escribir con IA» (RF-02, RF-03) y de la revisión de una sugerencia encima. [viewModelKey] lleva
@@ -34,7 +36,10 @@ fun AiTextScreen(
     onCurrencyMismatch: () -> Unit,
     modifier: Modifier = Modifier,
     initialSuggestionId: String? = null,
+    /** Las demás familias y qué pasa al registrar una transferencia (021). */
+    transferAccess: TransferAccess? = null,
 ) {
+    val hasOtherFamilies = transferAccess?.otherFamilies?.isNotEmpty() == true
     val context = LocalContext.current
     val container = (context.applicationContext as FamilyFinApp).container
     val viewModel: AiTextViewModel = viewModel(
@@ -52,11 +57,13 @@ fun AiTextScreen(
                     initialSuggestionId = initialSuggestionId,
                     receiptPreparer = container.receiptImagePreparer,
                     receiptFiles = container.receiptFiles,
+                    hasOtherFamilies = hasOtherFamilies,
                 )
             }
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(hasOtherFamilies) { viewModel.onOtherFamiliesChange(hasOtherFamilies) }
     // Capacidad del dispositivo, no estado de la pantalla: se vuelve a consultar al volver a primer plano (RF-02).
     var dictationAvailable by remember { mutableStateOf(isSpeechRecognitionAvailable(context)) }
     var cameraAvailable by remember { mutableStateOf(isCameraAvailable(context)) }
@@ -112,6 +119,8 @@ fun AiTextScreen(
                 onSaved = viewModel::onReviewSaved,
                 onGone = viewModel::onReviewGone,
                 onDiscardSuggestion = viewModel::requestDiscardSuggestion,
+                transferAccess = transferAccess,
+                submitTransfer = viewModel::confirmTransfer,
             )
         },
         modifier = modifier,

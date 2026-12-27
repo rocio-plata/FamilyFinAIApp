@@ -33,6 +33,7 @@ import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodResult
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodStatus
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsData
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethodsRepository
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferPrefill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -104,7 +105,9 @@ class MovementFormViewModel(
     private val today: LocalDate = dates.today()
 
     // Uno por formulario: cambiar de tipo y volver no permite registrar dos veces la misma transferencia (CA-08 de la 021).
-    private val transferId: String by lazy(newTransferId)
+    // Al revisar una sugerencia es el de esta, como espera el backend.
+    private val transferId: String by lazy { prefill?.suggestionId ?: newTransferId() }
+    private val transferPrefill: TransferPrefill? = prefill?.let(TransferPrefill::fromSuggestion)
     private var transferEntries = 0
 
     // Con lo que empieza un alta: lo que el descarte da por «sin cambios».
@@ -121,7 +124,13 @@ class MovementFormViewModel(
         else -> Fields(type = initialType, categoryId = initialCategoryId, date = today)
     }
 
-    private val fields = MutableStateFlow(initialFields.copy(hasOtherFamilies = hasOtherFamilies))
+    private val fields = MutableStateFlow(
+        initialFields.copy(
+            hasOtherFamilies = hasOtherFamilies,
+            // Una transferencia sugerida empieza en su formulario, también si ya no hay otra familia: allí se explica.
+            transfer = transferPrefill?.takeIf { prefill?.transfer != null }?.let { transferEntry(it.start) },
+        ),
+    )
 
     // Mes del movimiento al abrir la edición, para saber si el guardado lo mueve a otro mes.
     private var initialMonth: YearMonth? = null
@@ -187,9 +196,11 @@ class MovementFormViewModel(
             val draft = MovementDraft(
                 it.type, it.amountText, it.title, it.note, it.date, it.categoryId, it.tagId, it.paymentMethodId,
             )
-            it.copy(transfer = TransferEntry(transferId, ++transferEntries, draft))
+            it.copy(transfer = transferEntry(draft))
         }
     }
+
+    private fun transferEntry(draft: MovementDraft) = TransferEntry(transferId, ++transferEntries, draft, transferPrefill)
 
     /**
      * «Gasto» o «Ingreso» en el formulario de transferencia: se vuelve a este con lo escrito en él. La categoría de la
@@ -215,7 +226,7 @@ class MovementFormViewModel(
     }
 
     // Ni al editar, ni al revisar un recibo, ni en un recurrente propuesto.
-    private fun Fields.offersTransfer() = hasOtherFamilies && !isEdit && prefill == null
+    private fun Fields.offersTransfer() = hasOtherFamilies && !isEdit && (prefill == null || transferPrefill != null)
 
     fun onAmountChange(text: String) {
         edit { it.copy(amountText = MoneyInput.filter(text, fractionDigits(it.original)), errors = it.errors.copy(amount = null)) }

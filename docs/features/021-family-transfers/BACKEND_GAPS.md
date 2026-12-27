@@ -129,7 +129,7 @@ la app no recibe transferencias. La sugerencia, también en `GET …/suggestions
 - Al modelo se le envían además los **nombres** de las demás familias de la persona (P-09), nunca ids ni otros datos; los
   nombres se tratan como datos, no como instrucciones.
 - El modelo solo nombra las familias entre las que se mueve dinero y el backend las resuelve: ninguna = gasto o ingreso
-  normal; una = transferencia; varias, o un nombre repetido = `AMBIGUOUS_FAMILY`.
+  normal; una = transferencia; varias, un nombre repetido, o un texto que encaja igual con otra familia = `AMBIGUOUS_FAMILY`.
 - Al leer una pendiente se vuelve a comprobar el acceso a la otra familia; si se perdió, llega como `AMBIGUOUS_FAMILY`; si
   cambió de moneda, como `OTHER_CURRENCY`.
 - Los recibos nunca producen transferencias.

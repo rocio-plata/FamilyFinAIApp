@@ -90,6 +90,7 @@ class MovementDetailViewModelTest {
             return result
         }
         override suspend fun createTransfer(familyId: String, transfer: NewTransfer) = error("No se usa")
+        override suspend fun latestTransfer(familyId: String, counterpartFamilyId: String, direction: TransferDirection) = error("No se usa")
         override suspend fun transfer(familyId: String, transferId: String) = error("No se usa")
         override suspend fun editTransfer(familyId: String, transferId: String, changes: TransferChanges) = error("No se usa")
     }

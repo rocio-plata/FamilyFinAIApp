@@ -1,5 +1,8 @@
 package com.rocioplata.familyfinaiapp.ui.transfers
 
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
+import com.rocioplata.familyfinaiapp.ui.movements.ReviewReference
+import com.rocioplata.familyfinaiapp.ui.movements.SuggestionReview
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
 import com.rocioplata.familyfinaiapp.domain.categories.Category
@@ -155,6 +158,19 @@ class TransferFormViewModelTest {
             gate?.await()
             return failure?.let { TransferResult.Failure(it) } ?: TransferResult.Success(Unit)
         }
+        /** Por otra familia y sentido; sin entrada, no hay ninguna. */
+        val latest = mutableMapOf<Pair<String, TransferDirection>, TransferResult<Transfer?>>()
+        val latestAsked = mutableListOf<Pair<String, TransferDirection>>()
+        var latestGate: CompletableDeferred<Unit>? = null
+        override suspend fun latestTransfer(
+            familyId: String,
+            counterpartFamilyId: String,
+            direction: TransferDirection,
+        ): TransferResult<Transfer?> {
+            latestAsked += counterpartFamilyId to direction
+            latestGate?.await()
+            return latest[counterpartFamilyId to direction] ?: TransferResult.Success(null)
+        }
         override suspend fun deleteTransfer(familyId: String, transferId: String) = error("No se usa")
     }
 
@@ -165,6 +181,8 @@ class TransferFormViewModelTest {
         var alreadyRegistered = 0
         var outdated = 0
         var movedMonth = 0
+        var gone = 0
+        val submitted = mutableListOf<NewTransfer>()
         val state get() = vm.uiState.value
     }
 
@@ -175,16 +193,20 @@ class TransferFormViewModelTest {
         draft: MovementDraft = blank(),
         own: Family = personal,
         others: List<Family> = listOf(casa, viaje, campo),
+        prefill: TransferPrefill? = null,
+        submitResult: TransferSubmitResult? = null,
     ): Rig {
         lateinit var rig: Rig
         val vm = TransferFormViewModel(
             world.transfers, world.movements, world.categoriesRepository, world.methodsRepository, own, others,
-            TransferEntry("tr-1", 1, draft), dates,
+            TransferEntry("tr-1", 1, draft, prefill), dates,
             onSaved = { rig.saved += it },
             onAlreadyRegistered = { rig.alreadyRegistered++ },
             onClose = { rig.closed++ },
             onTypeChange = { d, type -> rig.typeChanges += d to type },
             onFamiliesOutdated = { rig.outdated++ },
+            submit = submitResult?.let { result -> { rig.submitted += it; result } },
+            onGone = { rig.gone++ },
         )
         rig = Rig(vm)
         backgroundScope.launch { vm.uiState.collect {} }
@@ -872,5 +894,203 @@ class TransferFormViewModelTest {
         advanceUntilIdle()
         assertTrue(rig.state.confirmingDiscard)
         assertEquals(0, rig.closed)
+    }
+
+    // --- Revisión de una sugerencia de IA (RF-14 a RF-16, T-26) ---
+
+    private val suggested = MovementDraft(
+        MovementType.EXPENSE, "50000", "Arriendo", "", today, "f-1-EXPENSE-ACTIVE", "f-1-EXPENSE-tag", null,
+    )
+
+    private fun prefill(counterpartId: String? = "f-2", issue: TransferIssue? = null, start: MovementDraft = suggested) =
+        TransferPrefill(start, counterpartId, issue, SuggestionReview(ReviewReference.Text("pasé 50 mil a Casa"), false, false))
+
+    private fun TestScope.review(
+        world: World = World(),
+        prefill: TransferPrefill = prefill(),
+        draft: MovementDraft = prefill.start,
+        others: List<Family> = listOf(casa, viaje, campo),
+        result: TransferSubmitResult = TransferSubmitResult.Success,
+    ) = create(world, draft, others = others, prefill = prefill, submitResult = result)
+
+    private fun latest(category: String, tag: String?) = storedTransfer().let {
+        TransferResult.Success(it.copy(counterpart = it.counterpart.copy(categoryId = category, tagId = tag)))
+    }
+
+    @Test
+    fun sugerenciaResuelta_rellenaTodoYConfirmaConElIdDeLaSugerencia() = runTest {
+        val world = World()
+        world.transfers.latest["f-2" to TransferDirection.OUT] = latest("f-2-INCOME-ACTIVE", "f-2-INCOME-tag")
+        val rig = review(world)
+
+        with(rig.state) {
+            assertEquals("f-2", counterpartId)
+            assertEquals(TransferDirection.OUT, direction)
+            assertEquals("50000", amountText)
+            assertEquals("f-1-EXPENSE-ACTIVE", own.categoryId)
+            assertEquals("f-2-INCOME-ACTIVE", counterpart?.categoryId)
+            assertEquals("f-2-INCOME-tag", counterpart?.tagId)
+            assertEquals("f-2-Transferencia", counterpart?.paymentMethodId)
+            assertEquals(false, suggestion?.lowConfidence)
+            assertNull(issue)
+        }
+        rig.vm.save()
+        advanceUntilIdle()
+
+        assertEquals("tr-1", rig.submitted.single().id)
+        assertEquals(TransferSideInput("f-2-INCOME-ACTIVE", "f-2-INCOME-tag", "f-2-Transferencia"), rig.submitted.single().counterpart)
+        assertEquals(emptyList<Any>(), world.transfers.created)
+        assertEquals(listOf("Casa"), rig.saved)
+    }
+
+    @Test
+    fun sinUnaAnteriorOConLaCategoriaArchivada_hayQueElegirla() = runTest {
+        val cases = listOf(
+            TransferResult.Success(null),
+            latest("f-2-INCOME-DEPRECATED", null),
+            TransferResult.Failure(TransferFailure.Movement(MovementFailure.Network)),
+        )
+        for (case in cases) {
+            val world = World()
+            world.transfers.latest["f-2" to TransferDirection.OUT] = case
+            val rig = review(world)
+            assertNull(rig.state.counterpart?.categoryId)
+
+            rig.vm.save()
+            advanceUntilIdle()
+
+            assertTrue(rig.state.counterpart!!.categoryError)
+            assertEquals(emptyList<Any>(), rig.submitted)
+        }
+    }
+
+    @Test
+    fun conLaEtiquetaArchivada_soloSeRellenaLaCategoria() = runTest {
+        val world = World()
+        world.transfers.latest["f-2" to TransferDirection.OUT] = latest("f-2-INCOME-ACTIVE", "f-2-INCOME-old")
+        val rig = review(world)
+
+        assertEquals("f-2-INCOME-ACTIVE", rig.state.counterpart?.categoryId)
+        assertNull(rig.state.counterpart?.tagId)
+    }
+
+    @Test
+    fun loElegidoAntesDeQueLlegueLaUltima_noSePisa() = runTest {
+        val world = World()
+        world.transfers.latestGate = CompletableDeferred()
+        world.transfers.latest["f-2" to TransferDirection.OUT] = latest("f-2-INCOME-ACTIVE", "f-2-INCOME-tag")
+        val rig = review(world)
+        rig.vm.onCategorySelect(TransferSide.COUNTERPART, "f-2-INCOME-ACTIVE")
+
+        world.transfers.latestGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("f-2-INCOME-ACTIVE", rig.state.counterpart?.categoryId)
+        assertNull("La etiqueta de la última no se añade a lo elegido", rig.state.counterpart?.tagId)
+    }
+
+    @Test
+    fun alInvertirOElegirOtraFamilia_seBuscaLaUltimaDeEseSentidoYEsaFamilia() = runTest {
+        val world = World()
+        world.transfers.latest["f-2" to TransferDirection.OUT] = latest("f-2-INCOME-ACTIVE", null)
+        world.transfers.latest["f-2" to TransferDirection.IN] = latest("f-2-EXPENSE-ACTIVE", "f-2-EXPENSE-tag")
+        val rig = review(world)
+
+        rig.vm.onInvert()
+        advanceUntilIdle()
+        assertEquals("f-2-EXPENSE-ACTIVE", rig.state.counterpart?.categoryId)
+        assertEquals("f-2-EXPENSE-tag", rig.state.counterpart?.tagId)
+
+        rig.vm.onCounterpartSelect("f-4")
+        advanceUntilIdle()
+        assertNull(rig.state.counterpart?.categoryId)
+        assertEquals(
+            listOf("f-2" to TransferDirection.OUT, "f-2" to TransferDirection.IN, "f-4" to TransferDirection.IN),
+            world.transfers.latestAsked,
+        )
+    }
+
+    @Test
+    fun enUnAltaAMano_noSeBuscaLaUltima() = runTest {
+        val world = World()
+        val rig = create(world)
+        fill(rig)
+        rig.vm.onInvert()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<Any>(), world.transfers.latestAsked)
+        assertNull(rig.state.suggestion)
+    }
+
+    @Test
+    fun sinResolver_quedaSinElegirConElMotivoHastaQueSeElige() = runTest {
+        val rig = review(prefill = prefill(counterpartId = null, issue = TransferIssue.AMBIGUOUS_FAMILY))
+        assertNull(rig.state.counterpartId)
+        assertEquals(TransferIssue.AMBIGUOUS_FAMILY, rig.state.issue)
+
+        rig.vm.save()
+        advanceUntilIdle()
+        assertTrue(rig.state.errors.counterpart)
+        assertEquals(emptyList<Any>(), rig.submitted)
+
+        rig.vm.onCounterpartSelect("f-2")
+        advanceUntilIdle()
+        assertNull(rig.state.issue)
+    }
+
+    @Test
+    fun siLaFamiliaPropuestaNoSePuedeElegir_seExplica() = runTest {
+        assertEquals(TransferIssue.OTHER_CURRENCY, review(prefill = prefill("f-3")).state.issue)
+        val gone = review(others = listOf(campo))
+        assertEquals(TransferIssue.AMBIGUOUS_FAMILY, gone.state.issue)
+        assertNull(gone.state.counterpartId)
+    }
+
+    @Test
+    fun cerrarSinCambios_noPideConfirmar_yConCambiosSi() = runTest {
+        val world = World()
+        world.transfers.latest["f-2" to TransferDirection.OUT] = latest("f-2-INCOME-ACTIVE", "f-2-INCOME-tag")
+        val untouched = review(world)
+        untouched.vm.requestClose()
+        assertEquals("Lo que se rellenó solo no es un cambio", 1, untouched.closed)
+
+        val changed = review(world)
+        changed.vm.onTagSelect(TransferSide.COUNTERPART, null)
+        advanceUntilIdle()
+        changed.vm.requestClose()
+        advanceUntilIdle()
+        assertTrue(changed.state.confirmingDiscard)
+
+        // Lo cambiado antes de pasar a «Transferencia» también cuenta.
+        val before = review(world, draft = suggested.copy(amountText = "60000"))
+        before.vm.requestClose()
+        advanceUntilIdle()
+        assertTrue(before.state.confirmingDiscard)
+        assertEquals(0, before.closed)
+    }
+
+    @Test
+    fun alConfirmar_goneYaRegistradaYUnFalloDeUnaParte() = runTest {
+        val world = World()
+        world.transfers.latest["f-2" to TransferDirection.OUT] = latest("f-2-INCOME-ACTIVE", null)
+
+        val gone = review(world, result = TransferSubmitResult.Gone)
+        gone.vm.save()
+        advanceUntilIdle()
+        assertEquals(1, gone.gone)
+        assertFalse(gone.state.isSaving)
+
+        val repeated = review(world, result = TransferSubmitResult.Failure(TransferFailure.AlreadyExists))
+        repeated.vm.save()
+        advanceUntilIdle()
+        assertEquals(1, repeated.alreadyRegistered)
+
+        val failure = TransferFailure.Side(TransferSide.COUNTERPART, MovementFailure.CategoryUnavailable)
+        val failed = review(world, result = TransferSubmitResult.Failure(failure))
+        failed.vm.save()
+        advanceUntilIdle()
+        assertEquals(MovementFailure.CategoryUnavailable, failed.state.counterpart?.failure)
+        assertEquals("50000", failed.state.amountText)
+        assertEquals(emptyList<Any>(), failed.saved)
     }
 }

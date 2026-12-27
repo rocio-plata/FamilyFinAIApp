@@ -1,5 +1,8 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -71,6 +74,7 @@ class AiTabContentTest {
         highlights: HighlightsUiState? = null,
         withAssistant: Boolean = false,
         proposals: ProposalsUiState? = null,
+        familyNames: Map<String, String> = emptyMap(),
     ) = rule.setContent {
         FamilyFinAIAppTheme {
             AiTabContent(
@@ -92,6 +96,7 @@ class AiTabContentTest {
                 ),
                 highlights = highlights,
                 proposals = proposals,
+                familyNames = familyNames,
             )
         }
     }
@@ -380,5 +385,23 @@ class AiTabContentTest {
             substring = true,
         )
         tag("ai_highlight_0").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+    }
+
+    // --- Transferencias pendientes (021, T-27) ---
+
+    @Test
+    fun transferenciasPendientes_dicenLaFamiliaYElSentido() {
+        val out = suggestion("out", 60, "pasé 12500 a Casa").copy(transfer = SuggestedTransfer(TransferDirection.OUT, "f-2"))
+        val into = suggestion("in", 50).copy(type = MovementType.INCOME, transfer = SuggestedTransfer(TransferDirection.IN, "f-2"))
+        val unresolved = suggestion("none", 40)
+            .copy(transfer = SuggestedTransfer(TransferDirection.OUT, null, TransferIssue.AMBIGUOUS_FAMILY))
+        show(AiTabUiState(pending = AiPendingState.Content(listOf(out, into, unresolved))), familyNames = mapOf("f-2" to "Casa"))
+
+        rule.onNodeWithText("Transferencia a Casa").assertIsDisplayed()
+        rule.onNodeWithText("Transferencia desde Casa").assertIsDisplayed()
+        rule.onNodeWithText("Transferencia a otra familia").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Descartar la sugerencia «Transferencia a Casa»").performClick()
+        tag("ai_tab_row_in").performClick()
+        assertEquals(listOf("discard:out", "open:in"), calls)
     }
 }

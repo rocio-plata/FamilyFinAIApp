@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
@@ -78,7 +80,8 @@ class AiTabViewModelTest {
             pendingGate?.await()
             return pendingResult()
         }
-        override suspend fun suggest(familyId: String, text: String) = error("No se usa")
+        override suspend fun suggest(familyId: String, text: String, supportsTransfers: Boolean) = error("No se usa")
+        override suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer> = error("No se usa")
         override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
             error("No se usa")
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement):

@@ -3,11 +3,13 @@ package com.rocioplata.familyfinaiapp.ui.movements
 import com.rocioplata.familyfinaiapp.domain.ai.AiReview
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.money.MoneyInput
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import java.time.LocalDate
 
@@ -33,6 +35,10 @@ data class MovementPrefill(
      */
     val paymentMethodId: String? = null,
     val paymentMethodFromHistory: Boolean = true,
+    /** Id de la sugerencia que se revisa: lo será también de la transferencia si se confirma como tal (021). */
+    val suggestionId: String? = null,
+    /** La sugerencia es una transferencia entre familias: el alta empieza en su formulario (RF-14 de la 021). */
+    val transfer: SuggestedTransfer? = null,
 ) {
     companion object {
         /** Alta de un gasto recurrente que falta (RF-08 de la 019): los datos de su último registro, con la fecha de hoy. */
@@ -57,7 +63,12 @@ data class MovementPrefill(
         ): MovementPrefill {
             val otherCurrency = familyCurrency != null && AiReview.isOtherCurrency(suggestion, familyCurrency)
             return MovementPrefill(
-                type = suggestion.type,
+                // El dinero que sale de la familia es un gasto en ella, y el que entra, un ingreso.
+                type = when (suggestion.transfer?.direction) {
+                    TransferDirection.OUT -> MovementType.EXPENSE
+                    TransferDirection.IN -> MovementType.INCOME
+                    null -> suggestion.type
+                },
                 amountText = if (otherCurrency) {
                     ""
                 } else {
@@ -75,6 +86,8 @@ data class MovementPrefill(
                     lowConfidence = AiReview.isLowConfidence(suggestion),
                     otherCurrency = otherCurrency,
                 ),
+                suggestionId = suggestion.id,
+                transfer = suggestion.transfer,
             )
         }
     }

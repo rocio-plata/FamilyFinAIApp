@@ -12,11 +12,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rocioplata.familyfinaiapp.FamilyFinApp
 import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
 import com.rocioplata.familyfinaiapp.ui.movements.MovementDraft
 import com.rocioplata.familyfinaiapp.ui.movements.TransferAccess
 import com.rocioplata.familyfinaiapp.ui.movements.TransferEntry
 
-/** Entrada con estado del formulario de transferencia; la muestra «Nuevo movimiento» al elegir ese tipo (021). */
+/**
+ * Entrada con estado del formulario de transferencia; la muestra «Nuevo movimiento» al elegir ese tipo, o la revisión de una
+ * sugerencia de IA con [submit], que la confirma (021).
+ */
 @Composable
 fun TransferFormScreen(
     access: TransferAccess,
@@ -26,6 +30,9 @@ fun TransferFormScreen(
     onTypeChange: (MovementDraft, MovementType) -> Unit,
     onFamiliesOutdated: () -> Unit,
     modifier: Modifier = Modifier,
+    submit: (suspend (NewTransfer) -> TransferSubmitResult)? = null,
+    onGone: () -> Unit = onClose,
+    onDiscardSuggestion: (() -> Unit)? = null,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
     val viewModel: TransferFormViewModel = viewModel(
@@ -46,6 +53,8 @@ fun TransferFormScreen(
                     onClose = onClose,
                     onTypeChange = onTypeChange,
                     onFamiliesOutdated = onFamiliesOutdated,
+                    submit = submit,
+                    onGone = onGone,
                 )
             }
         },
@@ -53,7 +62,11 @@ fun TransferFormScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(access.otherFamilies) { viewModel.onOtherFamiliesChange(access.otherFamilies) }
 
-    TransferFormContent(state = state, actions = viewModel.actions(), modifier = modifier)
+    TransferFormContent(
+        state = state,
+        actions = viewModel.actions().copy(onDiscardSuggestion = onDiscardSuggestion),
+        modifier = modifier,
+    )
 }
 
 /**

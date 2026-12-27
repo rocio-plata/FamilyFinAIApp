@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rocioplata.familyfinaiapp.R
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryStatus
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryType
@@ -72,6 +73,7 @@ import com.rocioplata.familyfinaiapp.ui.movements.Hint
 import com.rocioplata.familyfinaiapp.ui.movements.NoteField
 import com.rocioplata.familyfinaiapp.ui.movements.PaymentMethodSection
 import com.rocioplata.familyfinaiapp.ui.movements.SaveButton
+import com.rocioplata.familyfinaiapp.ui.movements.SuggestionHeader
 import com.rocioplata.familyfinaiapp.ui.movements.TitleField
 import com.rocioplata.familyfinaiapp.ui.movements.TypeSelector
 import com.rocioplata.familyfinaiapp.ui.movements.messageRes
@@ -101,6 +103,8 @@ data class TransferFormActions(
     val onConfirmDiscard: () -> Unit = {},
     val onDismissDiscard: () -> Unit = {},
     val onNoticeConsumed: () -> Unit = {},
+    /** Solo al revisar una sugerencia de IA: «Descartar sugerencia» (la confirmación la pide quien la recibe). */
+    val onDiscardSuggestion: (() -> Unit)? = null,
 )
 
 /**
@@ -136,7 +140,17 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
         snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.imePadding()) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(if (state.isEditing) R.string.transfer_form_edit_title else R.string.movement_create_title)) },
+                title = {
+                    Text(
+                        stringResource(
+                            when {
+                                state.isEditing -> R.string.transfer_form_edit_title
+                                state.suggestion != null -> R.string.ai_review_title
+                                else -> R.string.movement_create_title
+                            },
+                        ),
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = actions.onClose, enabled = !state.isSaving, modifier = Modifier.testTag("movement_form_close")) {
                         Icon(Icons.Filled.Close, stringResource(R.string.movement_form_close_description))
@@ -167,6 +181,7 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
                 .testTag("transfer_form_content"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            state.suggestion?.let { SuggestionHeader(it) }
             if (state.isEditing) {
                 DirectionCard(state, enabled, onInvert = null)
                 Text(
@@ -211,9 +226,22 @@ fun TransferFormContent(state: TransferFormUiState, actions: TransferFormActions
                 Hint(stringResource(R.string.movement_form_currency_missing), "movement_form_currency_missing")
             }
             SaveButton(
-                stringResource(if (state.isEditing) R.string.movement_form_save_changes else R.string.transfer_form_save),
+                stringResource(
+                    when {
+                        state.isEditing -> R.string.movement_form_save_changes
+                        state.suggestion != null -> R.string.ai_review_confirm
+                        else -> R.string.transfer_form_save
+                    },
+                ),
                 state.isSaving, state.canSave, actions.onSave,
             )
+            if (state.suggestion != null && actions.onDiscardSuggestion != null) {
+                TextButton(
+                    onClick = actions.onDiscardSuggestion,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ai_review_discard"),
+                ) { Text(stringResource(R.string.ai_review_discard)) }
+            }
         }
     }
     if (state.confirmingDiscard) DiscardDialog(actions.onConfirmDiscard, actions.onDismissDiscard)
@@ -292,6 +320,16 @@ private fun CounterpartSelector(state: TransferFormUiState, enabled: Boolean, on
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.semantics { heading() },
         )
+        state.issue?.let {
+            Hint(
+                when (it) {
+                    TransferIssue.AMBIGUOUS_FAMILY -> stringResource(R.string.transfer_form_issue_ambiguous)
+                    TransferIssue.OTHER_CURRENCY -> stringResource(R.string.transfer_form_issue_currency, state.own.familyName)
+                },
+                "transfer_form_issue",
+                announce = true,
+            )
+        }
         Column(modifier = Modifier.selectableGroup()) {
             state.families.forEach { family ->
                 FamilyRow(family, family.id == state.counterpartId, enabled && family.isEligible, state.currencyMissing) {

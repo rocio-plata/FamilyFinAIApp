@@ -1,5 +1,8 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.proposals.Proposal
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesData
@@ -94,6 +97,7 @@ class MovementFormSuggestionTest {
         default: PaymentMethodResult<String?> = PaymentMethodResult.Success(null),
         submitGate: CompletableDeferred<Unit>? = null,
         result: MovementSubmitResult = MovementSubmitResult.Success,
+        hasOtherFamilies: Boolean = false,
     ): Rig {
         val movements = FakeMovements().apply { lastUsedPaymentMethodId = lastUsed }
         val categories = FakeCategories().apply {
@@ -118,6 +122,7 @@ class MovementFormSuggestionTest {
             },
             onSaved = { saved++ },
             onGone = { gone++ },
+            hasOtherFamilies = hasOtherFamilies,
         )
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
@@ -324,5 +329,53 @@ class MovementFormSuggestionTest {
         assertEquals(0, paymentMethods.defaultRequests)
         assertNull(vm.uiState.value.paymentMethodId)
         assertNull(vm.uiState.value.suggestion)
+    }
+
+    // --- Transferencias entre familias (021, T-26) ---
+
+    @Test
+    fun sugerenciaDeTransferencia_empiezaEnSuFormulario_yElTipoSePuedeCambiar() = runTest {
+        val suggested = suggestion(type = MovementType.INCOME, categoryId = "c-salary", tagId = null)
+            .copy(transfer = SuggestedTransfer(TransferDirection.IN, "f-2"))
+        val rig = review(suggested, hasOtherFamilies = true)
+
+        val entry = rig.state.transfer!!
+        assertEquals("El id de la transferencia es el de la sugerencia", "s-1", entry.transferId)
+        assertEquals(MovementType.INCOME, entry.draft.type)
+        assertEquals("12500", entry.draft.amountText)
+        assertEquals("f-2", entry.prefill?.counterpartFamilyId)
+
+        rig.vm.onTransferLeave(entry.draft, MovementType.INCOME)
+        advanceUntilIdle()
+        assertNull(rig.state.transfer)
+        assertEquals("c-salary", rig.state.categoryId)
+        assertTrue(rig.state.offersTransfer)
+
+        rig.vm.onTransferSelect()
+        advanceUntilIdle()
+        assertEquals("s-1", rig.state.transfer?.transferId)
+        assertEquals("f-2", rig.state.transfer?.prefill?.counterpartFamilyId)
+    }
+
+    @Test
+    fun sugerenciaNormalDeTexto_sePuedePasarATransferencia_conSuCabecera() = runTest {
+        val rig = review(hasOtherFamilies = true)
+        assertNull(rig.state.transfer)
+        rig.vm.onAmountChange("13000")
+        rig.vm.onTransferSelect()
+        advanceUntilIdle()
+
+        val entry = rig.state.transfer!!
+        assertEquals("13000", entry.draft.amountText)
+        assertEquals("Lo propuesto, no lo cambiado", "12500", entry.prefill?.start?.amountText)
+        assertNull(entry.prefill?.counterpartFamilyId)
+        assertNull(entry.prefill?.issue)
+    }
+
+    @Test
+    fun unReciboNoOfreceTransferencia_niUnTextoSinOtraFamilia() = runTest {
+        val receipt = suggestion().copy(input = SuggestionInput.Receipt("Lider"))
+        assertFalse(review(receipt, hasOtherFamilies = true).state.offersTransfer)
+        assertFalse(review().state.offersTransfer)
     }
 }

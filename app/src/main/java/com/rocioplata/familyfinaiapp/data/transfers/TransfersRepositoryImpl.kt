@@ -4,6 +4,7 @@ import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.movements.ChangeMark
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
 import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferChanges
@@ -30,6 +31,12 @@ class TransfersRepositoryImpl(
 
     override suspend fun transfer(familyId: String, transferId: String): TransferResult<Transfer> =
         online { remote.transfer(familyId, transferId) }
+
+    override suspend fun latestTransfer(
+        familyId: String,
+        counterpartFamilyId: String,
+        direction: TransferDirection,
+    ): TransferResult<Transfer?> = online { remote.latest(familyId, counterpartFamilyId, direction) }
 
     override suspend fun editTransfer(
         familyId: String,

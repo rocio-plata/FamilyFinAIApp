@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.domain.ai
 
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import java.time.Instant
 import java.time.LocalDate
 
@@ -25,10 +26,27 @@ data class AiSuggestion(
     val expiresAt: Instant,
     /** De dónde salió: el texto que escribió la persona o el recibo; no aparece en [toString]. */
     val input: SuggestionInput,
+    /** El texto mueve dinero entre esta familia y otra de la persona (RF-13 de la 021); nula en un movimiento normal. */
+    val transfer: SuggestedTransfer? = null,
 ) {
     override fun toString(): String =
         "AiSuggestion(id=$id, type=$type, amount=$amount, categoryId=$categoryId, tagId=$tagId, date=$date, " +
-            "confidence=$confidence, expiresAt=$expiresAt, input=$input)"
+            "confidence=$confidence, expiresAt=$expiresAt, input=$input, transfer=$transfer)"
+}
+
+/** Transferencia que propone la IA; tipo, categoría y etiqueta de la sugerencia son los de la familia que la pidió. */
+data class SuggestedTransfer(
+    /** Visto desde la familia que la pidió. */
+    val direction: TransferDirection,
+    /** Nula si no se pudo elegir la otra familia; [issue] dice por qué (RF-16 de la 021). */
+    val counterpartFamilyId: String?,
+    val issue: TransferIssue? = null,
+)
+
+enum class TransferIssue {
+    /** Nombró varias, hay dos con ese nombre o la persona ya no pertenece a ella. */
+    AMBIGUOUS_FAMILY,
+    OTHER_CURRENCY,
 }
 
 /** Origen de una sugerencia (RF-08 de la 017): qué se envió a la IA. */

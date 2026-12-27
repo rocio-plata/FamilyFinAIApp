@@ -237,29 +237,39 @@ Rama `feat/ai-transfers`, desde `main` con la entrega A integrada. TDD.
 
 ## Entrega B · App
 
-- [ ] **T-25 · Datos de la sugerencia de transferencia**
+- [x] **T-25 · Datos de la sugerencia de transferencia**
   - **Cubre:** RF-13, RF-15, RF-17 · CA-25, CA-27 · **Depende de:** T-20, T-24
   - **Alcance:** sincronizar el contrato; `AiSuggestion.transfer`; `supportsTransfers`; `confirm` con transferencia; `latest` en `TransfersRepository`.
   - **Validación:** `AiSuggestionsRemoteDataSourceTest` y `AiSuggestionsRepositoryImplTest`: lectura, cuerpos, dos partes aplicadas, `Gone` y sin conexión.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. `SuggestedTransfer` (un motivo desconocido se lee como `AMBIGUOUS_FAMILY`; una sugerencia con un sentido desconocido se omite), `supportsTransfers` solo si hay otra familia, `confirmTransfer` (aplica las dos partes a los meses cargados y quita la pendiente, también con `Gone`) y `latestTransfer` (`204` = ninguna). Tests nuevos: 5 y 3 en `AiSuggestionsRemoteDataSourceTest` y `AiSuggestionsRepositoryImplTest`, 3 en `TransfersRemoteDataSourceTest`. 0 fallos.
 
-- [ ] **T-26 · Revisar una sugerencia de transferencia**
+- [x] **T-26 · Revisar una sugerencia de transferencia**
   - **Cubre:** RF-14 a RF-16 · CA-22, CA-23, CA-25, CA-26, CA-27 · **Depende de:** T-25
   - **Alcance:** `TransferPrefill.fromSuggestion`; revisión en `AiTextViewModel`/`AiTextScreen`; relleno con la última igual sin pisar lo elegido; cambio de tipo en la revisión, salvo recibos; descartar.
   - **Validación:** `AiTextViewModelTest`, `TransferFormViewModelTest` e instrumentado `AiTextContentTest`: origen texto y lista, motivo visible y recreación.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. La revisión empieza en `TransferFormViewModel` con `TransferPrefill`; el id de la transferencia es el de la sugerencia. Lo que se rellena con la última no cuenta como cambio al cerrar. `TransferFormViewModelTest` (10 casos nuevos), `MovementFormSuggestionTest` (3), `AiTextViewModelTest` (3) y `MainViewModelTest` (1). Los instrumentados están en `TransferFormContentTest` (3) y `TransferFormLifecycleTest` (1, recrear con la categoría rellena y un cambio) en lugar de `AiTextContentTest`, porque la revisión es ese formulario. 0 fallos.
 
-- [ ] **T-27 · Pendientes de transferencia en la pestaña «IA»**
+- [x] **T-27 · Pendientes de transferencia en la pestaña «IA»**
   - **Cubre:** RF-17 · CA-27 · **Depende de:** T-25
   - **Alcance:** texto «Transferencia a/desde <familia>» en `AiTabContent`.
   - **Validación:** instrumentado `AiTabContentTest`: los dos sentidos y sin familia resuelta.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. `AiTabContentTest`: los dos sentidos, sin familia resuelta («Transferencia a otra familia»), descartar y abrir. 0 fallos.
 
-- [ ] **T-28 · Prueba, documentación y regresión de la entrega B**
+- [x] **T-28 · Prueba, documentación y regresión de la entrega B**
   - **Cubre:** RF-13 a RF-17 · CA-22 a CA-27 · **Depende de:** T-26, T-27
   - **Alcance:** emulador con IA real y dos cuentas; `AGENTS.md`, `README.md` y `ROADMAP.md`.
   - **Validación:** resultado de cada criterio anotado aquí; suites completas y lint. Dictado con voz real: la persona, en un teléfono.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27, emulador `Medium_Phone_API_37.0` con el backend local e IA real (Groq). Comprobado en la app y en la respuesta del backend:
+    - **CA-22:** frase escrita con otra familia en CLP: formulario relleno con el badge y el texto original; al confirmar, un gasto y un ingreso de $50.000 con el id de la sugerencia. **Falta el dictado con voz real**, en un teléfono.
+    - **CA-23:** «recibí 20 mil de …»: sale de la otra familia y entra en la activa.
+    - **CA-24:** «transferí 20 mil a Juan»: gasto normal; se pudo pasar a «Transferencia», y una de transferencia a «Ingreso». Sin `supportsTransfers`, que es lo que envía una cuenta con una sola familia, la respuesta no trae transferencia (comprobado por API, no en la app).
+    - **CA-25:** sin una anterior, categoría vacía; con ella, rellena; con la categoría archivada, vacía.
+    - **CA-26:** una familia en USD y un nombre que encaja con dos («finanzas»): sin elegir y con el motivo. La primera vez, el nombre ambiguo **falló**: el modelo elegía una. Se corrigió en el backend (`resolveSuggestedTransfer`, 5 tests nuevos) y se repitió en la app.
+    - **CA-27:** cerrar deja la pendiente y descuenta una; se retoma, se descarta, y un doble toque en «Confirmar» registra una sola transferencia.
+    - **Segunda cuenta:** su sugerencia propone su propia familia, la primera cuenta no la ve ni la puede descartar (`404`), y de la transferencia ajena solo recibe el nombre de la otra familia.
+    - **IA real tras la corrección:** 29 de 30 frases con Gemini, con el mismo fallo de T-24. Con Groq no se pudo repetir entera: se agotó su cuota diaria de 100 peticiones tras 7 frases, todas correctas.
+    - **Suites:** 2389 tests JVM, 0 fallos; `assembleDebug` y `lintDebug` sin errores. 831 instrumentados en tres partes: 829 a la primera y 2 repetidos en verde (`receiptPhotoClosesWithBack`, sin foco de ventana con el equipo sobrecargado; y el de recrear la revisión, que recreaba antes de que lo escrito llegara a la app: ahora lo comprueba antes, 10 de 10). Backend: 1326 unitarios, 40 de integración y 12 e2e, 0 fallos; build y lint correctos.
+    - Los datos de prueba se eliminaron.
 
 ## Entrega C · Frecuentes
 
