@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.data.ai
 
+import com.rocioplata.familyfinaiapp.data.transfers.newTransfer
+import com.rocioplata.familyfinaiapp.data.transfers.transferJson
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
@@ -161,7 +163,7 @@ class AiSuggestionsRepositoryImplTest {
 
         assertEquals(offline, env.repository.refreshUsage("f-1"))
         assertEquals(offline, env.repository.refreshPending("f-1"))
-        assertEquals(offline, env.repository.suggest("f-1", "texto"))
+        assertEquals(offline, env.repository.suggest("f-1", "texto", supportsTransfers = false))
         assertEquals(offline, env.repository.suggestFromReceipt("f-1", receipt))
         assertEquals(offline, env.repository.confirm("f-1", "s-1", reviewed))
         assertEquals(offline, env.repository.discard("f-1", "s-1"))
@@ -200,7 +202,7 @@ class AiSuggestionsRepositoryImplTest {
         }
         env.backend.usage = """{"limit":30,"used":5,"remaining":25,"resetsAt":"$resetsAt"}"""
 
-        val result = env.repository.suggest("f-1", "almuerzo 12000")
+        val result = env.repository.suggest("f-1", "almuerzo 12000", supportsTransfers = false)
 
         assertEquals("s-3", (result as AiSuggestionResult.Success).value.id)
         assertEquals(listOf("s-1", "s-2", "s-3"), env.ids())
@@ -215,7 +217,7 @@ class AiSuggestionsRepositoryImplTest {
             if (m == HttpMethod.Post && p.endsWith("/text")) HttpStatusCode.Created to suggestionJson("s-3") else null
         }
 
-        env.repository.suggest("f-1", "almuerzo 12000")
+        env.repository.suggest("f-1", "almuerzo 12000", supportsTransfers = false)
 
         assertNull(env.repository.pending("f-1").first())
     }
@@ -305,7 +307,7 @@ class AiSuggestionsRepositoryImplTest {
         }
         env.backend.requests.clear()
 
-        env.repository.suggest("f-1", "texto")
+        env.repository.suggest("f-1", "texto", supportsTransfers = false)
 
         assertEquals(
             AiUsage(30, 30, 0, Instant.parse("2026-12-09T04:00:00Z")),
@@ -326,7 +328,7 @@ class AiSuggestionsRepositoryImplTest {
             }
         }
 
-        env.repository.suggest("f-1", "texto")
+        env.repository.suggest("f-1", "texto", supportsTransfers = false)
 
         assertEquals(0, env.repository.usage.first()?.remaining)
     }
@@ -480,5 +482,48 @@ class AiSuggestionsRepositoryImplTest {
 
         assertNull(env.repository.usage.first())
         assertEquals(emptyList<Pair<HttpMethod, String>>(), env.backend.requests)
+    }
+
+    // --- Transferencias entre familias (021, T-25) ---
+
+    @Test
+    fun confirmarTransferencia_quitaLaPendienteYAplicaLasDosPartes() = runTest {
+        val env = loaded()
+        env.backend.responder = { _, p -> if (p.endsWith("/confirm")) HttpStatusCode.Created to transferJson() else null }
+
+        // `transferJson` responde siempre con el id «tr-1»: lo que cuenta aquí es que se quita la sugerencia confirmada.
+        val result = env.repository.confirmTransfer("f-1", newTransfer.copy(id = "s-1"))
+
+        val transfer = (result as AiSuggestionResult.Success).value
+        assertEquals(listOf(mapOf("f-1" to transfer.own, "f-2" to transfer.counterpart)), env.movements.applied)
+        assertEquals(emptyList<Any>(), env.movements.recorded)
+        assertEquals(listOf("s-2"), env.ids())
+    }
+
+    @Test
+    fun confirmarTransferenciaDeUnaQueYaNoEsta_laQuitaSinAplicarNada() = runTest {
+        val env = loaded()
+        env.backend.responder = { _, p ->
+            if (p.endsWith("/confirm")) error(HttpStatusCode.BadRequest, "AI_ASSISTANCE.SUGGESTION_EXPIRED") else null
+        }
+
+        val result = env.repository.confirmTransfer("f-1", newTransfer.copy(id = "s-1"))
+
+        assertEquals(AiSuggestionResult.Failure(AiSuggestionFailure.Gone), result)
+        assertEquals(listOf("s-2"), env.ids())
+        assertEquals(emptyList<Any>(), env.movements.applied)
+    }
+
+    @Test
+    fun confirmarTransferenciaSinConexion_noLlama() = runTest {
+        val env = loaded()
+        val before = env.backend.requests.size
+        env.connectivity.online = false
+
+        val result = env.repository.confirmTransfer("f-1", newTransfer.copy(id = "s-1"))
+
+        assertEquals(AiSuggestionResult.Failure(AiSuggestionFailure.Offline), result)
+        assertEquals(before, env.backend.requests.size)
+        assertEquals(listOf("s-1", "s-2"), env.ids())
     }
 }

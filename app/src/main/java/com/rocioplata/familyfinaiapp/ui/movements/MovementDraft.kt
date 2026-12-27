@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.movements
 
 import com.rocioplata.familyfinaiapp.domain.movements.MovementType
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferPrefill
 import java.time.LocalDate
 
 /**
@@ -30,4 +31,10 @@ data class MovementDraft(
  * Paso al formulario de transferencia. [transferId] es el mismo mientras el alta siga abierta, aunque se cambie de tipo y se
  * vuelva: reintentar no puede registrarla dos veces (CA-08). [entry] cambia en cada paso, para empezar desde [draft].
  */
-data class TransferEntry(val transferId: String, val entry: Int, val draft: MovementDraft)
+data class TransferEntry(
+    val transferId: String,
+    val entry: Int,
+    val draft: MovementDraft,
+    /** Al revisar una sugerencia de IA: lo que propone para la otra familia y su cabecera; nulo en un alta a mano. */
+    val prefill: TransferPrefill? = null,
+)

@@ -41,7 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.ui.movements.formattedFor
 import java.time.Instant
@@ -75,6 +77,7 @@ fun AiTabContent(
     modifier: Modifier = Modifier,
     highlights: HighlightsUiState? = null,
     proposals: ProposalsUiState? = null,
+    familyNames: Map<String, String> = emptyMap(),
 ) {
     val snackbar = remember { SnackbarHostState() }
     val message = state.notice?.let { stringResource(it.messageRes()) }
@@ -152,7 +155,7 @@ fun AiTabContent(
                         item(key = "pending_empty") { Empty() }
                     } else {
                         items(visible, key = { it.id }) { suggestion ->
-                            PendingRow(suggestion, now, busy = state.busyId != null, actions)
+                            PendingRow(suggestion, suggestionLabel(suggestion, familyNames), now, busy = state.busyId != null, actions)
                             HorizontalDivider()
                         }
                     }
@@ -183,9 +186,8 @@ fun AiTabContent(
 }
 
 @Composable
-private fun PendingRow(suggestion: AiSuggestion, now: Instant, busy: Boolean, actions: AiTabActions) {
+private fun PendingRow(suggestion: AiSuggestion, label: String, now: Instant, busy: Boolean, actions: AiTabActions) {
     val openLabel = stringResource(R.string.ai_tab_open_label)
-    val label = suggestionLabel(suggestion)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -221,11 +223,24 @@ private fun PendingRow(suggestion: AiSuggestion, now: Instant, busy: Boolean, ac
     }
 }
 
-/** El texto escrito o «Recibo · <comercio>» (RF-08 de la 017). */
+/** «Transferencia a <familia>» (RF-17 de la 021), el texto escrito o «Recibo · <comercio>» (RF-08 de la 017). */
 @Composable
-private fun suggestionLabel(suggestion: AiSuggestion): String = when (val input = suggestion.input) {
-    is SuggestionInput.Text -> input.rawText
-    is SuggestionInput.Receipt -> stringResource(R.string.ai_tab_receipt_label, input.merchantName)
+private fun suggestionLabel(suggestion: AiSuggestion, familyNames: Map<String, String>): String {
+    suggestion.transfer?.let { return suggestedTransferText(it, familyNames) }
+    return when (val input = suggestion.input) {
+        is SuggestionInput.Text -> input.rawText
+        is SuggestionInput.Receipt -> stringResource(R.string.ai_tab_receipt_label, input.merchantName)
+    }
+}
+
+/** Sin la otra familia elegida, o si ya no es de la persona, se dice «otra familia». */
+@Composable
+private fun suggestedTransferText(transfer: SuggestedTransfer, familyNames: Map<String, String>): String {
+    val name = transfer.counterpartFamilyId?.let(familyNames::get) ?: stringResource(R.string.ai_tab_transfer_other_family)
+    return stringResource(
+        if (transfer.direction == TransferDirection.OUT) R.string.transfers_link_to else R.string.transfers_link_from,
+        name,
+    )
 }
 
 @Composable

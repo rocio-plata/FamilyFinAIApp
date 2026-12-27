@@ -16,8 +16,9 @@ son relativas al repositorio `familyFinAI-backend`, y las del contexto financier
 para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un teléfono para el dictado con voz y
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
-**Estado (2026-12-26):** backend de la entrega A (T-01 a T-07) terminado en la rama `feat/family-transfers` del backend,
-sin publicar. En la app está terminada la entrega A (T-08 a T-20), a falta de probar TalkBack con voz. Faltan las entregas B y C.
+**Estado (2026-12-27):** entrega A terminada y fusionada en los dos repositorios (T-01 a T-20), a falta de probar TalkBack
+con voz. De la entrega B está terminado el backend (T-21 a T-24), en la rama `feat/ai-transfers`, sin publicar. Faltan la
+app de la entrega B y la entrega C.
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -175,55 +176,100 @@ Rama `feature/021-family-transfers` de la app.
 
 Rama `feat/ai-transfers`, desde `main` con la entrega A integrada. TDD.
 
-- [ ] **T-21 · Última transferencia entre dos familias**
+- [x] **T-21 · Última transferencia entre dos familias**
   - **Cubre:** BG-06 · RF-15 · CA-25 · **Depende de:** T-07
   - **Alcance:** `GET …/transfers/latest` para quien consulta.
   - **Validación:** unitarios y ruta: sentido, orden, otra persona, sin resultados (`204`) y sin acceso.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. `GetLatestTransferQuery` y su ruta: 4 tests de ruta (sentido desde las dos familias, orden por fecha y registro, otra persona, separadas, `204`, `403` y `400`) y 1 de integración del orden y los filtros en PostgreSQL.
 
-- [ ] **T-22 · Reconocer transferencias en el texto**
+- [x] **T-22 · Reconocer transferencias en el texto**
   - **Cubre:** BG-07 · RF-13, RF-16 · CA-22, CA-23, CA-24, CA-26 · **Depende de:** T-07
   - **Alcance:** `supportsTransfers`; nombres de las demás familias en el prompt; resolución y motivos; columnas en `suggestions`; migración; acceso recomprobado al listar.
   - **Validación:** parser con modelo falso: ninguna, una, varias, nombre repetido, otra moneda, nombre con instrucciones; sin el indicador la petición al modelo no cambia; solo se envían nombres.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. 8 tests del parser con modelo falso: todos los casos de la validación; sin otras familias la petición es idéntica y ningún id ni moneda sale en ella. 3 de `GetPendingSuggestionsQuery` (acceso perdido, moneda cambiada, sin consultas de más), 1 de integración de las columnas y rutas con y sin `supportsTransfers`. Migración `0019`, solo aditiva.
 
-- [ ] **T-23 · Confirmar y proteger sugerencias**
+- [x] **T-23 · Confirmar y proteger sugerencias**
   - **Cubre:** BG-08, BG-10 · RF-14, RF-17 · CA-22, CA-27 · **Depende de:** T-21, T-22
   - **Alcance:** `confirm` con `transfer`, usando el id de la sugerencia; rechazo en recibos; confirmar y descartar solo quien la pidió.
   - **Validación:** unitarios: normal ↔ transferencia, dos confirmaciones, fallo al guardar la sugerencia y reintento, sugerencia ajena; e2e del flujo.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. 6 tests de `ConfirmSuggestionUseCase` con transferencias: dos partes con el id de la sugerencia, cambio de tipo en los dos sentidos, dos confirmaciones a la vez, reintento tras fallar el guardado, error en una parte sin registrar nada, y rechazo de la ajena y del recibo. Rutas: `400` del cuerpo y `404` a otra persona al confirmar y descartar. E2E `ai-transfer-flow`: tres confirmaciones a la vez y un reintento dejan una sola transferencia y una sugerencia de la cuota.
 
-- [ ] **T-24 · Frases con IA real y documentación del backend**
+- [x] **T-24 · Frases con IA real y documentación del backend**
   - **Cubre:** BG-06 a BG-08, BG-10 · CA-22, CA-23, CA-24, CA-26 · **Depende de:** T-23
   - **Alcance:** lista de al menos 20 frases, con «compré cosas para la casa» y una familia «Casa»; contrato, `openapi.yaml` y casos de uso.
   - **Validación:** resultado de cada frase anotado aquí con el modelo usado; los cinco comandos del backend.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. Contrato, `openapi.yaml` y casos de uso actualizados. 1321 unitarios, 40 de integración y 12 e2e, 0 fallos; build y lint correctos. Con IA real, 30 frases y familias ficticias («Casa», «Mis Papás» y «Cabaña del Sur» en CLP, «Viaje» en USD): **29 de 30** con Groq `openai/gpt-oss-20b` y 29 de 30 con Gemini `gemini-3.5-flash-lite`. Las 6 últimas se añadieron después del último ajuste de las instrucciones. Falla la misma con los dos: el nombre de la familia aparece como motivo y no como origen; al revisarla se puede cambiar el tipo. En otra ronda el resultado de Groq puede variar (22 y 23 de 24 antes del último ajuste).
+
+    | Frase | Esperado | Groq | Gemini |
+    | --- | --- | --- | --- |
+    | pasé 50 mil a Casa para el arriendo | a Casa | ✓ | ✓ |
+    | recibí 50 mil de Casa | desde Casa | ✓ | ✓ |
+    | transferí 20 mil a Juan | normal | ✓ | ✓ |
+    | compré cosas para la casa por 15 mil | normal | ✓ | ✓ |
+    | le mandé 30 lucas a mis papás | a Mis Papás | ✓ | ✓ |
+    | Casa me pasó 80 mil ayer | desde Casa | ✓ | ✓ |
+    | aporté 100 mil a la cabaña del sur | a Cabaña del Sur | ✓ | ✓ |
+    | pagué el viaje a Lima, 200 mil | normal | ✓ | ✓ |
+    | transferí 40 mil a Viaje | a sin elegir (otra moneda) | ✓ | ✓ |
+    | gasté 12 mil en el super | normal | ✓ | ✓ |
+    | me depositaron el sueldo, 900 mil | normal | ✓ | ✓ |
+    | pasé 60 mil de Casa a esta cuenta | desde Casa | ✓ | ✓ |
+    | mandé 25 mil a Casa y a Mis Papás | a sin elegir (ambigua) | ✓ | ✓ |
+    | arreglé la llave de la casa, 35 mil | normal | ✓ | ✓ |
+    | le pasé 10 mil a María para la casa | normal | ✓ | ✓ |
+    | transferencia a Casa 45.000 arriendo diciembre | a Casa | ✓ | ✓ |
+    | Mis Papás me devolvieron 15 mil | desde Mis Papás | ✓ | ✓ |
+    | pagué 70 mil de luz de la casa | normal | ✓ | ✓ |
+    | moví 90 mil a casa | a Casa | ✓ | ✓ |
+    | compré un regalo para mis papás, 22 mil | normal | ✓ | ✓ |
+    | pasé 50 mil a Casa | a sin elegir (ambigua) | ✓ | ✓ |
+    | gasté 18 mil en la farmacia | normal | ✓ | ✓ |
+    | recibí 120 mil de la Cabaña del Sur por la leña | desde Cabaña del Sur | ✓ | ✓ |
+    | saqué 30 mil del cajero para la casa | normal | ✓ | ✓ |
+    | invité a comer a mis papás, 45 mil | normal | ✓ | ✓ |
+    | compré pintura para la cabaña del sur, 28 mil | normal | ✓ | ✓ |
+    | le di 40 mil a Casa para las compras | a Casa | ✓ | ✓ |
+    | deposité 75 mil a mis papás para los remedios | a Mis Papás | ✓ | ✓ |
+    | Pedro me pasó 20 mil por la casa | normal | desde Casa | desde Casa |
+    | Casa me devolvió 33 mil del supermercado | desde Casa | ✓ | ✓ |
+
+    «pasé 50 mil a Casa», sin más, se probó con dos familias llamadas «Casa», y «gasté 18 mil en la farmacia», con una familia cuyo nombre contiene instrucciones.
 
 ## Entrega B · App
 
-- [ ] **T-25 · Datos de la sugerencia de transferencia**
+- [x] **T-25 · Datos de la sugerencia de transferencia**
   - **Cubre:** RF-13, RF-15, RF-17 · CA-25, CA-27 · **Depende de:** T-20, T-24
   - **Alcance:** sincronizar el contrato; `AiSuggestion.transfer`; `supportsTransfers`; `confirm` con transferencia; `latest` en `TransfersRepository`.
   - **Validación:** `AiSuggestionsRemoteDataSourceTest` y `AiSuggestionsRepositoryImplTest`: lectura, cuerpos, dos partes aplicadas, `Gone` y sin conexión.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. `SuggestedTransfer` (un motivo desconocido se lee como `AMBIGUOUS_FAMILY`; una sugerencia con un sentido desconocido se omite), `supportsTransfers` solo si hay otra familia, `confirmTransfer` (aplica las dos partes a los meses cargados y quita la pendiente, también con `Gone`) y `latestTransfer` (`204` = ninguna). Tests nuevos: 5 y 3 en `AiSuggestionsRemoteDataSourceTest` y `AiSuggestionsRepositoryImplTest`, 3 en `TransfersRemoteDataSourceTest`. 0 fallos.
 
-- [ ] **T-26 · Revisar una sugerencia de transferencia**
+- [x] **T-26 · Revisar una sugerencia de transferencia**
   - **Cubre:** RF-14 a RF-16 · CA-22, CA-23, CA-25, CA-26, CA-27 · **Depende de:** T-25
   - **Alcance:** `TransferPrefill.fromSuggestion`; revisión en `AiTextViewModel`/`AiTextScreen`; relleno con la última igual sin pisar lo elegido; cambio de tipo en la revisión, salvo recibos; descartar.
   - **Validación:** `AiTextViewModelTest`, `TransferFormViewModelTest` e instrumentado `AiTextContentTest`: origen texto y lista, motivo visible y recreación.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. La revisión empieza en `TransferFormViewModel` con `TransferPrefill`; el id de la transferencia es el de la sugerencia. Lo que se rellena con la última no cuenta como cambio al cerrar. `TransferFormViewModelTest` (10 casos nuevos), `MovementFormSuggestionTest` (3), `AiTextViewModelTest` (3) y `MainViewModelTest` (1). Los instrumentados están en `TransferFormContentTest` (3) y `TransferFormLifecycleTest` (1, recrear con la categoría rellena y un cambio) en lugar de `AiTextContentTest`, porque la revisión es ese formulario. 0 fallos.
 
-- [ ] **T-27 · Pendientes de transferencia en la pestaña «IA»**
+- [x] **T-27 · Pendientes de transferencia en la pestaña «IA»**
   - **Cubre:** RF-17 · CA-27 · **Depende de:** T-25
   - **Alcance:** texto «Transferencia a/desde <familia>» en `AiTabContent`.
   - **Validación:** instrumentado `AiTabContentTest`: los dos sentidos y sin familia resuelta.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. `AiTabContentTest`: los dos sentidos, sin familia resuelta («Transferencia a otra familia»), descartar y abrir. 0 fallos.
 
-- [ ] **T-28 · Prueba, documentación y regresión de la entrega B**
+- [x] **T-28 · Prueba, documentación y regresión de la entrega B**
   - **Cubre:** RF-13 a RF-17 · CA-22 a CA-27 · **Depende de:** T-26, T-27
   - **Alcance:** emulador con IA real y dos cuentas; `AGENTS.md`, `README.md` y `ROADMAP.md`.
   - **Validación:** resultado de cada criterio anotado aquí; suites completas y lint. Dictado con voz real: la persona, en un teléfono.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27, emulador `Medium_Phone_API_37.0` con el backend local e IA real (Groq). Comprobado en la app y en la respuesta del backend:
+    - **CA-22:** frase escrita con otra familia en CLP: formulario relleno con el badge y el texto original; al confirmar, un gasto y un ingreso de $50.000 con el id de la sugerencia. **Falta el dictado con voz real**, en un teléfono.
+    - **CA-23:** «recibí 20 mil de …»: sale de la otra familia y entra en la activa.
+    - **CA-24:** «transferí 20 mil a Juan»: gasto normal; se pudo pasar a «Transferencia», y una de transferencia a «Ingreso». Sin `supportsTransfers`, que es lo que envía una cuenta con una sola familia, la respuesta no trae transferencia (comprobado por API, no en la app).
+    - **CA-25:** sin una anterior, categoría vacía; con ella, rellena; con la categoría archivada, vacía.
+    - **CA-26:** una familia en USD y un nombre que encaja con dos («finanzas»): sin elegir y con el motivo. La primera vez, el nombre ambiguo **falló**: el modelo elegía una. Se corrigió en el backend (`resolveSuggestedTransfer`, 5 tests nuevos) y se repitió en la app.
+    - **CA-27:** cerrar deja la pendiente y descuenta una; se retoma, se descarta, y un doble toque en «Confirmar» registra una sola transferencia.
+    - **Segunda cuenta:** su sugerencia propone su propia familia, la primera cuenta no la ve ni la puede descartar (`404`), y de la transferencia ajena solo recibe el nombre de la otra familia.
+    - **IA real tras la corrección:** 29 de 30 frases con Gemini, con el mismo fallo de T-24. Con Groq no se pudo repetir entera: se agotó su cuota diaria de 100 peticiones tras 7 frases, todas correctas.
+    - **Suites:** 2389 tests JVM, 0 fallos; `assembleDebug` y `lintDebug` sin errores. 831 instrumentados en tres partes: 829 a la primera y 2 repetidos en verde (`receiptPhotoClosesWithBack`, sin foco de ventana con el equipo sobrecargado; y el de recrear la revisión, que recreaba antes de que lo escrito llegara a la app: ahora lo comprueba antes, 10 de 10). Backend: 1326 unitarios, 40 de integración y 12 e2e, 0 fallos; build y lint correctos.
+    - Los datos de prueba se eliminaron.
 
 ## Entrega C · Frecuentes
 

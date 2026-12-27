@@ -1353,6 +1353,19 @@ class MainViewModelTest {
     }
 
     @Test
+    fun transferencia_confirmadaDesdeUnaSugerencia_vuelveALaPestanaIaConSuAviso() = runTest {
+        val (_, vm) = createWithFamilies(plata)
+        vm.selectTab(MainDestination.Assistant)
+        vm.openAiText()
+        advanceUntilIdle()
+        vm.onTransferSaved("Personal", "Casa")
+        advanceUntilIdle()
+        assertNull(vm.route())
+        assertEquals(MainDestination.Assistant, vm.uiState.value.selectedTab)
+        assertEquals(MainNotice.TransferSaved("Personal", "Casa"), vm.uiState.value.notice)
+    }
+
+    @Test
     fun transferencia_yaRegistradaCierraElAltaYAvisa() = runTest {
         val (_, vm) = createWithFamilies(plata)
         vm.openMovementCreate()

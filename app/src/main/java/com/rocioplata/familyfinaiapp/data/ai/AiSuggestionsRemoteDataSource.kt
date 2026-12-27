@@ -4,16 +4,25 @@ import com.rocioplata.familyfinaiapp.data.movements.MoneyDto
 import com.rocioplata.familyfinaiapp.data.movements.MovementDto
 import com.rocioplata.familyfinaiapp.data.movements.movementFailureOf
 import com.rocioplata.familyfinaiapp.data.movements.movementTypeOf
+import com.rocioplata.familyfinaiapp.data.transfers.TransferDto
+import com.rocioplata.familyfinaiapp.data.transfers.putSide
+import com.rocioplata.familyfinaiapp.data.transfers.toDomain
+import com.rocioplata.familyfinaiapp.data.transfers.transferFailureOf
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionResult
 import com.rocioplata.familyfinaiapp.domain.ai.AiUsage
 import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
 import com.rocioplata.familyfinaiapp.domain.money.Money
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementDates
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
@@ -37,8 +46,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -66,8 +77,11 @@ class AiSuggestionsRemoteDataSource(
         }) { dtos: List<SuggestionDto> -> AiSuggestionResult.Success(dtos.mapNotNull { it.toDomain() }) }
 
     /** La IA puede tardar más que el resto de llamadas: tiene su propio tiempo máximo. */
-    suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> {
-        val body = buildJsonObject { put("rawText", text) }
+    suspend fun suggest(familyId: String, text: String, supportsTransfers: Boolean): AiSuggestionResult<AiSuggestion> {
+        val body = buildJsonObject {
+            put("rawText", text)
+            if (supportsTransfers) put("supportsTransfers", true)
+        }
         return send(HttpStatusCode.Created, request = {
             client.post { familyUrl(familyId, "suggestions", "text"); jsonBody(body, SUGGEST_TIMEOUT_MS) }
         }) { dto: SuggestionDto ->
@@ -114,16 +128,7 @@ class AiSuggestionsRemoteDataSource(
         movement: NewMovement,
         recordedBy: String,
     ): AiSuggestionResult<Movement> {
-        val body = buildJsonObject {
-            put("amount", movement.amount.amountMinor)
-            put("currency", movement.amount.currency)
-            put("categoryId", movement.categoryId)
-            if (movement.tagId == null) put("tagId", JsonNull) else put("tagId", movement.tagId)
-            put("occurredOn", dates.instantToSend(movement.date).truncatedTo(ChronoUnit.MILLIS).toString())
-            put("title", movement.title)
-            put("paymentMethodId", movement.paymentMethodId)
-            movement.note?.takeIf { it.isNotBlank() }?.let { put("note", it) }
-        }
+        val body = buildJsonObject { putReviewed(movement) }
         return send(HttpStatusCode.Created, request = {
             client.post {
                 familyUrl(familyId, "suggestions", suggestionId, "confirm")
@@ -133,6 +138,44 @@ class AiSuggestionsRemoteDataSource(
             dto.toDomain(dates, recordedByIfMissing = recordedBy)?.let { AiSuggestionResult.Success(it) }
                 ?: invalidData()
         }
+    }
+
+    /** Como [confirm], con la otra familia y su parte (021): los demás campos son los de [familyId]. */
+    suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer> {
+        val own = NewMovement(
+            amount = transfer.amount,
+            categoryId = transfer.own.categoryId,
+            tagId = transfer.own.tagId,
+            paymentMethodId = transfer.own.paymentMethodId,
+            title = transfer.title,
+            note = transfer.note,
+            date = transfer.date,
+        )
+        val body = buildJsonObject {
+            putReviewed(own)
+            putJsonObject("transfer") {
+                put("direction", transfer.direction.name)
+                put("counterpartFamilyId", transfer.counterpartFamilyId)
+                putSide("counterpart", transfer.counterpart)
+            }
+        }
+        return send(HttpStatusCode.Created, isTransfer = true, request = {
+            client.post {
+                familyUrl(familyId, "suggestions", transfer.id, "confirm")
+                jsonBody(body, REQUEST_TIMEOUT_MS)
+            }
+        }) { dto: TransferDto -> dto.toDomain(dates)?.let { AiSuggestionResult.Success(it) } ?: invalidData() }
+    }
+
+    private fun JsonObjectBuilder.putReviewed(movement: NewMovement) {
+        put("amount", movement.amount.amountMinor)
+        put("currency", movement.amount.currency)
+        put("categoryId", movement.categoryId)
+        if (movement.tagId == null) put("tagId", JsonNull) else put("tagId", movement.tagId)
+        put("occurredOn", dates.instantToSend(movement.date).truncatedTo(ChronoUnit.MILLIS).toString())
+        put("title", movement.title)
+        put("paymentMethodId", movement.paymentMethodId)
+        movement.note?.takeIf { it.isNotBlank() }?.let { put("note", it) }
     }
 
     /** Sin cuerpo ni `Content-Type`: el backend rechaza un `application/json` vacío. */
@@ -168,10 +211,11 @@ class AiSuggestionsRemoteDataSource(
 
     private suspend inline fun <reified D, T> send(
         expected: HttpStatusCode,
+        isTransfer: Boolean = false,
         request: () -> HttpResponse,
         map: (D) -> AiSuggestionResult<T>,
     ): AiSuggestionResult<T> {
-        val response = when (val call = call(expected, request)) {
+        val response = when (val call = call(expected, isTransfer, request)) {
             is AiSuggestionResult.Failure -> return call
             is AiSuggestionResult.Success -> call.value
         }
@@ -186,6 +230,7 @@ class AiSuggestionsRemoteDataSource(
 
     private suspend inline fun call(
         expected: HttpStatusCode,
+        isTransfer: Boolean = false,
         request: () -> HttpResponse,
     ): AiSuggestionResult<HttpResponse> {
         val response = try {
@@ -200,13 +245,13 @@ class AiSuggestionsRemoteDataSource(
         return if (response.status == expected) {
             AiSuggestionResult.Success(response)
         } else {
-            AiSuggestionResult.Failure(failureOf(response))
+            AiSuggestionResult.Failure(failureOf(response, isTransfer))
         }
     }
 
-    // Solo se interpretan `error` y, en la cuota agotada, `details.resetsAt`; `message` no se lee ni se registra.
-    // Lo que no es de IA son fallos del alta del movimiento al confirmar, que ya traduce la 007.
-    private suspend fun failureOf(response: HttpResponse): AiSuggestionFailure {
+    // Solo se interpretan `error` y, de `details`, `resetsAt` (cuota agotada) y `side` (transferencia); `message` no se lee
+    // ni se registra. Lo que no es de IA son fallos del alta al confirmar, que ya traducen la 007 y la 021.
+    private suspend fun failureOf(response: HttpResponse, isTransfer: Boolean): AiSuggestionFailure {
         val error = try {
             response.body<ErrorDto>()
         } catch (e: CancellationException) {
@@ -228,7 +273,11 @@ class AiSuggestionsRemoteDataSource(
             code == "AI_ASSISTANCE.CATEGORY_REQUIRED" -> AiSuggestionFailure.CategoryRequired
             response.status == HttpStatusCode.Unauthorized -> AiSuggestionFailure.Unauthorized
             code.isMovementCode() || response.status == HttpStatusCode.Forbidden ->
-                AiSuggestionFailure.Movement(movementFailureOf(response.status, code))
+                if (isTransfer) {
+                    AiSuggestionFailure.Transfer(transferFailureOf(response.status, code, error?.details?.side))
+                } else {
+                    AiSuggestionFailure.Movement(movementFailureOf(response.status, code))
+                }
             response.status == HttpStatusCode.BadRequest -> AiSuggestionFailure.InvalidData
             else -> AiSuggestionFailure.Unknown
         }
@@ -255,7 +304,16 @@ class AiSuggestionsRemoteDataSource(
             confidence = confidence,
             expiresAt = expires,
             input = suggestionInput,
+            transfer = transfer?.let { it.toDomain() ?: return null },
         )
+    }
+
+    // Sin la otra familia ni un motivo conocido, también hay que elegirla: se trata como no resuelta.
+    private fun SuggestedTransferDto.toDomain(): SuggestedTransfer? {
+        val known = TransferDirection.entries.firstOrNull { it.name == direction } ?: return null
+        if (counterpartFamilyId != null) return SuggestedTransfer(known, counterpartFamilyId)
+        val reason = TransferIssue.entries.firstOrNull { it.name == issue } ?: TransferIssue.AMBIGUOUS_FAMILY
+        return SuggestedTransfer(known, counterpartFamilyId = null, reason)
     }
 
     /** Texto con `rawInput`; recibo con su comercio (o el concepto, o «Comercio desconocido» como el backend). */
@@ -292,9 +350,17 @@ class AiSuggestionsRemoteDataSource(
         val expiresAt: String,
         val rawInput: String? = null,
         val merchantName: String? = null,
+        val transfer: SuggestedTransferDto? = null,
     ) {
         override fun toString(): String = "SuggestionDto(id=$id)"
     }
+
+    @Serializable
+    private data class SuggestedTransferDto(
+        val direction: String,
+        val counterpartFamilyId: String? = null,
+        val issue: String? = null,
+    )
 
     @Serializable
     private data class UsageDto(val limit: Int, val used: Int, val remaining: Int, val resetsAt: String)
@@ -303,7 +369,7 @@ class AiSuggestionsRemoteDataSource(
     private data class ErrorDto(val error: String? = null, val details: ErrorDetailsDto? = null)
 
     @Serializable
-    private data class ErrorDetailsDto(val resetsAt: String? = null)
+    private data class ErrorDetailsDto(val resetsAt: String? = null, val side: String? = null)
 
     private companion object {
         const val SOURCE_TEXT = "TEXT"

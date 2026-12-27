@@ -1,5 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -75,10 +77,12 @@ class AiTextLifecycleTest {
         override fun pending(familyId: String) = MutableStateFlow<List<AiSuggestion>?>(null)
         override suspend fun refreshUsage(familyId: String) = AiSuggestionResult.Success(usageFlow.value!!)
         override suspend fun refreshPending(familyId: String) = AiSuggestionResult.Success(Unit)
-        override suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> {
+        override suspend fun suggest(familyId: String, text: String, supportsTransfers: Boolean): AiSuggestionResult<AiSuggestion> {
             suggestions++
             return AiSuggestionResult.Success(suggestion)
         }
+        override suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer> =
+            error("No se usa")
         override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
             error("No se usa")
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement):

@@ -1,7 +1,7 @@
 # Brechas de backend — 021 Transferencias entre familias
 
-**Estado:** Aprobado junto con `PLAN.md` (2026-12-26). BG-01 a BG-05 y BG-09 están en la rama `feat/family-transfers` del
-backend, sin publicar; el resto está pendiente.
+**Estado:** Aprobado junto con `PLAN.md` (2026-12-26). BG-01 a BG-05 y BG-09 están en `main` del
+backend (rocio-plata/familyFinAI-backend#184); BG-06 a BG-08 y BG-10, en su rama `feat/ai-transfers`, sin publicar.
 
 ## Punto de partida
 
@@ -23,16 +23,16 @@ Revisado **leyendo el código** de `familyFinAI-backend` (2026-12-26), sin ejecu
 
 | ID | Brecha | Entrega | Estado |
 | --- | --- | --- | --- |
-| BG-01 | No se pueden crear las dos partes de una transferencia como una sola operación | A | En la rama del backend |
-| BG-02 | Los movimientos no dicen si son parte de una transferencia ni quién puede gestionarla | A | En la rama del backend |
-| BG-03 | No se pueden leer las dos partes juntas | A | En la rama del backend |
-| BG-04 | No se pueden editar ni eliminar las dos partes a la vez | A | En la rama del backend |
-| BG-05 | Las rutas de movimientos permitirían cambiar una sola parte | A | En la rama del backend |
-| BG-06 | No se puede consultar la última transferencia entre dos familias | B | Pendiente |
-| BG-07 | Las sugerencias por texto no reconocen transferencias | B | Pendiente |
-| BG-08 | Confirmar una sugerencia solo crea un movimiento | B | Pendiente |
-| BG-09 | Se puede asignar a un movimiento una categoría de otra familia | A | En la rama del backend (hallazgo previo) |
-| BG-10 | Otro miembro puede confirmar o descartar una sugerencia ajena si conoce su id | B | Pendiente (hallazgo previo) |
+| BG-01 | No se pueden crear las dos partes de una transferencia como una sola operación | A | Resuelta, en `main` |
+| BG-02 | Los movimientos no dicen si son parte de una transferencia ni quién puede gestionarla | A | Resuelta, en `main` |
+| BG-03 | No se pueden leer las dos partes juntas | A | Resuelta, en `main` |
+| BG-04 | No se pueden editar ni eliminar las dos partes a la vez | A | Resuelta, en `main` |
+| BG-05 | Las rutas de movimientos permitirían cambiar una sola parte | A | Resuelta, en `main` |
+| BG-06 | No se puede consultar la última transferencia entre dos familias | B | En la rama del backend |
+| BG-07 | Las sugerencias por texto no reconocen transferencias | B | En la rama del backend |
+| BG-08 | Confirmar una sugerencia solo crea un movimiento | B | En la rama del backend |
+| BG-09 | Se puede asignar a un movimiento una categoría de otra familia | A | Resuelta, en `main` (hallazgo previo) |
+| BG-10 | Otro miembro puede confirmar o descartar una sugerencia ajena si conoce su id | B | En la rama del backend (hallazgo previo) |
 
 Todas las rutas van bajo `/families/:familyId`, con `authenticate` y `requireFamilyMembership`; la pertenencia a la
 otra familia (*counterpart*) la comprueba el caso de uso. `direction` es siempre desde la familia de la ruta: `OUT` si
@@ -112,7 +112,8 @@ ser distintas.
 ### BG-06 · Última transferencia
 
 `GET /families/:familyId/transfers/latest?counterpartFamilyId=&direction=` → la última que registró quien consulta, con
-el formato de BG-03, o `204` si no hay. Ordena por `occurredOn` y después por `createdAt`.
+el formato de BG-03, o `204` si no hay. Ordena por `occurredOn` y después por `createdAt`; las
+separadas no cuentan. Sin acceso a la otra familia, `403 COUNTERPART_FAMILY_NOT_ACCESSIBLE`.
 
 ### BG-07 · Sugerir
 
@@ -128,8 +129,9 @@ la app no recibe transferencias. La sugerencia, también en `GET …/suggestions
 - Al modelo se le envían además los **nombres** de las demás familias de la persona (P-09), nunca ids ni otros datos; los
   nombres se tratan como datos, no como instrucciones.
 - El modelo solo nombra las familias entre las que se mueve dinero y el backend las resuelve: ninguna = gasto o ingreso
-  normal; una = transferencia; varias, o un nombre repetido = `AMBIGUOUS_FAMILY`.
-- Al leer una pendiente se vuelve a comprobar el acceso a la otra familia; si se perdió, llega como `AMBIGUOUS_FAMILY`.
+  normal; una = transferencia; varias, un nombre repetido, o un texto que encaja igual con otra familia = `AMBIGUOUS_FAMILY`.
+- Al leer una pendiente se vuelve a comprobar el acceso a la otra familia; si se perdió, llega como `AMBIGUOUS_FAMILY`; si
+  cambió de moneda, como `OTHER_CURRENCY`.
 - Los recibos nunca producen transferencias.
 
 ### BG-08 · Confirmar
@@ -140,7 +142,8 @@ paymentMethodId } }`; los demás campos son los de la familia de la ruta.
 - Con `transfer` se crean las dos partes con el caso de uso de BG-01 y **el id de la sugerencia como id de la
   transferencia**, así que un reintento no duplica aunque fallara el guardado de la sugerencia. Responde como BG-01.
 - Sin `transfer` crea un movimiento normal, aunque se hubiera sugerido una transferencia. Una sugerencia de gasto o
-  ingreso por texto también se puede confirmar con `transfer`; una de recibo, no.
+  ingreso por texto también se puede confirmar con `transfer`; una de recibo, no
+  (`400 AI_ASSISTANCE.TRANSFER_FROM_RECEIPT`). Con `transfer`, `paymentMethodId` es obligatorio.
 
 ### BG-09 y BG-10 · Hallazgos previos
 

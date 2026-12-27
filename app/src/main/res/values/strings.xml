@@ -301,6 +301,7 @@
     <string name="assistant_error_provider">El Asistente no está disponible ahora. Inténtalo de nuevo en unos minutos.</string>
     <string name="assistant_error_usage_limit">Ya usaste toda la IA de hoy. Tu pregunta se conserva para más tarde.</string>
     <string name="assistant_retry">Reintentar</string>
+    <string name="ai_tab_transfer_other_family">otra familia</string>
     <string name="ai_tab_receipt_label">Recibo · %1$s</string>
     <plurals name="ai_tab_expires_hours">
         <item quantity="one">Vence en %1$d hora</item>
@@ -345,6 +346,8 @@
     <string name="transfer_form_error_counterpart">Elige la otra familia.</string>
     <string name="transfer_form_error_category">Elige una categoría en %1$s.</string>
     <string name="transfer_form_error_payment_method">Elige un medio de pago en %1$s.</string>
+    <string name="transfer_form_issue_ambiguous">No está claro a qué familia te refieres. Elige la otra familia.</string>
+    <string name="transfer_form_issue_currency">La familia que mencionas no usa la misma moneda que %1$s. Elige otra.</string>
     <string name="transfer_form_privacy">Los miembros de %1$s verán el nombre de %2$s, y al revés. El concepto y las observaciones se ven en las dos familias.</string>
     <string name="transfer_form_save">Guardar transferencia</string>
     <string name="transfer_form_edit_title">Editar transferencia</string>

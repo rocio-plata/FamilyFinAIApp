@@ -246,4 +246,27 @@ class TransfersRemoteDataSourceTest {
             }
         }
     }
+
+    @Test
+    fun ultima_enviaLaOtraFamiliaYElSentido() = runTest {
+        val transfer = source(HttpStatusCode.OK, transferJson()).latest("f-1", "f-2", TransferDirection.OUT).value()
+
+        assertEquals("tr-1", transfer?.id)
+        val url = requests.single().url
+        assertEquals("/families/f-1/transfers/latest", url.encodedPath)
+        assertEquals("f-2", url.parameters["counterpartFamilyId"])
+        assertEquals("OUT", url.parameters["direction"])
+    }
+
+    @Test
+    fun ultima_sinNinguna_esNulaYNoUnFallo() = runTest {
+        assertNull(source(HttpStatusCode.NoContent).latest("f-1", "f-2", TransferDirection.IN).value())
+    }
+
+    @Test
+    fun ultima_sinAccesoALaOtraFamilia() = runTest {
+        val source = source(HttpStatusCode.Forbidden, errorBody("FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE"))
+
+        assertEquals(TransferFailure.CounterpartNotAccessible, source.latest("f-1", "f-2", TransferDirection.OUT).failure())
+    }
 }

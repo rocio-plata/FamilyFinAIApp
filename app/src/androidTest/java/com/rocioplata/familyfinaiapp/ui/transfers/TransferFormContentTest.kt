@@ -1,5 +1,8 @@
 package com.rocioplata.familyfinaiapp.ui.transfers
 
+import com.rocioplata.familyfinaiapp.ui.movements.SuggestionReview
+import com.rocioplata.familyfinaiapp.ui.movements.ReviewReference
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -313,5 +316,51 @@ class TransferFormContentTest {
 
         state = state.copy(load = TransferLoad.Loading)
         rule.onNodeWithTag("transfer_form_loading").assertExists()
+    }
+
+    // --- Revisión de una sugerencia de IA (T-26) ---
+
+    private val review = SuggestionReview(ReviewReference.Text("pasé 50 mil a Casa"), lowConfidence = true, otherCurrency = false)
+
+    @Test
+    fun reviewingASuggestionShowsItsHeaderConfirmsAndDiscards() {
+        val calls = mutableListOf<String>()
+        show(
+            filled.copy(suggestion = review),
+            TransferFormActions(onSave = { calls += "save" }, onDiscardSuggestion = { calls += "discard" }),
+        )
+
+        rule.onNodeWithText("Revisar sugerencia").assertIsDisplayed()
+        tag("ai_review_badge").assertTextContains("Sugerido por IA")
+        rule.onNodeWithText("pasé 50 mil a Casa").assertIsDisplayed()
+        tag("ai_review_low_confidence").assertIsDisplayed()
+        tag("movement_form_type_TRANSFER").assertIsSelected()
+        tag("movement_form_save").assertTextContains("Confirmar").performClick()
+        tag("ai_review_discard").performClick()
+        assertEquals(listOf("save", "discard"), calls)
+        rule.onNodeWithTag("transfer_form_issue").assertDoesNotExist()
+    }
+
+    @Test
+    fun anUnresolvedFamilyExplainsWhyAndIsAnnounced() {
+        var state by mutableStateOf(
+            filled.copy(counterpartId = null, counterpart = null, suggestion = review, issue = TransferIssue.AMBIGUOUS_FAMILY),
+        )
+        rule.setContent { FamilyFinAIAppTheme { TransferFormContent(state, TransferFormActions()) } }
+
+        tag("transfer_form_issue")
+            .assertTextContains("No está claro a qué familia te refieres. Elige la otra familia.")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+        rule.onNodeWithTag("transfer_counterpart").assertDoesNotExist()
+
+        state = state.copy(issue = TransferIssue.OTHER_CURRENCY)
+        tag("transfer_form_issue").assertTextContains("La familia que mencionas no usa la misma moneda que Personal. Elige otra.")
+    }
+
+    @Test
+    fun aNewTransferHasNothingFromAi() {
+        show(filled)
+        rule.onNodeWithTag("ai_review_header").assertDoesNotExist()
+        rule.onNodeWithTag("ai_review_discard").assertDoesNotExist()
     }
 }

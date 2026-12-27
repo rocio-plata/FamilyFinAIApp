@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.domain.ai
 
 import com.rocioplata.familyfinaiapp.domain.movements.MovementFailure
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
 import java.time.Instant
 
 sealed interface AiSuggestionFailure {
@@ -34,6 +35,9 @@ sealed interface AiSuggestionFailure {
 
     /** Un fallo al crear el movimiento que ya traduce el alta de movimientos (medio, categoría, moneda, rol…). */
     data class Movement(val failure: MovementFailure) : AiSuggestionFailure
+
+    /** Un fallo al confirmar como transferencia que ya traduce su alta (021). */
+    data class Transfer(val failure: TransferFailure) : AiSuggestionFailure
     data object InvalidData : AiSuggestionFailure
     data object Unauthorized : AiSuggestionFailure
     data object Unknown : AiSuggestionFailure

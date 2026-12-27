@@ -1,5 +1,13 @@
 package com.rocioplata.familyfinaiapp.data.ai
 
+import com.rocioplata.familyfinaiapp.data.transfers.newTransfer
+import com.rocioplata.familyfinaiapp.data.transfers.transferJson
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferSide
+import kotlinx.serialization.json.JsonPrimitive
 import com.rocioplata.familyfinaiapp.data.network.SessionAuth
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
@@ -282,14 +290,14 @@ class AiSuggestionsRemoteDataSourceTest {
     fun sugerirTexto_noAceptaUnaRespuestaDeRecibo() = runTest {
         val source = replying(HttpStatusCode.Created, suggestionJson(source = "RECEIPT", merchantName = "Lider"))
 
-        assertEquals(AiSuggestionFailure.InvalidData, source.suggest("f-1", "texto").failure())
+        assertEquals(AiSuggestionFailure.InvalidData, source.suggest("f-1", "texto", supportsTransfers = false).failure())
     }
 
     @Test
     fun sugerir_enviaElTextoYConvierteLaRespuesta() = runTest {
         val source = replying(HttpStatusCode.Created, suggestionJson(categoryId = null, title = null, confidence = "0.5"))
 
-        val result = source.suggest("f-1", "18500 farmacia")
+        val result = source.suggest("f-1", "18500 farmacia", supportsTransfers = false)
 
         assertEquals(suggestion.copy(categoryId = null, title = null, confidence = 0.5), result.value())
         val request = requests.single()
@@ -303,7 +311,7 @@ class AiSuggestionsRemoteDataSourceTest {
         // 02:00 UTC del 9 es el 8 a las 23:00 en Santiago.
         val source = replying(HttpStatusCode.Created, suggestionJson(occurredOn = "2026-12-09T02:00:00.000Z"))
 
-        assertEquals(today, source.suggest("f-1", "texto").value().date)
+        assertEquals(today, source.suggest("f-1", "texto", supportsTransfers = false).value().date)
     }
 
     @Test
@@ -377,7 +385,7 @@ class AiSuggestionsRemoteDataSourceTest {
 
         assertEquals(
             AiSuggestionFailure.UsageLimit(Instant.parse("2026-12-09T03:00:00Z")),
-            source.suggest("f-1", "texto").failure(),
+            source.suggest("f-1", "texto", supportsTransfers = false).failure(),
         )
     }
 
@@ -385,7 +393,7 @@ class AiSuggestionsRemoteDataSourceTest {
     fun cuotaAgotadaSinDetalles_noTraeHora() = runTest {
         val source = replying(HttpStatusCode.TooManyRequests, "")
 
-        assertEquals(AiSuggestionFailure.UsageLimit(null), source.suggest("f-1", "texto").failure())
+        assertEquals(AiSuggestionFailure.UsageLimit(null), source.suggest("f-1", "texto", supportsTransfers = false).failure())
     }
 
     @Test
@@ -463,7 +471,7 @@ class AiSuggestionsRemoteDataSourceTest {
     fun errorSinCuerpo_seTraducePorEstado() = runTest {
         assertEquals(
             AiSuggestionFailure.ProviderUnavailable,
-            replying(HttpStatusCode.ServiceUnavailable).suggest("f-1", "texto").failure(),
+            replying(HttpStatusCode.ServiceUnavailable).suggest("f-1", "texto", supportsTransfers = false).failure(),
         )
         assertEquals(AiSuggestionFailure.InvalidData, replying(HttpStatusCode.BadRequest).usage("f-1").failure())
         assertEquals(AiSuggestionFailure.Unknown, replying(HttpStatusCode.BadGateway).pending("f-1").failure())
@@ -478,7 +486,7 @@ class AiSuggestionsRemoteDataSourceTest {
         val offline = source { throw IOException("sin red") }
         val timeout = source { throw HttpRequestTimeoutException("http://x", 1) }
 
-        assertEquals(AiSuggestionFailure.Network, offline.suggest("f-1", "texto").failure())
+        assertEquals(AiSuggestionFailure.Network, offline.suggest("f-1", "texto", supportsTransfers = false).failure())
         assertEquals(AiSuggestionFailure.Network, timeout.confirm("f-1", "s-1", reviewed, "u-1").failure())
     }
 
@@ -503,7 +511,7 @@ class AiSuggestionsRemoteDataSourceTest {
             assertEquals(
                 body,
                 AiSuggestionFailure.InvalidData,
-                replying(HttpStatusCode.Created, body).suggest("f-1", "texto").failure(),
+                replying(HttpStatusCode.Created, body).suggest("f-1", "texto", supportsTransfers = false).failure(),
             )
         }
         assertEquals(
@@ -516,6 +524,91 @@ class AiSuggestionsRemoteDataSourceTest {
     fun cancelacion_seRelanza() {
         val source = source { throw CancellationException("cancelado") }
 
-        assertThrows(CancellationException::class.java) { runBlocking { source.suggest("f-1", "texto") } }
+        assertThrows(CancellationException::class.java) { runBlocking { source.suggest("f-1", "texto", supportsTransfers = false) } }
+    }
+
+    // --- Transferencias entre familias (021, T-25) ---
+
+    private fun withTransfer(transfer: String) = suggestionJson().dropLast(1) + ""","transfer":$transfer}"""
+
+    @Test
+    fun sugerirConOtraFamilia_loIndicaYLeeLaTransferencia() = runTest {
+        val source = replying(
+            HttpStatusCode.Created,
+            withTransfer("""{"direction":"OUT","counterpartFamilyId":"f-2","issue":null}"""),
+        )
+
+        val result = source.suggest("f-1", "pasé 50 mil a Casa", supportsTransfers = true)
+
+        assertEquals(SuggestedTransfer(TransferDirection.OUT, "f-2"), result.value().transfer)
+        assertEquals(JsonPrimitive(true), requests.single().json()["supportsTransfers"])
+    }
+
+    @Test
+    fun sugerirSinOtraFamilia_noEnviaElCampo() = runTest {
+        val source = replying(HttpStatusCode.Created, withTransfer("null"))
+
+        assertNull(source.suggest("f-1", "texto", supportsTransfers = false).value().transfer)
+        assertFalse(requests.single().json().containsKey("supportsTransfers"))
+    }
+
+    @Test
+    fun pendientes_leenElMotivoYOmitenUnSentidoDesconocido() = runTest {
+        val body = "[" + listOf(
+            withTransfer("""{"direction":"IN","counterpartFamilyId":null,"issue":"OTHER_CURRENCY"}"""),
+            withTransfer("""{"direction":"OUT","counterpartFamilyId":null,"issue":"AMBIGUOUS_FAMILY"}"""),
+            withTransfer("""{"direction":"OUT","counterpartFamilyId":null,"issue":"NUEVO"}"""),
+            withTransfer("""{"direction":"BOTH","counterpartFamilyId":"f-2","issue":null}"""),
+        ).joinToString(",") + "]"
+
+        val transfers = replying(HttpStatusCode.OK, body).pending("f-1").value().map { it.transfer }
+
+        assertEquals(
+            listOf(
+                SuggestedTransfer(TransferDirection.IN, null, TransferIssue.OTHER_CURRENCY),
+                SuggestedTransfer(TransferDirection.OUT, null, TransferIssue.AMBIGUOUS_FAMILY),
+                SuggestedTransfer(TransferDirection.OUT, null, TransferIssue.AMBIGUOUS_FAMILY),
+            ),
+            transfers,
+        )
+    }
+
+    @Test
+    fun confirmarTransferencia_enviaLasDosPartesYLeeLaRespuesta() = runTest {
+        val source = replying(HttpStatusCode.Created, transferJson())
+
+        val result = source.confirmTransfer("f-1", newTransfer)
+
+        assertEquals("tr-1", result.value().id)
+        assertEquals("f-2", result.value().own.transfer?.counterpartFamilyId)
+        val request = requests.single()
+        assertEquals("/families/f-1/suggestions/tr-1/confirm", request.url.encodedPath)
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"amount":50000,"currency":"CLP","categoryId":"c-1","tagId":"t-1",
+                |"occurredOn":"2026-11-10T15:00:00Z","title":"Arriendo","paymentMethodId":"m-1","note":"nota",
+                |"transfer":{"direction":"OUT","counterpartFamilyId":"f-2",
+                |"counterpart":{"categoryId":"c-2","tagId":null,"paymentMethodId":"m-2"}}}""".trimMargin(),
+            ),
+            request.json(),
+        )
+    }
+
+    @Test
+    fun confirmarTransferencia_traduceSusFallos() = runTest {
+        val cases = listOf(
+            Triple(HttpStatusCode.Forbidden, error("FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE"),
+                AiSuggestionFailure.Transfer(TransferFailure.CounterpartNotAccessible)),
+            Triple(HttpStatusCode.Conflict, error("FINANCIAL_TRACKING.TRANSFER_ALREADY_EXISTS"),
+                AiSuggestionFailure.Transfer(TransferFailure.AlreadyExists)),
+            Triple(HttpStatusCode.BadRequest, error("FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE", """{"side":"COUNTERPART"}"""),
+                AiSuggestionFailure.Transfer(TransferFailure.Side(TransferSide.COUNTERPART, MovementFailure.CategoryUnavailable))),
+            Triple(HttpStatusCode.NotFound, error("AI_ASSISTANCE.SUGGESTION_NOT_FOUND"), AiSuggestionFailure.Gone),
+            Triple(HttpStatusCode.BadRequest, error("AI_ASSISTANCE.TRANSFER_FROM_RECEIPT"), AiSuggestionFailure.InvalidData),
+        )
+
+        cases.forEach { (status, body, expected) ->
+            assertEquals(body, expected, replying(status, body).confirmTransfer("f-1", newTransfer).failure())
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.transfers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
 import com.rocioplata.familyfinaiapp.domain.categories.CategoriesRepository
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.CategoryResult
@@ -63,6 +64,9 @@ import java.time.YearMonth
  *
  * Con [editedMovementId] edita la transferencia de [entry] (RF-09): lee sus dos partes del backend, no deja cambiar las
  * familias ni el sentido, conserva lo archivado que ya tenía y envía solo lo modificado.
+ *
+ * Con [TransferEntry.prefill] revisa una sugerencia de IA (RF-14 a RF-16), que [submit] confirma: la categoría y la etiqueta
+ * de la otra familia se rellenan con las de la última transferencia igual, sin pisar lo elegido.
  */
 class TransferFormViewModel(
     private val transfers: TransfersRepository,
@@ -86,6 +90,10 @@ class TransferFormViewModel(
     private val editedMovementId: String? = null,
     /** La edición cambió el mes: el detalle desde el que se abrió ya no encontraría el movimiento. */
     private val onMovedToAnotherMonth: () -> Unit = onClose,
+    /** Cómo se guarda el alta; nulo para la normal ([TransfersRepository.createTransfer]). Se ignora al editar. */
+    private val submit: (suspend (NewTransfer) -> TransferSubmitResult)? = null,
+    /** [submit] dijo que la sugerencia ya no existe. */
+    private val onGone: () -> Unit = onClose,
 ) : ViewModel() {
     private val isEditing = editedMovementId != null
     private val familyCurrency: String? = family.currency?.takeIf { Money.isKnown(it) }
@@ -96,6 +104,11 @@ class TransferFormViewModel(
     private val ownOptions = MutableStateFlow(SideOptions(family.id))
     private val counterpartOptions = MutableStateFlow(SideOptions(familyId = null))
     private var counterpartJob: Job? = null
+    private var latestJob: Job? = null
+
+    // La familia que propone la sugerencia, si se puede elegir; forma parte de lo que el descarte da por «sin cambios».
+    private val proposedCounterpartId: String? =
+        entry.prefill?.counterpartFamilyId?.takeIf { id -> otherFamilies.any { it.id == id && it.isEligible() } }
 
     // Meses de los intentos de guardado: si uno llegó al backend sin que volviera su respuesta, está en uno de ellos.
     private val attemptedMonths = mutableSetOf<YearMonth>()
@@ -107,6 +120,15 @@ class TransferFormViewModel(
     init {
         observe(family.id, ownOptions)
         if (isEditing) loadTransfer()
+        entry.prefill?.let { prefill ->
+            if (proposedCounterpartId != null) setCounterpart(proposedCounterpartId) else fields.update { it.copy(issue = issueOf(prefill)) }
+        }
+    }
+
+    // La cabecera puede saber algo que el backend aún no sabía al sugerir, o al revés.
+    private fun issueOf(prefill: TransferPrefill): TransferIssue? {
+        val id = prefill.counterpartFamilyId ?: return prefill.issue
+        return if (families.value.any { it.id == id }) TransferIssue.OTHER_CURRENCY else TransferIssue.AMBIGUOUS_FAMILY
     }
 
     /** Vuelve a pedir la transferencia que se edita, si no se pudo leer. */
@@ -131,13 +153,16 @@ class TransferFormViewModel(
     }
 
     /** «Invertir» (RF-02): cambia el tipo de cada parte, así que se quitan las categorías y las etiquetas de las dos. */
-    fun onInvert() = edit {
-        if (isEditing) return@edit it
-        it.copy(
-            direction = if (it.direction == TransferDirection.OUT) TransferDirection.IN else TransferDirection.OUT,
-            own = it.own.withoutCategory(),
-            counterpart = it.counterpart.withoutCategory(),
-        )
+    fun onInvert() {
+        edit {
+            if (isEditing) return@edit it
+            it.copy(
+                direction = if (it.direction == TransferDirection.OUT) TransferDirection.IN else TransferDirection.OUT,
+                own = it.own.withoutCategory(),
+                counterpart = it.counterpart.withoutCategory(),
+            )
+        }
+        fillFromLatest()
     }
 
     /** «Gasto» o «Ingreso»: se vuelve al formulario normal con lo escrito. */
@@ -208,8 +233,14 @@ class TransferFormViewModel(
         if (!startSaving(current)) return
         attemptedMonths += YearMonth.from(request.date)
         launchSave {
-            onResult(transfers.createTransfer(family.id, request), request.counterpartFamilyId, counterpartName)
+            val result = submit?.invoke(request) ?: transfers.createTransfer(family.id, request).asSubmitResult()
+            onResult(result, request.counterpartFamilyId, counterpartName)
         }
+    }
+
+    private fun TransferResult<*>.asSubmitResult() = when (this) {
+        is TransferResult.Success -> TransferSubmitResult.Success
+        is TransferResult.Failure -> TransferSubmitResult.Failure(failure)
     }
 
     private fun saveChanges(current: Fields, original: Transfer, changes: TransferChanges, counterpartName: String) {
@@ -251,7 +282,12 @@ class TransferFormViewModel(
     fun requestClose() {
         val current = fields.value
         if (current.isSaving || current.confirmingDiscard) return
-        val untouched = if (isEditing) current.original?.toFields()?.toBlankComparable() else Fields(date = today)
+        val prefill = entry.prefill
+        val untouched = when {
+            isEditing -> current.original?.toFields()?.toBlankComparable()
+            prefill != null -> prefill.start.toFields().copy(counterpartId = proposedCounterpartId).toBlankComparable()
+            else -> Fields(date = today)
+        }
         // Sin la transferencia leída, o si ya no se puede editar, no hay nada que descartar.
         if (current.isLoaded() && current.toBlankComparable() != untouched) {
             fields.update { it.copy(confirmingDiscard = true) }
@@ -268,13 +304,17 @@ class TransferFormViewModel(
 
     fun consumeNotice() = fields.update { it.copy(notice = null) }
 
-    private fun onResult(result: TransferResult<*>, counterpartId: String, counterpartName: String) {
+    private fun onResult(result: TransferSubmitResult, counterpartId: String, counterpartName: String) {
         when (result) {
-            is TransferResult.Success -> {
+            TransferSubmitResult.Success -> {
                 fields.update { it.copy(isSaving = false) }
                 onSaved(counterpartName)
             }
-            is TransferResult.Failure ->
+            TransferSubmitResult.Gone -> {
+                fields.update { it.copy(isSaving = false) }
+                onGone()
+            }
+            is TransferSubmitResult.Failure ->
                 if (result.failure == TransferFailure.AlreadyExists) {
                     refreshAttempted(counterpartId)
                     fields.update { it.copy(isSaving = false) }
@@ -389,9 +429,37 @@ class TransferFormViewModel(
         counterpartJob?.cancel()
         counterpartOptions.value = SideOptions(familyId)
         fields.update {
-            it.copy(counterpartId = familyId, counterpart = SideFields(), errors = it.errors.copy(counterpart = false))
+            it.copy(
+                counterpartId = familyId,
+                counterpart = SideFields(),
+                errors = it.errors.copy(counterpart = false),
+                issue = it.issue.takeIf { familyId == null },
+            )
         }
         counterpartJob = familyId?.let { observe(it, counterpartOptions) }
+        fillFromLatest()
+    }
+
+    /**
+     * Al revisar una sugerencia, propone la categoría y la etiqueta de la última transferencia igual (RF-15). Solo si aún no
+     * se eligió categoría; lo que ya no esté activo no se ofrece y queda vacío. Si no se pudo leer, se elige a mano.
+     */
+    private fun fillFromLatest() {
+        latestJob?.cancel()
+        if (entry.prefill == null) return
+        val asked = fields.value
+        val counterpartId = asked.counterpartId ?: return
+        latestJob = viewModelScope.launch {
+            val result = transfers.latestTransfer(family.id, counterpartId, asked.direction)
+            val latest = (result as? TransferResult.Success)?.value?.counterpart ?: return@launch
+            edit {
+                if (it.counterpartId != counterpartId || it.direction != asked.direction || it.counterpart.categoryId != null) {
+                    return@edit it
+                }
+                val filled = it.counterpart.copy(categoryId = latest.categoryId, tagId = latest.tagId, categoryError = false)
+                it.copy(counterpart = filled, filledCategory = CategoryChange(latest.categoryId, latest.tagId))
+            }
+        }
     }
 
     private fun observe(familyId: String, options: MutableStateFlow<SideOptions>): Job = viewModelScope.launch {
@@ -588,6 +656,8 @@ class TransferFormViewModel(
                 fields.isLoaded() -> TransferLoad.Ready
                 else -> TransferLoad.Loading
             },
+            suggestion = entry.prefill?.review,
+            issue = fields.issue,
         )
     }
 
@@ -685,7 +755,10 @@ class TransferFormViewModel(
         note = note.trim(),
         date = date,
         own = own.withoutErrors(),
-        counterpart = counterpart.withoutErrors(),
+        // La categoría que se rellenó sola no es un cambio de la persona.
+        counterpart = counterpart.withoutErrors().let {
+            if (filledCategory == CategoryChange(it.categoryId.orEmpty(), it.tagId)) it.withoutCategory() else it
+        },
     )
 
     /** Lo que se guarda, ya validado. */
@@ -738,6 +811,10 @@ class TransferFormViewModel(
         val original: Transfer? = null,
         /** No se pudo leer, o ya no se puede editar. */
         val loadFailure: TransferFailure? = null,
+        /** Por qué la sugerencia no trae la otra familia (RF-16); nulo al elegirla. */
+        val issue: TransferIssue? = null,
+        /** Lo que se rellenó con la última transferencia igual (RF-15). */
+        val filledCategory: CategoryChange? = null,
     )
 
     private companion object {

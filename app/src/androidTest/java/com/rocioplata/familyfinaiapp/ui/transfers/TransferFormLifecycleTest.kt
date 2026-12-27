@@ -1,5 +1,12 @@
 package com.rocioplata.familyfinaiapp.ui.transfers
 
+import java.time.Instant
+import com.rocioplata.familyfinaiapp.ui.movements.SuggestionReview
+import com.rocioplata.familyfinaiapp.ui.movements.ReviewReference
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.movements.Movement
+import com.rocioplata.familyfinaiapp.domain.money.Money
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -83,7 +90,13 @@ class TransferFormLifecycleTest {
             gate.await()
             return TransferResult.Failure(TransferFailure.Movement(MovementFailure.Network))
         }
+        override suspend fun latestTransfer(
+            familyId: String,
+            counterpartFamilyId: String,
+            direction: TransferDirection,
+        ): TransferResult<Transfer?> = TransferResult.Success(latest)
     }
+    private var latest: Transfer? = null
     private lateinit var viewModel: TransferFormViewModel
 
     // Tras recrear, `Espresso.closeSoftKeyboard()` busca la vista raíz de la actividad anterior.
@@ -94,14 +107,14 @@ class TransferFormLifecycleTest {
         }
     }
 
-    private fun show() {
+    private fun show(prefill: TransferPrefill? = null) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val dates = MovementDates()
             viewModel = TransferFormViewModel(
                 transfers, movements, categories, methods,
                 family = Family("f-1", "Personal", FamilyRole.OWNER, "CLP"),
                 otherFamilies = listOf(Family("f-2", "Casa", FamilyRole.OWNER, "CLP")),
-                entry = TransferEntry("tr-1", 1, MovementDraft(MovementType.EXPENSE, "", "", "", dates.today(), null, null, null)),
+                entry = TransferEntry("tr-1", 1, prefill?.start ?: MovementDraft.blank(dates.today()), prefill),
                 dates = dates,
                 onSaved = {}, onAlreadyRegistered = {}, onClose = {}, onTypeChange = { _, _ -> }, onFamiliesOutdated = {},
             )
@@ -178,5 +191,31 @@ class TransferFormLifecycleTest {
         assertFilled()
         assertEquals(1, created.size)
         rule.onNodeWithTag("transfer_own_title").assertTextEquals("Sale de Personal")
+    }
+
+    @Test
+    fun recreatingAReviewKeepsTheProposalTheFilledCategoryAndTheChanges() {
+        val today = MovementDates().today()
+        fun part(id: String, type: MovementType, category: String) = Movement(
+            id, type, Money(50_000, "CLP"), category, null, null, "Arriendo", null, today.minusMonths(1), "u-1", Instant.EPOCH,
+        )
+        latest = Transfer("tr-0", part("a", MovementType.EXPENSE, "f-1-EXPENSE"), part("b", MovementType.INCOME, "f-2-INCOME"))
+        show(
+            TransferPrefill(
+                start = MovementDraft(MovementType.EXPENSE, "50000", "Arriendo", "", today, "f-1-EXPENSE", null, null),
+                counterpartFamilyId = "f-2",
+                issue = null,
+                review = SuggestionReview(ReviewReference.Text("pasé 50 mil a Casa"), lowConfidence = false, otherCurrency = false),
+            ),
+        )
+        assertFilled()
+        tag("movement_form_note").performTextInput("diciembre")
+        tag("movement_form_note").assertTextContains("diciembre")
+
+        recreate()
+
+        assertFilled()
+        tag("ai_review_raw_text").assertExists()
+        tag("movement_form_note").assertTextContains("diciembre")
     }
 }

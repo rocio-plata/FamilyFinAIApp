@@ -1,5 +1,12 @@
 package com.rocioplata.familyfinaiapp.ui.ai
 
+import com.rocioplata.familyfinaiapp.domain.ai.SuggestedTransfer
+import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
+import com.rocioplata.familyfinaiapp.domain.transfers.TransferSideInput
+import com.rocioplata.familyfinaiapp.ui.transfers.TransferSubmitResult
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestion
 import com.rocioplata.familyfinaiapp.domain.ai.SuggestionInput
 import com.rocioplata.familyfinaiapp.domain.ai.AiSuggestionFailure
@@ -81,6 +88,9 @@ class AiTextViewModelTest {
         var discardResult: AiSuggestionResult<Unit> = AiSuggestionResult.Success(Unit)
         var discardGate: CompletableDeferred<Unit>? = null
         val suggested = mutableListOf<String>()
+        val transfersSupported = mutableListOf<Boolean>()
+        val confirmedTransfers = mutableListOf<NewTransfer>()
+        var transferResult: AiSuggestionResult<Transfer> = AiSuggestionResult.Failure(AiSuggestionFailure.Unknown)
         val confirmed = mutableListOf<String>()
         val discarded = mutableListOf<String>()
         var usageRefreshes = 0
@@ -97,8 +107,9 @@ class AiTextViewModelTest {
             pendingRefresh()
             return AiSuggestionResult.Success(Unit)
         }
-        override suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> {
+        override suspend fun suggest(familyId: String, text: String, supportsTransfers: Boolean): AiSuggestionResult<AiSuggestion> {
             suggested += text
+            transfersSupported += supportsTransfers
             suggestGate?.await()
             return suggestResult
         }
@@ -111,6 +122,10 @@ class AiTextViewModelTest {
         }
         override suspend fun confirm(familyId: String, suggestionId: String, movement: NewMovement) =
             confirmResult.also { confirmed += suggestionId }
+        override suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer> {
+            confirmedTransfers += transfer
+            return transferResult
+        }
         override suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit> {
             discarded += suggestionId
             discardGate?.await()
@@ -1043,5 +1058,61 @@ class AiTextViewModelTest {
 
         assertEquals(listOf(uri), files.deleted)
         assertEquals(receipt, vm.uiState.value.receipt)
+    }
+
+    // --- Transferencias entre familias (021, T-26) ---
+
+    private val newTransfer = NewTransfer(
+        id = "s-1", direction = TransferDirection.OUT, counterpartFamilyId = "f-2", amount = Money(50_000, "CLP"),
+        title = "Arriendo", note = null, date = LocalDate.of(2026, 12, 8),
+        own = TransferSideInput("c-1", null, "m-1"), counterpart = TransferSideInput("c-2", null, "m-2"),
+    )
+
+    @Test
+    fun conOtraFamilia_laSugerenciaAdmiteTransferencias_yLaRevisionLaLleva() = runTest {
+        val transfer = SuggestedTransfer(TransferDirection.OUT, "f-2")
+        ai.suggestResult = AiSuggestionResult.Success(suggestion().copy(transfer = transfer))
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onTextChange("pasé 50 mil a Casa")
+        vm.suggest()
+        advanceUntilIdle()
+        assertEquals(transfer, vm.uiState.value.reviewing?.prefill?.transfer)
+        assertEquals("s-1", vm.uiState.value.reviewing?.prefill?.suggestionId)
+
+        vm.onReviewClosed()
+        assertEquals("pasé 50 mil a Casa", vm.uiState.value.text)
+        vm.onOtherFamiliesChange(true)
+        vm.suggest()
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), ai.transfersSupported)
+    }
+
+    @Test
+    fun desdeLaLista_unaTransferenciaSeAbreEnLaRevision() = runTest {
+        val transfer = SuggestedTransfer(TransferDirection.IN, "f-2")
+        ai.pendingFlow.value = listOf(suggestion().copy(transfer = transfer))
+        val vm = viewModel(initialSuggestionId = "s-1")
+        advanceUntilIdle()
+        assertEquals(transfer, vm.uiState.value.reviewing?.prefill?.transfer)
+        assertEquals(MovementType.INCOME, vm.uiState.value.reviewing?.prefill?.type)
+    }
+
+    @Test
+    fun confirmarTransferencia_traduceElResultadoParaSuFormulario() = runTest {
+        val vm = reviewingFromText()
+        val cases = mapOf(
+            AiSuggestionFailure.Gone to TransferSubmitResult.Gone,
+            AiSuggestionFailure.Offline to
+                TransferSubmitResult.Failure(TransferFailure.Movement(MovementFailure.Offline)),
+            AiSuggestionFailure.Transfer(TransferFailure.CounterpartNotAccessible) to
+                TransferSubmitResult.Failure(TransferFailure.CounterpartNotAccessible),
+        )
+        cases.forEach { (failure, expected) ->
+            ai.transferResult = AiSuggestionResult.Failure(failure)
+            assertEquals(expected, vm.confirmTransfer(newTransfer))
+        }
+        assertEquals(cases.size, ai.confirmedTransfers.size)
+        assertTrue(ai.confirmed.isEmpty())
     }
 }

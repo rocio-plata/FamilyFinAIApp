@@ -194,7 +194,7 @@ Cada feature tiene su carpeta en `docs/features/` y recorre SPEC → PLAN → TA
 | 18 | Asistente: chat e insights | `018-assistant` | ✅ | AI Assistance |
 | 19 | Bandeja de propuestas | `019-ai-proposals` | ✅ | Calculado en la app |
 | 20 | Cambiar de mes deslizando | `020-swipe-month` | ✅ | — |
-| 21 | Transferencias entre familias | `021-family-transfers` | 🚧 | A mano, hecho; faltan texto y voz, y frecuentes |
+| 21 | Transferencias entre familias | `021-family-transfers` | 🚧 | A mano y con texto o voz, hecho; faltan las frecuentes |
 
 El número de cada fila es el de su carpeta en `docs/features/` y el de `docs/ROADMAP.md`. Estados: ✅ hecha · 🚧 en curso · 📝 con spec · ⏳ pendiente.
 

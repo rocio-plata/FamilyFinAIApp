@@ -11,6 +11,8 @@ import com.rocioplata.familyfinaiapp.domain.ai.ReceiptImage
 import com.rocioplata.familyfinaiapp.domain.movements.Movement
 import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.domain.movements.NewMovement
+import com.rocioplata.familyfinaiapp.domain.transfers.NewTransfer
+import com.rocioplata.familyfinaiapp.domain.transfers.Transfer
 import com.rocioplata.familyfinaiapp.session.SessionFailure
 import com.rocioplata.familyfinaiapp.session.SessionProvider
 import com.rocioplata.familyfinaiapp.session.SessionUnavailableException
@@ -60,8 +62,12 @@ class AiSuggestionsRepositoryImpl(
         }
     }
 
-    override suspend fun suggest(familyId: String, text: String): AiSuggestionResult<AiSuggestion> =
-        online { started -> recordSuggestion(familyId, started, remote.suggest(familyId, text)) }
+    override suspend fun suggest(
+        familyId: String,
+        text: String,
+        supportsTransfers: Boolean,
+    ): AiSuggestionResult<AiSuggestion> =
+        online { started -> recordSuggestion(familyId, started, remote.suggest(familyId, text, supportsTransfers)) }
 
     override suspend fun suggestFromReceipt(familyId: String, image: ReceiptImage): AiSuggestionResult<AiSuggestion> =
         online { started -> recordSuggestion(familyId, started, remote.suggestFromReceipt(familyId, image)) }
@@ -111,6 +117,26 @@ class AiSuggestionsRepositoryImpl(
         }
         result
     }
+
+    override suspend fun confirmTransfer(familyId: String, transfer: NewTransfer): AiSuggestionResult<Transfer> =
+        online { started ->
+            val mark = movements.changeMark()
+            val result = remote.confirmTransfer(familyId, transfer)
+            if (started != epoch.get()) return@online result
+            when (result) {
+                is AiSuggestionResult.Success -> {
+                    removePending(familyId, transfer.id)
+                    // Al repetir una ya confirmada, el backend devuelve la de entonces: su otra familia manda.
+                    val counterpartId = result.value.own.transfer?.counterpartFamilyId ?: transfer.counterpartFamilyId
+                    val parts = mapOf(familyId to result.value.own, counterpartId to result.value.counterpart)
+                    movements.applyExternal(parts, mark)
+                }
+                is AiSuggestionResult.Failure -> if (result.failure == AiSuggestionFailure.Gone) {
+                    removePending(familyId, transfer.id)
+                }
+            }
+            result
+        }
 
     override suspend fun discard(familyId: String, suggestionId: String): AiSuggestionResult<Unit> =
         online { started ->

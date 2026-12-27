@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.ui.transfers
 
+import com.rocioplata.familyfinaiapp.domain.ai.TransferIssue
 import com.rocioplata.familyfinaiapp.domain.categories.Category
 import com.rocioplata.familyfinaiapp.domain.categories.Tag
 import com.rocioplata.familyfinaiapp.domain.money.Money
@@ -12,6 +13,7 @@ import com.rocioplata.familyfinaiapp.domain.movements.TransferDirection
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
 import com.rocioplata.familyfinaiapp.domain.transfers.TransferFailure
 import com.rocioplata.familyfinaiapp.ui.movements.FormOptionsState
+import com.rocioplata.familyfinaiapp.ui.movements.SuggestionReview
 import java.time.LocalDate
 
 /** Avisos de los datos comunes; los de cada familia van en su [TransferSideUiState]. */
@@ -85,6 +87,10 @@ data class TransferFormUiState(
     /** Las familias, el sentido y el tipo no se pueden cambiar (RF-09). */
     val isEditing: Boolean = false,
     val load: TransferLoad = TransferLoad.Ready,
+    /** Revisión de una sugerencia de IA (RF-14): título y botón propios, badge, texto original y avisos. */
+    val suggestion: SuggestionReview? = null,
+    /** Por qué la sugerencia no trae elegida la otra familia, hasta que se elija (RF-16). */
+    val issue: TransferIssue? = null,
 ) {
     val currencyMissing: Boolean get() = currency == null
 

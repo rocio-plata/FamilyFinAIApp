@@ -30,6 +30,8 @@ fun AiSuggestionFailure.messageRes(): Int = when (this) {
     AiSuggestionFailure.Gone -> R.string.ai_notice_gone
     is AiSuggestionFailure.Movement ->
         if (failure == MovementFailure.NotAllowed) R.string.ai_error_not_allowed else R.string.ai_error_generic
+    // Un fallo de transferencia solo se da al confirmar, y lo muestra su formulario.
+    is AiSuggestionFailure.Transfer,
     AiSuggestionFailure.CategoryRequired, AiSuggestionFailure.InvalidData, AiSuggestionFailure.Unauthorized,
     AiSuggestionFailure.Unknown,
     -> R.string.ai_error_generic

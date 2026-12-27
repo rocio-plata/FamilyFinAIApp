@@ -1131,6 +1131,14 @@ Registra la transferencia.
   - `404` con `details.side`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`, `PAYMENT_METHOD_NOT_FOUND`.
   - `409`: `FINANCIAL_TRACKING.TRANSFER_ALREADY_EXISTS` (ese `id` ya se usó con otro contenido o por otra persona); `SHARED.CURRENCY_MISMATCH` con `details.side`.
 
+#### `GET /families/:familyId/transfers/latest?counterpartFamilyId=&direction=`
+La última transferencia que **registró quien consulta** entre esas dos familias en ese sentido, para proponer los datos
+de la siguiente.
+- **Query** (obligatorios): `counterpartFamilyId` y `direction` (`OUT` o `IN`, visto desde la familia de la ruta).
+- **Respuesta**: `200` con `{ "id", "own", "counterpart" }`, o `204` sin cuerpo si no hay ninguna. Es la de `occurredOn`
+  más reciente y, con la misma fecha, la última registrada; las ya separadas no cuentan.
+- **Errores posibles**: `400 HTTP.INVALID_REQUEST_BODY`; `403 FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE`.
+
 #### `GET /families/:familyId/transfers/:transferId`
 Devuelve las dos partes: `200` con `{ "id", "own", "counterpart" }`.
 
@@ -1486,9 +1494,11 @@ Procesa una descripción en lenguaje natural y extrae la sugerencia estructurada
 - **Request Body**:
   ```json
   {
-    "rawText": "Gasté 18500 en farmacia Ahumada hoy para los remedios"
+    "rawText": "Gasté 18500 en farmacia Ahumada hoy para los remedios",
+    "supportsTransfers": true
   }
   ```
+  `supportsTransfers` (opcional, `false` si falta) indica que el cliente sabe revisar transferencias entre familias. Sin él solo se proponen gastos e ingresos normales y la petición al modelo no cambia.
 - **Respuesta `201 Created`**:
   ```json
   {
@@ -1505,12 +1515,14 @@ Procesa una descripción en lenguaje natural y extrae la sugerencia estructurada
     "title": "Farmacia Ahumada",
     "confidence": 0.9,
     "expiresAt": "2026-10-13T00:00:00.000Z",
-    "rawInput": "Gasté 18500 en farmacia Ahumada hoy para los remedios"
+    "rawInput": "Gasté 18500 en farmacia Ahumada hoy para los remedios",
+    "transfer": null
   }
   ```
+- **`transfer`** (en todas las sugerencias, también al listarlas): `null` en un movimiento normal y siempre en un recibo. Si el texto mueve dinero entre la familia de la ruta y otra de la persona («pasé 50 mil a Casa»): `{ "direction": "OUT", "counterpartFamilyId": "…", "issue": null }`, con `direction` vista desde la familia de la ruta. Si no se pudo elegir la otra familia, `counterpartFamilyId` es `null` e `issue` dice por qué: `AMBIGUOUS_FAMILY` (nombró varias, lo escrito encaja igual con dos, hay dos con ese nombre o ya no pertenece a ella) u `OTHER_CURRENCY`. `type`, `categoryId` y `tagId` son los de la familia de la ruta. `GET …/suggestions` vuelve a comprobar el acceso y la moneda en cada lectura.
 - **Campos**: `type` es el tipo propuesto (`EXPENSE` o `INCOME`), útil cuando no se encontró categoría; al confirmar, el tipo final lo decide la categoría elegida. `amount` está en la moneda de la familia (también con `AI_PROVIDER=fake`). `confidence` va de 0 a 1 y no la informa el modelo: se gradúa según lo resuelto (0,5 de base; +0,3 con categoría, +0,05 con etiqueta, +0,1 con título; −0,1 si el modelo nombró una categoría inexistente o una fecha inválida o futura). Sin categoría nunca supera 0,6 y con categoría nunca baja de 0,7. Con IA real se propone también `tagId` (una etiqueta activa de la categoría propuesta); el parser `fake` siempre lo deja en `null`.
 - **Errores**: `400 AI_ASSISTANCE.UNPARSEABLE_TEXT` (sin monto reconocible), `429 AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED`, `503 AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (el proveedor de IA no respondió a tiempo, limitó el uso o falló; se puede reintentar).
-- **Proveedor**: con `AI_PROVIDER=groq` o `AI_PROVIDER=gemini` el texto, la fecha de hoy, la moneda y los nombres de las categorías activas de la familia (con los de sus etiquetas activas) se envían a Groq o a Google (Gemini), respectivamente; con `fake` (predeterminado) no sale nada del servidor.
+- **Proveedor**: con `AI_PROVIDER=groq` o `AI_PROVIDER=gemini` el texto, la fecha de hoy, la moneda y los nombres de las categorías activas de la familia (con los de sus etiquetas activas) se envían a Groq o a Google (Gemini), respectivamente; con `fake` (predeterminado) no sale nada del servidor. Con `supportsTransfers` se envían también los **nombres** de las demás familias de la persona, y nada más de ellas (ni ids, ni miembros, ni categorías).
 
 ---
 
@@ -1621,12 +1633,26 @@ Confirma la sugerencia (opcionalmente aplicando correcciones manuales antes de g
     "note": "Compra del mes"
   }
   ```
+- **Confirmar como transferencia**: se añade `transfer` con el sentido, la otra familia y su parte; los demás campos son los de la familia de la ruta y `paymentMethodId` pasa a ser obligatorio.
+  ```json
+  {
+    "categoryId": "…",
+    "paymentMethodId": "…",
+    "transfer": {
+      "direction": "OUT",
+      "counterpartFamilyId": "b9b2b3b4-1111-4222-8333-a1b2c3d4e5f6",
+      "counterpart": { "categoryId": "…", "tagId": null, "paymentMethodId": "…" }
+    }
+  }
+  ```
+  Decide lo que se envía, no lo que se sugirió: con `transfer` se crea una transferencia aunque se sugiriera un gasto o ingreso, y sin él un movimiento normal. Una sugerencia de recibo no se puede confirmar con `transfer`.
 - **Notas**: `amount` es un entero en unidades menores; si se envía sin `currency` se usa la moneda de la sugerencia, que es la de la familia. `paymentMethodId` (UUID, no vacío) y `note` (texto, máx. 500 caracteres) tienen las mismas reglas que en `POST /families/:familyId/items`: sin `paymentMethodId` se usa el medio predeterminado del usuario. El item se crea mediante `CreateFinancialItemUseCase`, por lo que aplica la validación de moneda familiar (`SHARED.CURRENCY_MISMATCH`, 409) y la del medio de pago.
-- **Idempotencia**: si la sugerencia ya se confirmó, la petición responde `201` con el **mismo** movimiento creado la primera vez, sin crear otro ni aplicar el body (sirve para reintentar cuando se perdió la respuesta). Si ese movimiento se eliminó después, responde `AI_ASSISTANCE.SUGGESTION_NOT_PENDING`. Dos confirmaciones simultáneas de la misma sugerencia no están protegidas.
-- **Respuesta `201 Created`**: el `FinancialItem` creado (mismo formato que `POST /families/:familyId/items`).
+- **Idempotencia**: si la sugerencia ya se confirmó, la petición responde `201` con el **mismo** movimiento creado la primera vez, sin crear otro ni aplicar el body (sirve para reintentar cuando se perdió la respuesta). Si ese movimiento se eliminó después, responde `AI_ASSISTANCE.SUGGESTION_NOT_PENDING`. Dos confirmaciones simultáneas de un movimiento normal no están protegidas; las de una transferencia sí, porque usa el id de la sugerencia como id propio.
+- **Respuesta `201 Created`**: el `FinancialItem` creado (mismo formato que `POST /families/:familyId/items`) o, si es una transferencia, `{ "id", "own", "counterpart" }` como en 3.4.4.
 - **Errores posibles**:
   - `400`: `HTTP.INVALID_REQUEST_BODY` (tipos inválidos; p. ej. `paymentMethodId` vacío o `note` que no es texto).
-  - `404`: `AI_ASSISTANCE.SUGGESTION_NOT_FOUND`.
+  - `404`: `AI_ASSISTANCE.SUGGESTION_NOT_FOUND` (no existe en esta familia o la pidió otra persona).
+  - `400`: `AI_ASSISTANCE.TRANSFER_FROM_RECEIPT` (`transfer` en una sugerencia de recibo); con `transfer` pueden darse además los errores del alta de transferencias (3.4.4).
   - `400`: `AI_ASSISTANCE.SUGGESTION_NOT_PENDING` (la sugerencia fue descartada, o se confirmó y su movimiento ya no existe).
   - `400`: `AI_ASSISTANCE.SUGGESTION_EXPIRED` (la sugerencia venció).
   - `400`: `AI_ASSISTANCE.CATEGORY_REQUIRED` (ni la sugerencia ni las correcciones traen categoría).
@@ -1639,7 +1665,7 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 - **Autenticación**: Bearer Token + Miembro.
 - **Respuesta `204 No Content`**
 - **Errores posibles**:
-  - `404`: `AI_ASSISTANCE.SUGGESTION_NOT_FOUND`.
+  - `404`: `AI_ASSISTANCE.SUGGESTION_NOT_FOUND` (no existe en esta familia o la pidió otra persona).
   - `400`: `AI_ASSISTANCE.SUGGESTION_NOT_PENDING`.
 
 ---
@@ -1841,6 +1867,7 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 | `FAMILY.INVITATION_NOT_FOR_USER` | 403 | Aceptar o rechazar una invitación de otro email | "Esta invitación no es para tu cuenta." |
 | `AI_ASSISTANCE.UNPARSEABLE_TEXT` | 400 | Texto sin monto interpretable | "No pude entender el texto. Incluye un monto." |
 | `AI_ASSISTANCE.CATEGORY_REQUIRED` | 400 | Confirmar sin categoría | "Elige una categoría." |
+| `AI_ASSISTANCE.TRANSFER_FROM_RECEIPT` | 400 | Confirmar un recibo como transferencia | "Un recibo no se puede registrar como transferencia." |
 | `AI_ASSISTANCE.SUGGESTION_EXPIRED` | 400 | Sugerencia vencida (24 h) | "La sugerencia expiró. Genera otra." |
 | `AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE` | 400 | Imagen en formato no admitido | "Usa una imagen JPEG, PNG o WebP." |
 | `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` | 429 | Cupo diario de IA agotado (`details.limit/used/resetsAt`) | "Llegaste al límite diario de IA." |
