@@ -16,8 +16,9 @@ son relativas al repositorio `familyFinAI-backend`, y las del contexto financier
 para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un teléfono para el dictado con voz y
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
-**Estado (2026-12-26):** backend de la entrega A (T-01 a T-07) terminado en la rama `feat/family-transfers` del backend,
-sin publicar. En la app está terminada la entrega A (T-08 a T-20), a falta de probar TalkBack con voz. Faltan las entregas B y C.
+**Estado (2026-12-27):** entrega A terminada y fusionada en los dos repositorios (T-01 a T-20), a falta de probar TalkBack
+con voz. De la entrega B está terminado el backend (T-21 a T-24), en la rama `feat/ai-transfers`, sin publicar. Faltan la
+app de la entrega B y la entrega C.
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -175,29 +176,64 @@ Rama `feature/021-family-transfers` de la app.
 
 Rama `feat/ai-transfers`, desde `main` con la entrega A integrada. TDD.
 
-- [ ] **T-21 · Última transferencia entre dos familias**
+- [x] **T-21 · Última transferencia entre dos familias**
   - **Cubre:** BG-06 · RF-15 · CA-25 · **Depende de:** T-07
   - **Alcance:** `GET …/transfers/latest` para quien consulta.
   - **Validación:** unitarios y ruta: sentido, orden, otra persona, sin resultados (`204`) y sin acceso.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. `GetLatestTransferQuery` y su ruta: 4 tests de ruta (sentido desde las dos familias, orden por fecha y registro, otra persona, separadas, `204`, `403` y `400`) y 1 de integración del orden y los filtros en PostgreSQL.
 
-- [ ] **T-22 · Reconocer transferencias en el texto**
+- [x] **T-22 · Reconocer transferencias en el texto**
   - **Cubre:** BG-07 · RF-13, RF-16 · CA-22, CA-23, CA-24, CA-26 · **Depende de:** T-07
   - **Alcance:** `supportsTransfers`; nombres de las demás familias en el prompt; resolución y motivos; columnas en `suggestions`; migración; acceso recomprobado al listar.
   - **Validación:** parser con modelo falso: ninguna, una, varias, nombre repetido, otra moneda, nombre con instrucciones; sin el indicador la petición al modelo no cambia; solo se envían nombres.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. 8 tests del parser con modelo falso: todos los casos de la validación; sin otras familias la petición es idéntica y ningún id ni moneda sale en ella. 3 de `GetPendingSuggestionsQuery` (acceso perdido, moneda cambiada, sin consultas de más), 1 de integración de las columnas y rutas con y sin `supportsTransfers`. Migración `0019`, solo aditiva.
 
-- [ ] **T-23 · Confirmar y proteger sugerencias**
+- [x] **T-23 · Confirmar y proteger sugerencias**
   - **Cubre:** BG-08, BG-10 · RF-14, RF-17 · CA-22, CA-27 · **Depende de:** T-21, T-22
   - **Alcance:** `confirm` con `transfer`, usando el id de la sugerencia; rechazo en recibos; confirmar y descartar solo quien la pidió.
   - **Validación:** unitarios: normal ↔ transferencia, dos confirmaciones, fallo al guardar la sugerencia y reintento, sugerencia ajena; e2e del flujo.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. 6 tests de `ConfirmSuggestionUseCase` con transferencias: dos partes con el id de la sugerencia, cambio de tipo en los dos sentidos, dos confirmaciones a la vez, reintento tras fallar el guardado, error en una parte sin registrar nada, y rechazo de la ajena y del recibo. Rutas: `400` del cuerpo y `404` a otra persona al confirmar y descartar. E2E `ai-transfer-flow`: tres confirmaciones a la vez y un reintento dejan una sola transferencia y una sugerencia de la cuota.
 
-- [ ] **T-24 · Frases con IA real y documentación del backend**
+- [x] **T-24 · Frases con IA real y documentación del backend**
   - **Cubre:** BG-06 a BG-08, BG-10 · CA-22, CA-23, CA-24, CA-26 · **Depende de:** T-23
   - **Alcance:** lista de al menos 20 frases, con «compré cosas para la casa» y una familia «Casa»; contrato, `openapi.yaml` y casos de uso.
   - **Validación:** resultado de cada frase anotado aquí con el modelo usado; los cinco comandos del backend.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-27. Contrato, `openapi.yaml` y casos de uso actualizados. 1321 unitarios, 40 de integración y 12 e2e, 0 fallos; build y lint correctos. Con IA real, 30 frases y familias ficticias («Casa», «Mis Papás» y «Cabaña del Sur» en CLP, «Viaje» en USD): **29 de 30** con Groq `openai/gpt-oss-20b` y 29 de 30 con Gemini `gemini-3.5-flash-lite`. Las 6 últimas se añadieron después del último ajuste de las instrucciones. Falla la misma con los dos: el nombre de la familia aparece como motivo y no como origen; al revisarla se puede cambiar el tipo. En otra ronda el resultado de Groq puede variar (22 y 23 de 24 antes del último ajuste).
+
+    | Frase | Esperado | Groq | Gemini |
+    | --- | --- | --- | --- |
+    | pasé 50 mil a Casa para el arriendo | a Casa | ✓ | ✓ |
+    | recibí 50 mil de Casa | desde Casa | ✓ | ✓ |
+    | transferí 20 mil a Juan | normal | ✓ | ✓ |
+    | compré cosas para la casa por 15 mil | normal | ✓ | ✓ |
+    | le mandé 30 lucas a mis papás | a Mis Papás | ✓ | ✓ |
+    | Casa me pasó 80 mil ayer | desde Casa | ✓ | ✓ |
+    | aporté 100 mil a la cabaña del sur | a Cabaña del Sur | ✓ | ✓ |
+    | pagué el viaje a Lima, 200 mil | normal | ✓ | ✓ |
+    | transferí 40 mil a Viaje | a sin elegir (otra moneda) | ✓ | ✓ |
+    | gasté 12 mil en el super | normal | ✓ | ✓ |
+    | me depositaron el sueldo, 900 mil | normal | ✓ | ✓ |
+    | pasé 60 mil de Casa a esta cuenta | desde Casa | ✓ | ✓ |
+    | mandé 25 mil a Casa y a Mis Papás | a sin elegir (ambigua) | ✓ | ✓ |
+    | arreglé la llave de la casa, 35 mil | normal | ✓ | ✓ |
+    | le pasé 10 mil a María para la casa | normal | ✓ | ✓ |
+    | transferencia a Casa 45.000 arriendo diciembre | a Casa | ✓ | ✓ |
+    | Mis Papás me devolvieron 15 mil | desde Mis Papás | ✓ | ✓ |
+    | pagué 70 mil de luz de la casa | normal | ✓ | ✓ |
+    | moví 90 mil a casa | a Casa | ✓ | ✓ |
+    | compré un regalo para mis papás, 22 mil | normal | ✓ | ✓ |
+    | pasé 50 mil a Casa | a sin elegir (ambigua) | ✓ | ✓ |
+    | gasté 18 mil en la farmacia | normal | ✓ | ✓ |
+    | recibí 120 mil de la Cabaña del Sur por la leña | desde Cabaña del Sur | ✓ | ✓ |
+    | saqué 30 mil del cajero para la casa | normal | ✓ | ✓ |
+    | invité a comer a mis papás, 45 mil | normal | ✓ | ✓ |
+    | compré pintura para la cabaña del sur, 28 mil | normal | ✓ | ✓ |
+    | le di 40 mil a Casa para las compras | a Casa | ✓ | ✓ |
+    | deposité 75 mil a mis papás para los remedios | a Mis Papás | ✓ | ✓ |
+    | Pedro me pasó 20 mil por la casa | normal | desde Casa | desde Casa |
+    | Casa me devolvió 33 mil del supermercado | desde Casa | ✓ | ✓ |
+
+    «pasé 50 mil a Casa», sin más, se probó con dos familias llamadas «Casa», y «gasté 18 mil en la farmacia», con una familia cuyo nombre contiene instrucciones.
 
 ## Entrega B · App
 
