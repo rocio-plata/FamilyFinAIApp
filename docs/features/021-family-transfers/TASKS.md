@@ -16,8 +16,8 @@ son relativas al repositorio `familyFinAI-backend`, y las del contexto financier
 para T-24 y T-28; cuentas `DEV_TEST*` y `DEV_TEST2*` de `local.properties`; un teléfono para el dictado con voz y
 TalkBack, que prueba la persona. El backend de cada entrega se despliega antes de publicar la app que lo usa.
 
-**Estado (2026-12-26):** «Entrega A · Backend: crear y leer» (T-01 a T-04) terminada en la rama `feat/family-transfers` del
-backend, sin publicar.
+**Estado (2026-12-26):** backend de la entrega A (T-01 a T-07) terminado en la rama `feat/family-transfers` del backend,
+sin publicar. La app (T-08 en adelante) está sin empezar.
 
 **Autorización:** este documento no autoriza a implementar. Cada sección empieza cuando la persona lo pide. Al cerrar
 cada sección se hace un commit en la rama del repositorio que corresponda, sin push.
@@ -54,23 +54,23 @@ Repositorio `familyFinAI-backend`, rama `feat/family-transfers` desde `main`. TD
 
 Misma rama. Al cerrar: los cinco comandos obligatorios del backend.
 
-- [ ] **T-05 · Editar y eliminar las dos partes**
+- [x] **T-05 · Editar y eliminar las dos partes**
   - **Cubre:** BG-04 · RF-09, RF-10 · CA-12, CA-13, CA-14, CA-15 · **Depende de:** T-04
   - **Alcance:** `UpdateTransferUseCase` y `DeleteTransferUseCase` en una transacción, y sus rutas `PATCH` y `DELETE`.
   - **Validación:** unitarios: datos comunes en las dos partes, un solo lado, archivados conservados, sin permiso; integración con fallo intermedio que no cambia nada; tests de ruta.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `UpdateTransferUseCase`, `DeleteTransferUseCase` y rutas `PATCH` y `DELETE`. La transferencia se bloquea dentro de la transacción (`findByIdForUpdate`): una edición que coincide con una eliminación espera y responde `TRANSFER_NOT_FOUND`. La validación de cada lado (`TransferPartValidator`) es la misma que al crear. `update-transfer.usecase.test.ts`: 8 tests; `delete-transfer.usecase.test.ts`: 2; `transfers.route.test.ts`: 5 más (uno, de T-06); integración: 3 más (edición cortada a medias, edición que espera a una eliminación y separación guardada).
 
-- [ ] **T-06 · Proteger las rutas de movimientos y separar**
+- [x] **T-06 · Proteger las rutas de movimientos y separar**
   - **Cubre:** BG-05 · RF-11, RF-12 · CA-15, CA-16 · **Depende de:** T-05
   - **Alcance:** `409 ITEM_BELONGS_TO_TRANSFER` en editar, reclasificar y eliminar una parte vinculada; sin miembros comunes funcionan como hoy y fijan `separated_at`.
   - **Validación:** unitarios de las tres operaciones en los dos casos; volver a tener un miembro común tras un cambio no une de nuevo las partes.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `TransferPartWriter`, dependencia obligatoria de los tres casos de uso, y `ItemBelongsToTransferError` (409). La separación y el cambio se guardan en la misma transacción. `change-transfer-part.test.ts`: 8 tests (las tres operaciones, unida y sin nadie en común; volver a tener a alguien en común une de nuevo las partes solo si no hubo cambios).
 
-- [ ] **T-07 · Recorrido e2e y documentación del backend**
+- [x] **T-07 · Recorrido e2e y documentación del backend**
   - **Cubre:** BG-01 a BG-05, BG-09 · CA-06, CA-08, CA-14, CA-16, CA-21 · **Depende de:** T-06
   - **Alcance:** `tests/e2e/transfer-flow.test.ts` (crear, listar en las dos, editar, eliminar, salir de una familia); contrato, `openapi.yaml`, casos de uso y pendientes.
   - **Validación:** `npm test`, `npm run test:integration`, `npm run test:e2e`, `npm run build` y `npm run lint`.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-26. `transfer-flow.test.ts` con PostgreSQL: tres altas simultáneas con el mismo id dejan una transferencia; edición, `409` en las rutas de movimientos, eliminación, salida de la familia, separación y regreso, comprobando también los acumulados de Reporting. Contrato §3.4.4 y códigos de error, `openapi.yaml` (sin referencias rotas), casos de uso 35 a 38 y pendientes. `npm test` 1290, `test:integration` 38 y `test:e2e` 11 tests, 0 fallos y 0 omitidos; `build` y `lint` sin errores. Las pruebas con base de datos se hicieron en una copia, ya eliminada.
 
 ## Entrega A · App: datos
 

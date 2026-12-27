@@ -1,7 +1,7 @@
 # Brechas de backend — 021 Transferencias entre familias
 
-**Estado:** Aprobado junto con `PLAN.md` (2026-12-26). BG-01, BG-02, BG-03 y BG-09 están en la rama `feat/family-transfers`
-del backend, sin publicar; el resto está pendiente.
+**Estado:** Aprobado junto con `PLAN.md` (2026-12-26). BG-01 a BG-05 y BG-09 están en la rama `feat/family-transfers` del
+backend, sin publicar; el resto está pendiente.
 
 ## Punto de partida
 
@@ -26,8 +26,8 @@ Revisado **leyendo el código** de `familyFinAI-backend` (2026-12-26), sin ejecu
 | BG-01 | No se pueden crear las dos partes de una transferencia como una sola operación | A | En la rama del backend |
 | BG-02 | Los movimientos no dicen si son parte de una transferencia ni quién puede gestionarla | A | En la rama del backend |
 | BG-03 | No se pueden leer las dos partes juntas | A | En la rama del backend |
-| BG-04 | No se pueden editar ni eliminar las dos partes a la vez | A | Pendiente |
-| BG-05 | Las rutas de movimientos permitirían cambiar una sola parte | A | Pendiente |
+| BG-04 | No se pueden editar ni eliminar las dos partes a la vez | A | En la rama del backend |
+| BG-05 | Las rutas de movimientos permitirían cambiar una sola parte | A | En la rama del backend |
 | BG-06 | No se puede consultar la última transferencia entre dos familias | B | Pendiente |
 | BG-07 | Las sugerencias por texto no reconocen transferencias | B | Pendiente |
 | BG-08 | Confirmar una sugerencia solo crea un movimiento | B | Pendiente |
