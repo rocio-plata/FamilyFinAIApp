@@ -14,47 +14,47 @@ bloqueada, anotar el motivo en "Evidencia". -->
 
 Repositorio `familyFinAI-backend`, rama `feat/family-rename-delete`. TDD.
 
-- [ ] **T-01 · Una familia eliminada no vuelve**
+- [x] **T-01 · Una familia eliminada no vuelve**
   - **Cubre:** RF-07 · CA-08 · **Depende de:** —
   - **Alcance:** `FamilyRepository`: `add` al crear, `save` solo actualiza, `findByIdForUpdate` y `delete`.
   - **Validación:** Integración: `save` de una familia borrada falla y no la crea; suites completas.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-31. `add`, `save` (solo actualiza), `delete` y `findByIdForUpdate`. Dos pruebas de integración nuevas, vistas fallar antes. Suites en verde.
 
-- [ ] **T-02 · Claves foráneas de familia**
+- [x] **T-02 · Claves foráneas de familia**
   - **Cubre:** RF-07 · CA-08 · **Depende de:** T-01
   - **Alcance:** Migración con las 11 claves; su violación responde `404 FAMILY_ACCESS.FAMILY_NOT_FOUND`; los tests de integración crean sus familias.
   - **Validación:** `db:migrate` sobre la base local con datos; integración y E2E.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-31. Migración `0023_family_foreign_keys.sql` (también lleva la columna de la T-03) y `404` en `error-handler`. Las pruebas de integración crean sus familias (`test-families.ts`). Ensayada en una copia de la base local (69 familias, 113 movimientos): se detiene sin aplicar nada si hay filas de familias inexistentes (había 3 medios de pago, restos de pruebas) y, sin ellas, termina y conserva todo. No se aplicó a la base local ni a producción.
 
-- [ ] **T-03 · Transferencias con una familia eliminada**
+- [x] **T-03 · Transferencias con una familia eliminada**
   - **Cubre:** RF-08 · CA-10 · **Depende de:** T-02
   - **Alcance:** `deleted_family_name`, `counterpartFamilyDeleted` y separación.
   - **Validación:** Unitarios de `GetTransferLinksQuery` y `Transfer`; integración.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-31. `Transfer.markFamilyDeleted`, `findByFamilyIdForUpdate` y `counterpartFamilyDeleted`. Unitarios vistos fallar antes; integración del nombre guardado.
 
-- [ ] **T-04 · Cambiar el nombre**
+- [x] **T-04 · Cambiar el nombre**
   - **Cubre:** RF-01, RF-02 · CA-01, CA-02 · **Depende de:** T-01
   - **Alcance:** `Family.rename`, `RenameFamilyUseCase` y `PATCH /families/:familyId`.
   - **Validación:** Dominio, caso de uso y ruta.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-31. 7 pruebas nuevas de caso de uso y ruta, vistas fallar antes. Aceptar una invitación también bloquea la familia antes de escribir.
 
-- [ ] **T-05 · Impacto de eliminar**
+- [x] **T-05 · Impacto de eliminar**
   - **Cubre:** RF-04 · CA-04 · **Depende de:** T-02
   - **Alcance:** `GET …/deletion-impact`.
   - **Validación:** Unitarios, ruta e integración de las cantidades.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-31. `GetFamilyDeletionImpactQuery`; ruta, integración y E2E, con las cantidades comparadas con las filas de la base. Cambio sobre el PLAN: un solo puerto, `FamilyDataStore`, cuenta y borra, en vez de dos.
 
-- [ ] **T-06 · Eliminar la familia**
+- [x] **T-06 · Eliminar la familia**
   - **Cubre:** RF-03, RF-06, RF-07, RF-08 · CA-07 a CA-10 · **Depende de:** T-03, T-05
   - **Alcance:** `DeleteFamilyUseCase`, borrado por contexto y `POST …/deletion`.
   - **Validación:** Unitarios; integración con un fallo al final y con escrituras simultáneas; E2E con recuento por tabla.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2026-12-31. Caso de uso, ruta y un `FamilyDataStore` por contexto. E2E: recorre todas las tablas con `family_id`, exige datos en cada una antes y cero después, y la otra familia queda igual. Integración: un fallo al final no borra nada; movimientos y cambio de rol simultáneos; dos eliminaciones a la vez. **Hallazgo:** guardar un movimiento a la vez que se elimina puede causar un interbloqueo y hacía fallar la eliminación; ahora se repite (`DeadlockRetryUnitOfWork`). 24 repeticiones sin fallos, con 30 interbloqueos registrados por PostgreSQL. Cambio sobre el PLAN: en ese cruce, el movimiento rechazado puede responder `500` en vez de `404`; no queda ningún dato suelto.
 
 - [ ] **T-07 · Contrato y documentación**
   - **Cubre:** — · **Depende de:** T-06
   - **Alcance:** `api-contract.md`, `openapi.yaml`, casos de uso y pendientes. Consulta de solo lectura para buscar filas de familias inexistentes antes de migrar producción.
   - **Validación:** Las cinco comprobaciones de su `AGENTS.md`; pull request.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** documentos actualizados y las cinco comprobaciones en verde (2026-12-31): 1421 unitarias, 53 de integración, 14 E2E, `build` y `lint`. Falta el pull request, y la consulta de solo lectura en producción (`docs/pendientes.md` del backend) antes de desplegar.
 
 ## App
 
