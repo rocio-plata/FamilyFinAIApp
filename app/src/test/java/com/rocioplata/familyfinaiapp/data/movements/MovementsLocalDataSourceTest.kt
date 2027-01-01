@@ -75,7 +75,7 @@ class MovementsLocalDataSourceTest {
         val source = MovementsLocalDataSource(newStore())
         val links = listOf(
             TransferLink("tr-1", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true),
-            TransferLink("tr-2", TransferDirection.IN, "Otra", null, linked = false, canManage = true),
+            TransferLink("tr-2", TransferDirection.IN, "Otra", null, linked = false, canManage = true, counterpartFamilyDeleted = true),
         )
         val parts = movements.zip(links) { movement, link -> movement.copy(transfer = link) }
 

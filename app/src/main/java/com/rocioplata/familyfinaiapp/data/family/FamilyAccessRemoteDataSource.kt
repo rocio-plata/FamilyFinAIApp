@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.data.family
 
 import com.rocioplata.familyfinaiapp.domain.family.CurrencyLockReason
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilySettings
@@ -53,6 +54,30 @@ class FamilyAccessRemoteDataSource(
             // Una moneda desconocida se trata como ausente: la app no puede registrar movimientos sin ella.
             val currency = dto.defaultCurrency?.takeIf { Money.isKnown(it) }
             FamilyAccessResult.Success(Family(dto.id, dto.name, FamilyRole.OWNER, currency, memberCount = 1))
+        }
+    }
+
+    suspend fun renameFamily(familyId: String, name: String): FamilyAccessResult<Unit> {
+        val body = buildJsonObject { put("name", name) }
+        return sendDiscardingBody(HttpStatusCode.NoContent) { client.patch { path("families", familyId); jsonBody(body) } }
+    }
+
+    suspend fun deletionImpact(familyId: String): FamilyAccessResult<DeletionImpact> =
+        send(HttpStatusCode.OK, request = { client.get { path("families", familyId, "deletion-impact"); applyTimeouts() } }) { dto: DeletionImpactDto ->
+            FamilyAccessResult.Success(
+                DeletionImpact(dto.items, dto.budgets, dto.categories, dto.paymentMethods, dto.members, dto.transfers),
+            )
+        }
+
+    /** Elimina la familia. Espera más que el resto: el backend borra todos sus datos antes de responder. */
+    suspend fun deleteFamily(familyId: String, confirmationName: String): FamilyAccessResult<Unit> {
+        val body = buildJsonObject { put("confirmationName", confirmationName) }
+        return sendDiscardingBody(HttpStatusCode.NoContent) {
+            client.post {
+                path("families", familyId, "deletion")
+                jsonBody(body)
+                applyTimeouts(DELETION_TIMEOUT_MS)
+            }
         }
     }
 
@@ -138,10 +163,10 @@ class FamilyAccessRemoteDataSource(
         }
     }
 
-    private fun HttpRequestBuilder.applyTimeouts() {
+    private fun HttpRequestBuilder.applyTimeouts(requestTimeout: Long = REQUEST_TIMEOUT_MS) {
         timeout {
             connectTimeoutMillis = CONNECT_TIMEOUT_MS
-            requestTimeoutMillis = REQUEST_TIMEOUT_MS
+            requestTimeoutMillis = requestTimeout
         }
     }
 
@@ -213,6 +238,7 @@ class FamilyAccessRemoteDataSource(
             code == "FAMILY_ACCESS.INVITATION_NOT_PENDING" -> FamilyAccessFailure.InvitationNotPending
             code == "FAMILY.INVITATION_NOT_FOR_USER" -> FamilyAccessFailure.InvitationNotForUser
             code == "FAMILY.CURRENCY_LOCKED" -> FamilyAccessFailure.CurrencyLocked
+            code == "FAMILY_ACCESS.DELETION_NAME_MISMATCH" -> FamilyAccessFailure.ConfirmationMismatch
             code == "FAMILY.INSUFFICIENT_ROLE" -> FamilyAccessFailure.InsufficientRole
             code == "FAMILY.NOT_A_MEMBER" || code == "FAMILY_ACCESS.FAMILY_NOT_FOUND" -> FamilyAccessFailure.NotAMember
             response.status == HttpStatusCode.Unauthorized -> FamilyAccessFailure.Unauthorized
@@ -234,6 +260,16 @@ class FamilyAccessRemoteDataSource(
 
     @Serializable
     private data class CreatedFamilyDto(val id: String, val name: String, val defaultCurrency: String? = null)
+
+    @Serializable
+    private data class DeletionImpactDto(
+        val items: Int,
+        val budgets: Int,
+        val categories: Int,
+        val paymentMethods: Int,
+        val members: Int,
+        val transfers: Int,
+    )
 
     @Serializable
     private data class SettingsDto(
@@ -258,5 +294,6 @@ class FamilyAccessRemoteDataSource(
         const val PENDING = "PENDING"
         const val CONNECT_TIMEOUT_MS = 10_000L
         const val REQUEST_TIMEOUT_MS = 15_000L
+        const val DELETION_TIMEOUT_MS = 60_000L
     }
 }

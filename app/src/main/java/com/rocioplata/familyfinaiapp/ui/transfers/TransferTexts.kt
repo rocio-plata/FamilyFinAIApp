@@ -13,8 +13,17 @@ import com.rocioplata.familyfinaiapp.ui.movements.messageRes
 @Composable
 internal fun transferLinkText(link: TransferLink): String = stringResource(
     if (link.direction == TransferDirection.OUT) R.string.transfers_link_to else R.string.transfers_link_from,
-    link.counterpartFamilyName,
+    counterpartNameText(link),
 )
+
+/** El nombre de la otra familia; si se eliminó, el que tenía y que ya no existe (RF-08 de la 022). */
+@Composable
+private fun counterpartNameText(link: TransferLink): String =
+    if (link.counterpartFamilyDeleted) {
+        stringResource(R.string.transfers_deleted_family, link.counterpartFamilyName)
+    } else {
+        link.counterpartFamilyName
+    }
 
 /** Texto de un fallo al guardar una transferencia. El de una de las partes dice en qué familia es. */
 @Composable

@@ -46,6 +46,12 @@ interface MovementsRepository {
     suspend fun removeTransfer(transferId: String, mark: ChangeMark)
 
     /**
+     * Se eliminó [familyId]: en los meses cargados, las transferencias con ella pasan a ser movimientos normales de la otra
+     * familia, sin esperar a un refresco (RF-08 de la 022). Misma regla de [mark].
+     */
+    suspend fun markCounterpartDeleted(familyId: String, mark: ChangeMark)
+
+    /**
      * Guarda solo lo modificado: primero los datos y después la categoría (RF-10). Una edición sin cambios no
      * llama al backend.
      */

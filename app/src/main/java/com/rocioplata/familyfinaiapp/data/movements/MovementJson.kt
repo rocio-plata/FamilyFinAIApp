@@ -63,9 +63,11 @@ internal data class TransferLinkDto(
     val counterpartFamilyId: String? = null,
     val linked: Boolean,
     val canManage: Boolean,
+    // Opcional: un backend o una copia anteriores a la 022 no lo traen.
+    val counterpartFamilyDeleted: Boolean = false,
 ) {
     fun toDomain(): TransferLink? = transferDirectionOf(direction)?.let {
-        TransferLink(id, it, counterpartFamilyName, counterpartFamilyId, linked, canManage)
+        TransferLink(id, it, counterpartFamilyName, counterpartFamilyId, linked, canManage, counterpartFamilyDeleted)
     }
 }
 

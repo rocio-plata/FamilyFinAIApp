@@ -361,6 +361,8 @@
     <string name="transfer_detail_linked">Es una transferencia entre familias: editarla o eliminarla afecta a %1$s y a %2$s.</string>
     <string name="transfer_detail_not_manageable">No puedes editarla ni eliminarla porque no perteneces a las dos familias de la transferencia.</string>
     <string name="transfer_detail_separated">Las dos partes ya no están unidas: los cambios se aplican solo en %1$s.</string>
+    <string name="transfer_detail_counterpart_deleted">La otra familia se eliminó: los cambios se aplican solo en %1$s.</string>
+    <string name="transfers_deleted_family">%1$s (familia eliminada)</string>
     <string name="transfer_detail_edit">Editar transferencia</string>
     <string name="transfer_detail_delete">Eliminar transferencia</string>
     <string name="transfer_detail_delete_title">¿Eliminar la transferencia?</string>
@@ -628,6 +630,7 @@
     <string name="family_error_invitation_not_pending">La invitación ya no está pendiente.</string>
     <string name="family_error_invitation_not_for_user">Esta invitación no es para tu cuenta.</string>
     <string name="family_error_currency_locked">No puedes cambiar la moneda mientras haya movimientos o presupuestos activos.</string>
+    <string name="family_error_confirmation_mismatch">El nombre de la familia cambió. Revísalo antes de eliminarla.</string>
     <string name="family_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="family_back_description">Volver</string>
 

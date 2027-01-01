@@ -165,6 +165,7 @@ class MovementsLocalDataSource(
                         counterpartFamilyId = it.counterpartFamilyId,
                         linked = it.linked,
                         canManage = it.canManage,
+                        counterpartFamilyDeleted = it.counterpartFamilyDeleted,
                     )
                 },
             )

@@ -88,6 +88,9 @@ class MainViewModelTest {
         }
 
         override suspend fun createFamily(name: String) = error("no se usa")
+        override suspend fun renameFamily(familyId: String, name: String) = error("no se usa")
+        override suspend fun deletionImpact(familyId: String) = error("no se usa")
+        override suspend fun deleteFamily(familyId: String, confirmationName: String) = error("no se usa")
         override suspend fun settings(familyId: String) = error("no se usa")
         override suspend fun changeCurrency(familyId: String, currency: String) = error("no se usa")
         override suspend fun changeMemberRole(familyId: String, memberId: String, newRole: FamilyRole) = error("no se usa")

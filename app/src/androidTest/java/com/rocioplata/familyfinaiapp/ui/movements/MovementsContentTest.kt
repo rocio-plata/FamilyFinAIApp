@@ -420,6 +420,18 @@ class MovementsContentTest {
             .assert(hasContentDescription("Ex-miembro", substring = true))
         composeTestRule.onNodeWithTag("movement_row_transfer_m-super", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    /** CA-10 de la 022. */
+    @Test
+    fun aTransferWithADeletedFamilySaysSo() {
+        val link = TransferLink(
+            "tr-1", TransferDirection.OUT, "Casa", null, linked = false, canManage = true, counterpartFamilyDeleted = true,
+        )
+        show(state(content(groups = listOf(DayGroup(nov.atDay(15), clp(1_129_100), listOf(superRow.copy(transfer = link)))))))
+
+        composeTestRule.onNodeWithTag("movement_row_m-super")
+            .assert(hasContentDescription("Transferencia a Casa (familia eliminada)", substring = true))
+    }
 }
 
 private fun SemanticsNodeInteraction.assertContentDescriptionContains(text: String): SemanticsNodeInteraction =

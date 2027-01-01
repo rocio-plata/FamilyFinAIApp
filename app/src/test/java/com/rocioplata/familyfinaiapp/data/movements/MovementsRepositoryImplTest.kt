@@ -1009,6 +1009,25 @@ class MovementsRepositoryImplTest {
     }
 
     @Test
+    fun familiaEliminada_susTransferenciasQuedanComoMovimientosNormales() = runTest {
+        val env = loadedInBoth()
+        val mark = env.repository.changeMark()
+        val other = outPart.copy(id = "otra", transfer = link(TransferDirection.OUT, "f-3").copy(id = "tr-2"))
+        env.repository.applyExternal(mapOf("f-1" to outPart, "f-2" to inPart), mark)
+        env.repository.applyExternal(mapOf("f-1" to other), mark)
+
+        env.repository.markCounterpartDeleted("f-2", mark)
+
+        val separated = TransferLink(
+            "tr-1", TransferDirection.OUT, "Otra", null, linked = false, canManage = true, counterpartFamilyDeleted = true,
+        )
+        val shown = env.novemberList().orEmpty().associateBy { it.id }
+        assertEquals(outPart.copy(transfer = separated), shown["out"])
+        assertEquals("Una transferencia con otra familia no cambia", other, shown["otra"])
+        assertEquals(separated, env.local.read("f-1", november)?.value?.first { it.id == "out" }?.transfer)
+    }
+
+    @Test
     fun cambiosExternos_deUnaSesionYaTerminada_noSeAplican() = runTest {
         val env = loaded()
         val mark = env.repository.changeMark()
@@ -1021,6 +1040,7 @@ class MovementsRepositoryImplTest {
 
         env.repository.applyExternal(mapOf("f-1" to outPart), mark)
         env.repository.removeTransfer("tr-1", mark)
+        env.repository.markCounterpartDeleted("f-2", mark)
 
         assertEquals(listOf(kept), env.novemberList())
         assertEquals(listOf(kept), env.local.read("f-1", november)?.value)

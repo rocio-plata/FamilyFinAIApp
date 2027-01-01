@@ -72,6 +72,9 @@ internal class FakeHeaderRepository(
 
     override suspend fun removeFamily(familyId: String) = change { list -> list.filterNot { it.id == familyId } }
 
+    /** Lo mismo sin suspender, para usarlo desde [onRefresh]. */
+    fun dropFamily(familyId: String) = change { list -> list.filterNot { it.id == familyId } }
+
     override suspend fun setFamilyOrder(orderedIds: List<String>) = change { list ->
         val ordered = orderedIds.mapNotNull { id -> list.firstOrNull { it.id == id } }
         ordered + list.filter { f -> ordered.none { it.id == f.id } }
