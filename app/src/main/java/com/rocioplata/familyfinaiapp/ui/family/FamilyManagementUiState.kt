@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.ui.family
 
 import com.rocioplata.familyfinaiapp.domain.family.CurrencyLockReason
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
@@ -169,6 +170,55 @@ enum class LeaveState {
     NeedsConnection,
 }
 
+/** Si el Propietario puede eliminar la familia (RF-11 de la 022). */
+enum class DeleteState {
+    Allowed,
+
+    /** Es la única familia que tiene. */
+    OnlyFamily,
+}
+
+/** Formulario del nombre de la familia (RF-01 de la 022); vive en el ViewModel y sobrevive a la recreación. */
+data class FamilyNameFormState(
+    val text: String,
+    val initialName: String,
+    val error: FamilyCreateError? = null,
+    val isSaving: Boolean = false,
+    val confirmingDiscard: Boolean = false,
+) {
+    val hasChanges: Boolean get() = text.trim() != initialName.trim()
+}
+
+/** Pasos para eliminar la familia (RF-04, RF-05 de la 022). Nada se elimina antes de confirmar en [Confirm]. */
+sealed interface FamilyDeletion {
+    /** Contando lo que se perdería. */
+    data object LoadingImpact : FamilyDeletion
+
+    /** Sin las cantidades no se puede continuar; se puede reintentar. */
+    data class ImpactError(val failure: FamilyAccessFailure) : FamilyDeletion
+
+    /** Primer paso: los riesgos. [nameChanged]: se volvió aquí porque otra persona cambió el nombre. */
+    data class Risks(val impact: DeletionImpact, val nameChanged: Boolean = false) : FamilyDeletion
+
+    /** Segundo paso: escribir el nombre. */
+    data class Confirm(
+        val impact: DeletionImpact,
+        val text: String = "",
+        val isDeleting: Boolean = false,
+        val error: DeletionError? = null,
+    ) : FamilyDeletion
+}
+
+/** Por qué no terminó la eliminación; lo escrito se conserva. */
+sealed interface DeletionError {
+    /** Se cortó la comunicación y la familia sigue: se puede reintentar. */
+    data object NotDeleted : DeletionError
+
+    /** Se cortó la comunicación y no se pudo comprobar si la familia sigue. */
+    data object Unknown : DeletionError
+    data class Failure(val failure: FamilyAccessFailure) : DeletionError
+}
+
 /** Acción que espera confirmación del usuario (RF-09, RF-10, RF-12). */
 sealed interface FamilyPendingAction {
     data class ChangeRole(
@@ -193,6 +243,9 @@ sealed interface FamilyManagementEvent {
     /** La invitación se creó: el aviso explica que no se envía ningún correo (RF-14). */
     data class InvitationSent(val email: String) : FamilyManagementEvent
 
+    /** Se guardó el nombre nuevo (RF-02 de la 022). */
+    data class Renamed(val name: String) : FamilyManagementEvent
+
     /** El predeterminado propio se guardó: el aviso nombra el medio elegido (RF-27). */
     data class DefaultPaymentMethodChanged(val name: String) : FamilyManagementEvent
 
@@ -211,6 +264,9 @@ data class FamilyManagementUiState(
     val defaultPaymentMethod: DefaultPaymentMethodSection = DefaultPaymentMethodSection.Loading,
     val inviteForm: InviteFormState? = null,
     val leave: LeaveState = LeaveState.NeedsConnection,
+    val delete: DeleteState = DeleteState.OnlyFamily,
+    val nameForm: FamilyNameFormState? = null,
+    val deletion: FamilyDeletion? = null,
     val pendingAction: FamilyPendingAction? = null,
     /** Hay una acción en curso: las demás quedan deshabilitadas (CA-30). */
     val isBusy: Boolean = false,
@@ -218,4 +274,8 @@ data class FamilyManagementUiState(
 ) {
     /** «Invitar miembro» solo se ofrece a un Propietario con la lista de invitaciones cargada: sin ella no se puede evitar un duplicado. */
     val canInvite: Boolean get() = isOwner && invitations is InvitationsSection.Content
+
+    /** Lo escrito es el nombre de la familia: sin contar los espacios del borde, pero sí mayúsculas y tildes (RF-05 de la 022). */
+    val canConfirmDeletion: Boolean
+        get() = family != null && (deletion as? FamilyDeletion.Confirm)?.text?.trim() == family.name.trim()
 }

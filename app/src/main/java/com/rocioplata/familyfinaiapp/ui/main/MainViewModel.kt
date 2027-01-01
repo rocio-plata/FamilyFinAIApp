@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class MainViewModel(
@@ -42,6 +43,9 @@ class MainViewModel(
     // familia deja de ser la activa, se descarta.
     private val managementRoute = MutableStateFlow<OpenRoute?>(null)
     private val notice = MutableStateFlow<MainNotice?>(null)
+
+    // Familia cuya eliminación se pidió: si desaparece es por eso, aunque la respuesta no haya llegado (RF-09 de la 022).
+    private var deletingFamily: DeletingFamily? = null
 
     // Solo en memoria: tras terminar el proceso se vuelve a Inicio (RF-08 de la 001).
     private val selectedTab = MutableStateFlow(MainDestination.Home)
@@ -68,15 +72,26 @@ class MainViewModel(
         viewModelScope.launch {
             // Si la familia con la que se abrió la gestión ya no existe (o se pierden los datos), se vuelve a las pestañas.
             repository.header.collect { data ->
-                val ids = data.families?.value?.map { it.id }
+                val families = data.families?.value
+                val ids = families?.map { it.id }
+                val deleted = deletingFamily?.takeIf { ids != null && it.id !in ids }
+                if (deleted != null) {
+                    deletingFamily = null
+                    notice.value = MainNotice.FamilyDeleted(deleted.name)
+                }
                 val open = managementRoute.value ?: return@collect
                 val familyId = open.familyId ?: return@collect
-                if (ids != null && familyId in ids) return@collect
+                val current = families?.firstOrNull { it.id == familyId }
+                if (current != null) {
+                    // El nombre puede cambiar con la gestión abierta (022): el aviso usa el último.
+                    managementRoute.update { if (it?.familyId == familyId) it.copy(familyName = current.name) else it }
+                    return@collect
+                }
                 managementRoute.value = null
                 // Con la lista a la vista, la familia ya no es del usuario: se le avisa (RF-22). Al salir de «Mi familia»
                 // se vuelve a Inicio con la favorita activa (RF-12).
                 if (ids != null) {
-                    notice.value = MainNotice.NoLongerMember(open.familyName.orEmpty())
+                    if (deleted?.id != familyId) notice.value = MainNotice.NoLongerMember(open.familyName.orEmpty())
                     if (open.route == FamilyRoute.Manage) selectedTab.value = MainDestination.Home
                 }
             }
@@ -275,6 +290,16 @@ class MainViewModel(
         closeSelector()
     }
 
+    /** Se va a pedir la eliminación de una familia, que puede terminar sin respuesta (RF-09 de la 022). */
+    fun onFamilyDeletionStarted(familyId: String, familyName: String) {
+        deletingFamily = DeletingFamily(familyId, familyName)
+    }
+
+    /** El backend rechazó la eliminación: si la familia desaparece después, será por otro motivo. */
+    fun onFamilyDeletionRejected() {
+        deletingFamily = null
+    }
+
     fun consumeNotice() {
         notice.value = null
     }
@@ -417,6 +442,8 @@ class MainViewModel(
 
     /** [familyId] y [familyName] son nulos en las rutas que no dependen de una familia. */
     private data class OpenRoute(val familyId: String?, val familyName: String?, val route: ManagementRoute, val instance: Int)
+
+    private class DeletingFamily(val id: String, val name: String)
 
     private data class RefreshState(
         val inFlight: Boolean = false,

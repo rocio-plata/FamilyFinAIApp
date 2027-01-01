@@ -2,12 +2,15 @@ package com.rocioplata.familyfinaiapp.ui.family
 
 import com.rocioplata.familyfinaiapp.data.family.FakeHeaderRepository
 import com.rocioplata.familyfinaiapp.domain.family.CurrencyLockReason
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilySettings
 import com.rocioplata.familyfinaiapp.domain.family.SentInvitation
 import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
+import com.rocioplata.familyfinaiapp.domain.header.HeaderFailure
+import com.rocioplata.familyfinaiapp.domain.header.HeaderRefreshResult
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMember
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersFailure
 import com.rocioplata.familyfinaiapp.domain.paymentmethods.PaymentMethod
@@ -63,6 +66,9 @@ class FamilyManagementViewModelTest {
         val payments: ControllablePaymentMethods,
     ) {
         var insufficientRole = 0
+
+        /** Avisos a la pantalla principal: el nombre al empezar a eliminar y `null` si se rechazó. */
+        val deletionNotices = mutableListOf<String?>()
     }
 
     private fun TestScope.rig(
@@ -83,7 +89,10 @@ class FamilyManagementViewModelTest {
         lateinit var rig: Rig
         val vm = FamilyManagementViewModel(
             familyId, currentUserId, header, members, management, payments, connectivity,
-            onInsufficientRole = { rig.insufficientRole++ }, now = { clock },
+            onInsufficientRole = { rig.insufficientRole++ },
+            onDeletionStarted = { rig.deletionNotices += it },
+            onDeletionRejected = { rig.deletionNotices += null },
+            now = { clock },
         )
         rig = Rig(vm, header, members, management, connectivity, payments)
         backgroundScope.launch { vm.uiState.collect {} }
@@ -1700,5 +1709,389 @@ class FamilyManagementViewModelTest {
         assertEquals(FamilyManagementEvent.DefaultPaymentMethodFailed(PaymentMethodFailure.InsufficientRole), rig.state.event)
         assertEquals(1, rig.insufficientRole)
         assertEquals("Efectivo", rig.defaultName())
+    }
+
+    // --- Cambiar el nombre (022) ---
+
+    private fun TestScope.rename(rig: Rig, text: String) {
+        rig.vm.openNameForm()
+        rig.vm.onNameChange(text)
+        rig.vm.submitName()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun nombre_elFormularioEmpiezaConElActual_yGuardarLoCambiaYAvisa() = runTest {
+        val rig = rig()
+        rig.vm.openNameForm()
+        advanceUntilIdle()
+        assertEquals(FamilyNameFormState("Familia Plata", "Familia Plata"), rig.state.nameForm)
+
+        rig.vm.onNameChange("  Casa nueva ")
+        rig.vm.submitName()
+        advanceUntilIdle()
+
+        assertEquals(listOf("f-1" to "Casa nueva"), rig.management.renames)
+        assertNull(rig.state.nameForm)
+        assertEquals("Casa nueva", rig.state.family?.name)
+        assertEquals(FamilyManagementEvent.Renamed("Casa nueva"), rig.state.event)
+    }
+
+    @Test
+    fun nombre_vacioConEmojiORepetido_loDiceJuntoAlCampoSinLlamarAlBackend() = runTest {
+        listOf(" " to FamilyCreateError.Required, "Casa 🏠" to FamilyCreateError.Emoji, "depto" to FamilyCreateError.Duplicate).forEach { (text, error) ->
+            val rig = rig()
+            rename(rig, text)
+
+            assertEquals(error, rig.state.nameForm?.error)
+            assertEquals(text, rig.state.nameForm?.text)
+            assertEquals(emptyList<Pair<String, String>>(), rig.management.renames)
+            assertFalse(rig.state.isBusy)
+        }
+    }
+
+    @Test
+    fun nombre_cambiarSoloLasMayusculasDelPropio_noEsRepetido() = runTest {
+        val rig = rig()
+        rename(rig, "FAMILIA PLATA")
+
+        assertEquals(listOf("f-1" to "FAMILIA PLATA"), rig.management.renames)
+    }
+
+    @Test
+    fun nombre_sinCambios_cierraSinLlamarAlBackend() = runTest {
+        val rig = rig()
+        rename(rig, "Familia Plata ")
+
+        assertNull(rig.state.nameForm)
+        assertEquals(emptyList<Pair<String, String>>(), rig.management.renames)
+    }
+
+    @Test
+    fun nombre_noAdmiteMasDe60Caracteres() = runTest {
+        val rig = rig()
+        rig.vm.openNameForm()
+        rig.vm.onNameChange("x".repeat(61))
+        advanceUntilIdle()
+
+        assertEquals(60, rig.state.nameForm?.text?.length)
+    }
+
+    @Test
+    fun nombre_sinConexion_conservaLoEscritoYLoDice() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.Offline })
+        rename(rig, "Casa nueva")
+
+        assertEquals(FamilyCreateError.Failure(FamilyAccessFailure.Offline), rig.state.nameForm?.error)
+        assertEquals("Casa nueva", rig.state.nameForm?.text)
+        assertEquals("Familia Plata", rig.state.family?.name)
+    }
+
+    @Test
+    fun nombre_siYaNoEsPropietario_cierraAvisaYConsultaLaCabecera() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.InsufficientRole })
+        rename(rig, "Casa nueva")
+
+        assertNull(rig.state.nameForm)
+        assertEquals(FamilyManagementEvent.Failed(FamilyAccessFailure.InsufficientRole), rig.state.event)
+        assertEquals(1, rig.insufficientRole)
+    }
+
+    @Test
+    fun nombre_dosToquesSeguidos_guardanUnaVez_yMientrasTantoNoSePuedeCerrar() = runTest {
+        val rig = rig()
+        rig.management.gate = CompletableDeferred()
+        rig.vm.openNameForm()
+        rig.vm.onNameChange("Casa nueva")
+        rig.vm.submitName()
+        rig.vm.submitName()
+        rig.vm.requestCloseName()
+        advanceUntilIdle()
+        assertTrue(rig.state.nameForm!!.isSaving)
+        assertFalse(rig.state.nameForm!!.confirmingDiscard)
+
+        rig.management.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, rig.management.renames.size)
+    }
+
+    @Test
+    fun nombre_cerrarConCambiosPideConfirmar() = runTest {
+        val rig = rig()
+        rig.vm.openNameForm()
+        rig.vm.onNameChange("Casa nueva")
+        rig.vm.requestCloseName()
+        advanceUntilIdle()
+        assertTrue(rig.state.nameForm!!.confirmingDiscard)
+
+        rig.vm.dismissDiscardName()
+        advanceUntilIdle()
+        assertEquals("Casa nueva", rig.state.nameForm?.text)
+
+        rig.vm.requestCloseName()
+        rig.vm.confirmDiscardName()
+        advanceUntilIdle()
+        assertNull(rig.state.nameForm)
+    }
+
+    @Test
+    fun unIntegrante_noPuedeCambiarElNombreNiEliminar() = runTest {
+        val rig = rig(familyId = "f-2")
+        rig.vm.openNameForm()
+        rig.vm.requestDelete()
+        advanceUntilIdle()
+
+        assertNull(rig.state.nameForm)
+        assertNull(rig.state.deletion)
+        assertEquals(0, rig.management.impactCalls)
+    }
+
+    // --- Eliminar la familia (022) ---
+
+    private val impact = DeletionImpact(128, 6, 14, 4, 3, 2)
+
+    private val Rig.confirmStep get() = state.deletion as FamilyDeletion.Confirm
+
+    private fun TestScope.confirmStepOf(rig: Rig, text: String = "Familia Plata") {
+        rig.vm.requestDelete()
+        advanceUntilIdle()
+        rig.vm.continueDelete()
+        rig.vm.onDeletionTextChange(text)
+        advanceUntilIdle()
+    }
+
+    private fun TestScope.delete(rig: Rig) {
+        confirmStepOf(rig)
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun eliminar_primeroCuentaYMuestraLosRiesgos() = runTest {
+        val rig = rig()
+        rig.management.impactGate = CompletableDeferred()
+        rig.vm.requestDelete()
+        rig.vm.requestDelete()
+        rig.vm.closeDelete()
+        advanceUntilIdle()
+        assertEquals(FamilyDeletion.LoadingImpact, rig.state.deletion)
+
+        rig.management.impactGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(FamilyDeletion.Risks(impact), rig.state.deletion)
+        assertEquals(1, rig.management.impactCalls)
+        assertEquals(emptyList<Pair<String, String>>(), rig.management.deletions)
+    }
+
+    @Test
+    fun eliminar_sinLasCantidades_noSePuedeContinuarYSePuedeReintentar() = runTest {
+        val rig = rig(backend = { it.impactResult = FamilyAccessResult.Failure(FamilyAccessFailure.Offline) })
+        rig.vm.requestDelete()
+        advanceUntilIdle()
+        rig.vm.continueDelete()
+        advanceUntilIdle()
+        assertEquals(FamilyDeletion.ImpactError(FamilyAccessFailure.Offline), rig.state.deletion)
+
+        rig.management.impactResult = FamilyAccessResult.Success(impact)
+        rig.vm.retryImpact()
+        advanceUntilIdle()
+        assertEquals(FamilyDeletion.Risks(impact), rig.state.deletion)
+    }
+
+    @Test
+    fun eliminar_laUnicaFamilia_noSePuede() = runTest {
+        val rig = rig(families = listOf(plata))
+        assertEquals(DeleteState.OnlyFamily, rig.state.delete)
+
+        rig.vm.requestDelete()
+        advanceUntilIdle()
+        assertNull(rig.state.deletion)
+        assertEquals(0, rig.management.impactCalls)
+    }
+
+    @Test
+    fun eliminar_soloConElNombreTalCual() = runTest {
+        val rig = rig()
+        listOf("", "Familia", "familia plata", "Família Plata").forEach { text ->
+            confirmStepOf(rig, text)
+            assertFalse(text, rig.state.canConfirmDeletion)
+            rig.vm.confirmDelete()
+            rig.vm.closeDelete()
+            advanceUntilIdle()
+        }
+        assertEquals(emptyList<Pair<String, String>>(), rig.management.deletions)
+
+        confirmStepOf(rig, " Familia Plata ")
+        assertTrue(rig.state.canConfirmDeletion)
+    }
+
+    @Test
+    fun eliminar_cancelarEnCadaPaso_noEliminaNada() = runTest {
+        val rig = rig()
+        rig.vm.requestDelete()
+        advanceUntilIdle()
+        rig.vm.closeDelete()
+        advanceUntilIdle()
+        assertNull(rig.state.deletion)
+
+        confirmStepOf(rig)
+        rig.vm.closeDelete()
+        advanceUntilIdle()
+        assertNull(rig.state.deletion)
+        assertEquals(emptyList<Pair<String, String>>(), rig.management.deletions)
+        assertEquals(emptyList<String?>(), rig.deletionNotices)
+    }
+
+    @Test
+    fun eliminar_conExito_avisaAntesDePedirloYLaFamiliaDesaparece() = runTest {
+        val rig = rig()
+        delete(rig)
+
+        assertEquals(listOf("f-1" to "Familia Plata"), rig.management.deletions)
+        assertEquals(listOf<String?>("Familia Plata"), rig.deletionNotices)
+        assertNull(rig.state.family)
+        assertNull(rig.state.deletion)
+        assertFalse(rig.state.isBusy)
+    }
+
+    @Test
+    fun eliminar_dosToquesSeguidos_loPidenUnaVez_yMientrasTantoNoSePuedeCerrar() = runTest {
+        val rig = rig()
+        confirmStepOf(rig)
+        rig.management.gate = CompletableDeferred()
+        rig.vm.confirmDelete()
+        rig.vm.confirmDelete()
+        rig.vm.closeDelete()
+        rig.vm.onDeletionTextChange("otra cosa")
+        advanceUntilIdle()
+        assertTrue(rig.confirmStep.isDeleting)
+        assertEquals("Familia Plata", rig.confirmStep.text)
+        assertTrue(rig.state.isBusy)
+
+        rig.management.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, rig.management.deletions.size)
+    }
+
+    @Test
+    fun eliminar_siOtraPersonaCambioElNombre_vuelveALosRiesgosConElNuevo() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.ConfirmationMismatch })
+        rig.header.onRefresh = { rig.header.data.value = FakeHeaderRepository(listOf(plata.copy(name = "Casa nueva"), depto)).data.value }
+        delete(rig)
+
+        assertEquals(FamilyDeletion.Risks(impact, nameChanged = true), rig.state.deletion)
+        assertEquals("Casa nueva", rig.state.family?.name)
+        assertEquals(listOf("Familia Plata", null), rig.deletionNotices)
+    }
+
+    @Test
+    fun eliminar_siYaNoEsPropietario_cierraAvisaYConsultaLaCabecera() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.InsufficientRole })
+        delete(rig)
+
+        assertNull(rig.state.deletion)
+        assertEquals(FamilyManagementEvent.Failed(FamilyAccessFailure.InsufficientRole), rig.state.event)
+        assertEquals(1, rig.insufficientRole)
+        assertEquals(listOf("Familia Plata", null), rig.deletionNotices)
+    }
+
+    @Test
+    fun eliminar_sinConexion_conservaLoEscritoYLoDice() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.Offline })
+        delete(rig)
+
+        assertEquals(DeletionError.Failure(FamilyAccessFailure.Offline), rig.confirmStep.error)
+        assertEquals("Familia Plata", rig.confirmStep.text)
+        assertEquals(listOf("Familia Plata", null), rig.deletionNotices)
+    }
+
+    @Test
+    fun eliminar_seCortaPeroLaFamiliaSigue_permiteReintentar() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.Network })
+        delete(rig)
+        assertEquals(DeletionError.NotDeleted, rig.confirmStep.error)
+        assertEquals("El aviso sigue en espera: pudo eliminarse más tarde", listOf<String?>("Familia Plata"), rig.deletionNotices)
+
+        rig.management.failure = null
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertNull(rig.state.family)
+    }
+
+    @Test
+    fun eliminar_seCortaPeroSiSeElimino_loDaPorHecho() = runTest {
+        listOf(FamilyAccessFailure.Network, FamilyAccessFailure.Unknown).forEach { failure ->
+            val rig = rig(backend = {
+                it.failure = failure
+                it.deletionAppliesBeforeFailing = true
+            })
+            delete(rig)
+
+            assertNull(rig.state.family)
+            assertNull(rig.state.deletion)
+            assertEquals(listOf<String?>("Familia Plata"), rig.deletionNotices)
+        }
+    }
+
+    @Test
+    fun eliminar_seCortaYNoSePuedeComprobar_loDiceYLoCompruebaAlVolverLaConexion() = runTest {
+        val rig = rig(backend = {
+            it.failure = FamilyAccessFailure.Network
+            it.deletionAppliesBeforeFailing = true
+        })
+        rig.header.refreshResult = HeaderRefreshResult(families = HeaderFailure.Network)
+        confirmStepOf(rig)
+        // Sin red tampoco llega la lista: la familia sigue a la vista.
+        rig.management.deletionAppliesBeforeFailing = false
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertEquals(DeletionError.Unknown, rig.confirmStep.error)
+
+        rig.management.failure = FamilyAccessFailure.Offline
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertEquals("Sin conexión sigue sin saberse", DeletionError.Unknown, rig.confirmStep.error)
+
+        rig.connectivity.set(false)
+        advanceUntilIdle()
+        rig.header.refreshResult = HeaderRefreshResult()
+        rig.header.onRefresh = { rig.header.dropFamily("f-1") }
+        rig.connectivity.set(true)
+        advanceUntilIdle()
+
+        assertNull(rig.state.family)
+        assertNull(rig.state.deletion)
+        assertEquals(listOf("Familia Plata", "Familia Plata"), rig.deletionNotices)
+    }
+
+    @Test
+    fun eliminar_reintentoDeUnaYaEliminada_noEsUnError() = runTest {
+        val rig = rig(backend = { it.failure = FamilyAccessFailure.Network })
+        delete(rig)
+        rig.management.failure = FamilyAccessFailure.NotAMember
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+
+        assertNull(rig.state.deletion)
+        assertNull(rig.state.event)
+        assertEquals(1, rig.insufficientRole)
+        assertEquals(listOf<String?>("Familia Plata", "Familia Plata"), rig.deletionNotices)
+    }
+
+    @Test
+    fun eliminar_siPasaAIntegranteConElDialogoAbierto_quedaEnSoloLectura() = runTest {
+        val rig = rig()
+        confirmStepOf(rig)
+        rig.header.data.value = FakeHeaderRepository(listOf(plata.copy(role = FamilyRole.MEMBER), depto)).data.value
+        advanceUntilIdle()
+
+        assertNull(rig.state.deletion)
+        rig.vm.confirmDelete()
+        advanceUntilIdle()
+        assertEquals(emptyList<Pair<String, String>>(), rig.management.deletions)
+
+        rig.header.data.value = FakeHeaderRepository(listOf(plata, depto)).data.value
+        advanceUntilIdle()
+        assertNull("Al recuperar el rol no reaparece", rig.state.deletion)
     }
 }

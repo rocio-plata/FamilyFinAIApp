@@ -22,20 +22,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -45,10 +41,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import com.rocioplata.familyfinaiapp.R
 import com.rocioplata.familyfinaiapp.domain.auth.AuthValidation
+import com.rocioplata.familyfinaiapp.ui.common.SystemBarIconsForTheme
 
 /**
  * «Cambiar contraseña» a pantalla completa (RF-05, RF-06 de la 011): contraseña actual, nueva y su repetición, ocultas y
@@ -150,23 +145,6 @@ fun ChangePasswordDialog(
                     Text(stringResource(R.string.profile_save))
                 }
             }
-        }
-    }
-}
-
-/**
- * La ventana del diálogo a pantalla completa no hereda de la actividad el color de los iconos de las barras del sistema:
- * sin esto, en el tema claro la hora y los iconos quedan claros sobre fondo claro y no se ven.
- */
-@Composable
-private fun SystemBarIconsForTheme() {
-    val view = LocalView.current
-    val lightBackground = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = lightBackground
-            isAppearanceLightNavigationBars = lightBackground
         }
     }
 }

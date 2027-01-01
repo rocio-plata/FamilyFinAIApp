@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -92,6 +94,26 @@ data class InvitationActions(
     val onDismissDiscard: () -> Unit = {},
 )
 
+/** Cambiar el nombre de la familia (RF-01 de la 022). */
+data class NameActions(
+    val onEdit: () -> Unit = {},
+    val onChange: (String) -> Unit = {},
+    val onSubmit: () -> Unit = {},
+    val onClose: () -> Unit = {},
+    val onConfirmDiscard: () -> Unit = {},
+    val onDismissDiscard: () -> Unit = {},
+)
+
+/** Eliminar la familia (RF-03 a RF-05 de la 022). */
+data class DeletionActions(
+    val onRequest: () -> Unit = {},
+    val onRetryImpact: () -> Unit = {},
+    val onContinue: () -> Unit = {},
+    val onTextChange: (String) -> Unit = {},
+    val onConfirm: () -> Unit = {},
+    val onClose: () -> Unit = {},
+)
+
 /**
  * «Mi familia» (RF-06 a RF-12): datos de la familia, miembros con las acciones que permite el rol, explicación de los roles
  * y «Salir de la familia». Sin estado: lo que ocurre lo decide el ViewModel. El Integrante ve los datos en solo lectura
@@ -115,12 +137,15 @@ fun FamilyManagementContent(
     invitations: InvitationActions = InvitationActions(),
     onSelectDefaultPaymentMethod: (paymentMethodId: String) -> Unit = {},
     onRetryDefaultPaymentMethod: () -> Unit = {},
+    name: NameActions = NameActions(),
+    deletion: DeletionActions = DeletionActions(),
 ) {
     val snackbar = remember { SnackbarHostState() }
     val event = state.event
     val eventText = when (event) {
         is FamilyManagementEvent.Failed -> stringResource(event.failure.messageRes())
         is FamilyManagementEvent.InvitationSent -> stringResource(R.string.family_invite_sent, event.email)
+        is FamilyManagementEvent.Renamed -> stringResource(R.string.family_name_changed, event.name)
         is FamilyManagementEvent.DefaultPaymentMethodChanged ->
             stringResource(R.string.family_default_payment_changed, event.name)
         is FamilyManagementEvent.DefaultPaymentMethodFailed -> stringResource(defaultPaymentMethodFailureRes(event.failure))
@@ -170,7 +195,7 @@ fun FamilyManagementContent(
                         .navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    FamilyHeaderCard(family)
+                    FamilyHeaderCard(family, canEdit = state.isOwner, enabled = !state.isBusy, onEditName = name.onEdit)
                     CurrencyCard(state.currency, enabled = !state.isBusy, onChange = onChangeCurrency, onRetry = onRetryCurrency)
                     MembersSection(
                         state,
@@ -190,6 +215,7 @@ fun FamilyManagementContent(
                     InvitationsSection(state, invitations)
                     RolesInfoCard()
                     LeaveSection(state, onLeave)
+                    if (state.isOwner) DeleteSection(state, deletion.onRequest)
                 }
             }
         }
@@ -197,6 +223,16 @@ fun FamilyManagementContent(
 
     state.pendingAction?.let { action ->
         ActionDialog(action = action, onConfirm = onConfirmAction, onDismiss = onDismissAction)
+    }
+    state.nameForm?.let { FamilyNameDialog(form = it, actions = name) }
+    val familyName = state.family?.name
+    if (state.deletion != null && familyName != null) {
+        DeleteFamilyDialog(
+            familyName = familyName,
+            deletion = state.deletion,
+            canConfirm = state.canConfirmDeletion,
+            actions = deletion,
+        )
     }
     state.inviteForm?.let { form ->
         InviteMemberDialog(
@@ -213,7 +249,7 @@ fun FamilyManagementContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FamilyHeaderCard(family: FamilyInfo) {
+private fun FamilyHeaderCard(family: FamilyInfo, canEdit: Boolean, enabled: Boolean, onEditName: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -221,13 +257,20 @@ private fun FamilyHeaderCard(family: FamilyInfo) {
         tonalElevation = 1.dp,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = family.name,
-                style = MaterialTheme.typography.headlineSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() }.testTag("family_manage_name"),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = family.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() }.testTag("family_manage_name"),
+                )
+                if (canEdit) {
+                    IconButton(onClick = onEditName, enabled = enabled, modifier = Modifier.testTag("family_manage_edit_name")) {
+                        Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.family_name_edit_description))
+                    }
+                }
+            }
             FlowRow(
                 itemVerticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -715,6 +758,39 @@ private fun LeaveSection(state: FamilyManagementUiState, onLeave: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp).testTag("family_manage_leave_reason"),
             )
+        }
+    }
+}
+
+/** Al final y separada del resto: es la única acción que afecta a los datos de todos (RF-03, RF-11 de la 022). */
+@Composable
+private fun DeleteSection(state: FamilyManagementUiState, onDelete: () -> Unit) {
+    val allowed = state.delete == DeleteState.Allowed
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        HorizontalDivider()
+        Text(
+            text = stringResource(R.string.family_delete_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+        )
+        Text(
+            text = stringResource(if (allowed) R.string.family_delete_section_message else R.string.family_delete_only_family),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("family_delete_message"),
+        )
+        Button(
+            onClick = onDelete,
+            enabled = allowed && !state.isBusy,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+            ),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("family_delete_button"),
+        ) {
+            Icon(Icons.Outlined.DeleteForever, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.family_delete_button))
         }
     }
 }

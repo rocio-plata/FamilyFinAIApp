@@ -63,6 +63,8 @@ class FamilyManagementContentTest {
         var invitationRetries = 0
         val defaultSelections = mutableListOf<String>()
         var defaultRetries = 0
+        var nameEdits = 0
+        var deleteRequests = 0
     }
 
     private val valentina = MemberRow("u-1", "Valentina Plata", FamilyRole.OWNER, isYou = true, email = "valentina@example.com", newRole = FamilyRole.MEMBER, canChangeRole = true, canRemove = false)
@@ -130,10 +132,41 @@ class FamilyManagementContentTest {
             ),
             onSelectDefaultPaymentMethod = { holder.defaultSelections += it },
             onRetryDefaultPaymentMethod = { holder.defaultRetries++ },
+            name = NameActions(onEdit = { holder.nameEdits++ }),
+            deletion = DeletionActions(onRequest = { holder.deleteRequests++ }),
         )
     }
 
     private fun tag(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true)
+
+    // --- Nombre y eliminación (022: CA-01, CA-03, CA-13) ---
+
+    @Test
+    fun unPropietario_puedeCambiarElNombreYEliminar() {
+        val holder = show(owner().copy(delete = DeleteState.Allowed))
+
+        tag("family_manage_edit_name").performClick()
+        tag("family_delete_button").performScrollTo().assertIsEnabled().performClick()
+
+        assertEquals(1, holder.nameEdits)
+        assertEquals(1, holder.deleteRequests)
+    }
+
+    @Test
+    fun unIntegrante_noVeCambiarElNombreNiEliminar() {
+        show(member())
+
+        tag("family_manage_edit_name").assertDoesNotExist()
+        tag("family_delete_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun laUnicaFamilia_noSePuedeEliminar_yDiceElMotivo() {
+        show(owner().copy(delete = DeleteState.OnlyFamily))
+
+        tag("family_delete_button").performScrollTo().assertIsNotEnabled()
+        tag("family_delete_message").assertTextEquals("No puedes eliminarla porque es tu única familia.")
+    }
 
     // --- Datos ---
 

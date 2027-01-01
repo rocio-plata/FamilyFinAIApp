@@ -132,10 +132,11 @@ class FamilyCreateViewModel(
         data class Error(val error: FamilyCreateError) : Outcome
     }
 
-    private fun FamilyNameError.toCreateError(): FamilyCreateError = when (this) {
-        FamilyNameError.REQUIRED -> FamilyCreateError.Required
-        FamilyNameError.TOO_LONG -> FamilyCreateError.TooLong
-        FamilyNameError.EMOJI -> FamilyCreateError.Emoji
-        FamilyNameError.DUPLICATE -> FamilyCreateError.Duplicate
-    }
+}
+
+internal fun FamilyNameError.toCreateError(): FamilyCreateError = when (this) {
+    FamilyNameError.REQUIRED -> FamilyCreateError.Required
+    FamilyNameError.TOO_LONG -> FamilyCreateError.TooLong
+    FamilyNameError.EMOJI -> FamilyCreateError.Emoji
+    FamilyNameError.DUPLICATE -> FamilyCreateError.Duplicate
 }

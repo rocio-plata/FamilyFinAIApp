@@ -2,7 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.family
 
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 
-/** Qué falla junto al campo del nombre al crear una familia (RF-04); el texto escrito se conserva siempre (RF-25). */
+/** Qué falla junto al campo del nombre al crear una familia o cambiar su nombre (RF-04); el texto escrito se conserva siempre (RF-25). */
 sealed interface FamilyCreateError {
     data object Required : FamilyCreateError
     data object TooLong : FamilyCreateError

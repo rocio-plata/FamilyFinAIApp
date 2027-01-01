@@ -6,6 +6,8 @@ import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilyManagementRepository
+import com.rocioplata.familyfinaiapp.domain.family.FamilyNameRules
+import com.rocioplata.familyfinaiapp.domain.family.FamilyNameValidation
 import com.rocioplata.familyfinaiapp.domain.family.FamilySettings
 import com.rocioplata.familyfinaiapp.domain.family.InvitationEmailError
 import com.rocioplata.familyfinaiapp.domain.family.InvitationEmailValidation
@@ -37,7 +39,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -54,6 +55,9 @@ import java.text.Collator
  * [onInsufficientRole] avisa de que el backend rechazó una acción por rol o por no ser ya miembro: la cabecera se vuelve a
  * consultar y, si la familia ya no es del usuario, la gestión se cierra sola (RF-22).
  *
+ * [onDeletionStarted] avisa, con el nombre de la familia, de que se va a pedir su eliminación, y [onDeletionRejected] de que
+ * el backend no la hizo: así, cuando la familia desaparece, se sabe si fue por eso (RF-09 de la 022).
+ *
  * El medio de pago predeterminado propio (RF-26 a RF-29) sale de [paymentMethods] y solo vive aquí, para cualquier rol.
  */
 class FamilyManagementViewModel(
@@ -65,6 +69,8 @@ class FamilyManagementViewModel(
     private val paymentMethods: PaymentMethodsRepository,
     private val connectivity: ConnectivityObserver,
     private val onInsufficientRole: () -> Unit = {},
+    private val onDeletionStarted: (familyName: String) -> Unit = {},
+    private val onDeletionRejected: () -> Unit = {},
     private val now: () -> Instant = Instant::now,
 ) : ViewModel() {
     // Los correos solo viven aquí: ni el repositorio de miembros ni el disco los guardan (RF-07).
@@ -78,12 +84,17 @@ class FamilyManagementViewModel(
     private var invitationsJob: Job? = null
     private val sent = MutableStateFlow<SentLoad>(SentLoad.Idle)
     private val form = MutableStateFlow<InviteFormState?>(null)
+    private val nameForm = MutableStateFlow<FamilyNameFormState?>(null)
+    private val deletion = MutableStateFlow<FamilyDeletion?>(null)
     private val defaultLoad = MutableStateFlow<DefaultLoad>(DefaultLoad.Idle)
     private var defaultJob: Job? = null
 
     // Un intento de invitar terminó en un fallo de red: pudo llegar al backend. Antes de enviar otro se comprueba si la
     // invitación ya está, para no duplicarla (el correo y las invitaciones que había antes del intento).
     private var uncertainInvite: UncertainInvite? = null
+
+    // Una eliminación se quedó sin respuesta: pudo llegar a hacerse.
+    private var uncertainDeletion = false
 
     val uiState: StateFlow<FamilyManagementUiState> = combine(
         header.header,
@@ -96,7 +107,7 @@ class FamilyManagementViewModel(
             combine(defaultLoad, paymentMethods.paymentMethods(familyId), ::DefaultInputs),
             ::Aux,
         ),
-        combine(settings, sent, form, ::Owned),
+        combine(settings, sent, form, nameForm, deletion, ::Owned),
     ) { headerData, membersData, emails, aux, owned -> buildState(headerData, membersData, emails, aux, owned) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), FamilyManagementUiState())
 
@@ -108,8 +119,15 @@ class FamilyManagementViewModel(
                 .map { data -> data.families?.value?.firstOrNull { it.id == familyId }?.role == FamilyRole.OWNER }
                 .distinctUntilChanged()
                 .drop(1)
-                .filter { it }
-                .collect { refresh() }
+                .collect { isOwner ->
+                    if (isOwner) {
+                        refresh()
+                    } else {
+                        // Lo que solo puede hacer un Propietario se cierra: no debe reaparecer si recupera el rol (022).
+                        nameForm.value = null
+                        deletion.value = null
+                    }
+                }
         }
         viewModelScope.launch {
             var first = true
@@ -118,7 +136,10 @@ class FamilyManagementViewModel(
                 // Sin conexión se olvida el predeterminado: al volver se pide de nuevo, nunca se muestra uno viejo (P-10).
                 if (!isOnline) defaultLoad.value = DefaultLoad.Idle
                 // La primera emisión es el estado de partida: solo se refresca al recuperar la conexión.
-                if (isOnline && !first) refresh()
+                if (isOnline && !first) {
+                    refresh()
+                    recheckDeletion()
+                }
                 first = false
             }
         }
@@ -180,6 +201,216 @@ class FamilyManagementViewModel(
 
     /** «Reintentar» de la sección de invitaciones enviadas. */
     fun retryInvitations() = loadInvitations()
+
+    // --- Nombre de la familia (RF-01, RF-02 de la 022) ---
+
+    fun openNameForm() {
+        val state = uiState.value
+        val name = state.family?.name ?: return
+        if (!state.isOwner || !isIdle()) return
+        nameForm.value = FamilyNameFormState(text = name, initialName = name)
+    }
+
+    fun onNameChange(text: String) {
+        nameForm.update { current ->
+            if (current == null || current.isSaving || current.confirmingDiscard) current
+            else current.copy(text = text.take(FamilyNameRules.MAX_NAME_LENGTH), error = null)
+        }
+    }
+
+    /** Valida y guarda el nombre; sin cambios solo cierra. Una sola operación a la vez. */
+    fun submitName() {
+        val current = nameForm.value ?: return
+        if (current.isSaving || current.confirmingDiscard) return
+        if (!current.hasChanges) {
+            nameForm.value = null
+            return
+        }
+        if (opState.getAndUpdate { it.copy(busy = true) }.busy) return
+        nameForm.value = current.copy(isSaving = true, error = null)
+        viewModelScope.launch {
+            try {
+                rename(current.text)
+            } finally {
+                opState.update { it.copy(busy = false) }
+                nameForm.update { it?.copy(isSaving = false) }
+            }
+        }
+    }
+
+    private suspend fun rename(text: String) {
+        val otherNames = header.header.first().families?.value.orEmpty().filter { it.id != familyId }.map { it.name }
+        val name = when (val validation = FamilyNameRules.validate(text, otherNames)) {
+            is FamilyNameValidation.Valid -> validation.name
+            is FamilyNameValidation.Invalid -> return nameForm.update { it?.copy(error = validation.error.toCreateError()) }
+        }
+        when (val result = management.renameFamily(familyId, name)) {
+            is FamilyAccessResult.Success -> {
+                nameForm.value = null
+                opState.update { it.copy(event = FamilyManagementEvent.Renamed(name)) }
+            }
+            is FamilyAccessResult.Failure ->
+                if (result.failure.isLostAccess()) {
+                    // Ya no puede cambiarlo: se cierra y la pantalla pasa a lo que permita su rol (RF-12 de la 022).
+                    nameForm.value = null
+                    onFailed(result.failure)
+                } else {
+                    nameForm.update { it?.copy(error = FamilyCreateError.Failure(result.failure)) }
+                }
+        }
+    }
+
+    /** Atrás, Cancelar y tocar fuera: con cambios piden confirmación; mientras se guarda no se puede salir. */
+    fun requestCloseName() {
+        val current = nameForm.value ?: return
+        if (current.isSaving || current.confirmingDiscard) return
+        nameForm.value = if (current.hasChanges) current.copy(confirmingDiscard = true) else null
+    }
+
+    fun confirmDiscardName() {
+        if (nameForm.value?.confirmingDiscard == true) nameForm.value = null
+    }
+
+    fun dismissDiscardName() {
+        nameForm.update { it?.copy(confirmingDiscard = false) }
+    }
+
+    // --- Eliminar la familia (RF-03 a RF-12 de la 022) ---
+
+    /** «Eliminar familia»: cuenta lo que se perdería y lo muestra; todavía no elimina nada. */
+    fun requestDelete() {
+        val state = uiState.value
+        if (!state.isOwner || state.delete != DeleteState.Allowed || !isIdle()) return
+        loadImpact()
+    }
+
+    fun retryImpact() {
+        if (deletion.value is FamilyDeletion.ImpactError) loadImpact()
+    }
+
+    private fun loadImpact() {
+        deletion.value = FamilyDeletion.LoadingImpact
+        viewModelScope.launch {
+            val result = management.deletionImpact(familyId)
+            if (deletion.value == null) return@launch
+            when (result) {
+                is FamilyAccessResult.Success -> deletion.value = FamilyDeletion.Risks(result.value)
+                is FamilyAccessResult.Failure ->
+                    if (result.failure.isLostAccess()) {
+                        deletion.value = null
+                        onFailed(result.failure)
+                    } else {
+                        deletion.value = FamilyDeletion.ImpactError(result.failure)
+                    }
+            }
+        }
+    }
+
+    /** «Continuar»: de los riesgos a escribir el nombre. */
+    fun continueDelete() {
+        deletion.update { if (it is FamilyDeletion.Risks) FamilyDeletion.Confirm(it.impact) else it }
+    }
+
+    fun onDeletionTextChange(text: String) {
+        deletion.update { if (it is FamilyDeletion.Confirm && !it.isDeleting) it.copy(text = text) else it }
+    }
+
+    /** Cancelar, cerrar y atrás en cualquiera de los pasos; mientras se cuenta o se elimina no se puede salir. */
+    fun closeDelete() {
+        deletion.update { current ->
+            val locked = current == FamilyDeletion.LoadingImpact || (current as? FamilyDeletion.Confirm)?.isDeleting == true
+            if (locked) current else null
+        }
+    }
+
+    /** «Eliminar definitivamente»: solo con el nombre escrito tal cual. Una sola operación a la vez. */
+    fun confirmDelete() {
+        val current = deletion.value as? FamilyDeletion.Confirm ?: return
+        val state = uiState.value
+        val name = state.family?.name ?: return
+        if (!state.isOwner || current.isDeleting || current.text.trim() != name.trim()) return
+        launchDeletion(current) {
+            onDeletionStarted(name)
+            delete(current)
+        }
+    }
+
+    // Al recuperar la conexión con una eliminación sin respuesta se mira si la familia sigue (CA-16 de la 022).
+    private fun recheckDeletion() {
+        val current = deletion.value as? FamilyDeletion.Confirm ?: return
+        if (current.isDeleting || current.error != DeletionError.Unknown) return
+        launchDeletion(current) { checkDeletion(current) }
+    }
+
+    /** [step] devuelve el paso en el que queda el diálogo; nulo lo cierra. */
+    private fun launchDeletion(current: FamilyDeletion.Confirm, step: suspend () -> FamilyDeletion?) {
+        if (opState.getAndUpdate { it.copy(busy = true) }.busy) return
+        deletion.value = current.copy(isDeleting = true, error = null)
+        viewModelScope.launch {
+            try {
+                val next = step()
+                // Si mientras tanto dejó de ser Propietario, el diálogo ya se cerró y no se reabre.
+                deletion.update { if (it == null) null else next }
+            } finally {
+                opState.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private suspend fun delete(current: FamilyDeletion.Confirm): FamilyDeletion? {
+        val failure = when (val result = management.deleteFamily(familyId, current.text.trim())) {
+            // La familia ya salió de la cabecera: la pantalla se cierra sola.
+            is FamilyAccessResult.Success -> return null
+            is FamilyAccessResult.Failure -> result.failure
+        }
+        return when {
+            // Sin respuesta, o con una que no es del backend (un intermediario): pudo llegar a eliminarse.
+            failure == FamilyAccessFailure.Network || failure == FamilyAccessFailure.Unknown -> {
+                uncertainDeletion = true
+                checkDeletion(current)
+            }
+            uncertainDeletion && failure == FamilyAccessFailure.Offline -> current.copy(error = DeletionError.Unknown)
+            // El intento anterior sí la eliminó: al consultar la cabecera se cierra con su aviso.
+            uncertainDeletion && failure == FamilyAccessFailure.NotAMember -> {
+                onInsufficientRole()
+                null
+            }
+            else -> {
+                uncertainDeletion = false
+                onDeletionRejected()
+                rejected(current, failure)
+            }
+        }
+    }
+
+    private suspend fun rejected(current: FamilyDeletion.Confirm, failure: FamilyAccessFailure): FamilyDeletion? = when {
+        failure == FamilyAccessFailure.ConfirmationMismatch -> {
+            // Otra persona cambió el nombre: se trae el nuevo y se empieza otra vez por los riesgos.
+            header.refresh()
+            FamilyDeletion.Risks(current.impact, nameChanged = true)
+        }
+        failure.isLostAccess() -> {
+            onFailed(failure)
+            null
+        }
+        else -> current.copy(error = DeletionError.Failure(failure))
+    }
+
+    /** Tras quedarse sin respuesta, la lista de familias dice si se eliminó. */
+    private suspend fun checkDeletion(current: FamilyDeletion.Confirm): FamilyDeletion? {
+        if (header.refresh().families != null) return current.copy(error = DeletionError.Unknown)
+        val stillThere = header.header.first().families?.value.orEmpty().any { it.id == familyId }
+        return if (stillThere) current.copy(error = DeletionError.NotDeleted) else null
+    }
+
+    private fun FamilyAccessFailure.isLostAccess() =
+        this == FamilyAccessFailure.InsufficientRole || this == FamilyAccessFailure.NotAMember
+
+    // Lo pendiente y lo en curso se leen del estado interno, que va por delante del derivado que ve la pantalla.
+    private fun isIdle(): Boolean {
+        val op = opState.value
+        return !op.busy && op.pending == null && form.value == null && nameForm.value == null && deletion.value == null
+    }
 
     // --- Invitaciones enviadas (RF-14 a RF-17) ---
 
@@ -265,11 +496,7 @@ class FamilyManagementViewModel(
         viewModelScope.launch { revoke(invitationId) }
     }
 
-    private fun canInviteNow(): Boolean {
-        // Lo pendiente y lo en curso se leen del estado interno, que va por delante del derivado que ve la pantalla.
-        val op = opState.value
-        return uiState.value.canInvite && !op.busy && op.pending == null && form.value == null
-    }
+    private fun canInviteNow(): Boolean = uiState.value.canInvite && isIdle()
 
     private suspend fun revoke(invitationId: String) {
         val result = try {
@@ -589,6 +816,10 @@ class FamilyManagementViewModel(
             },
             inviteForm = owned.form,
             leave = leaveState(families, isOwner, list, ownersCount),
+            delete = if ((families?.size ?: 0) > 1) DeleteState.Allowed else DeleteState.OnlyFamily,
+            // Si deja de ser Propietario, la pantalla pasa a solo lectura también con un formulario abierto.
+            nameForm = owned.nameForm.takeIf { isOwner },
+            deletion = owned.deletion.takeIf { isOwner },
             pendingAction = aux.op.pending,
             isBusy = aux.op.busy,
             event = aux.op.event,
@@ -716,7 +947,13 @@ class FamilyManagementViewModel(
         val default: DefaultInputs,
     )
 
-    private data class Owned(val settings: SettingsLoad, val sent: SentLoad, val form: InviteFormState?)
+    private data class Owned(
+        val settings: SettingsLoad,
+        val sent: SentLoad,
+        val form: InviteFormState?,
+        val nameForm: FamilyNameFormState?,
+        val deletion: FamilyDeletion?,
+    )
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L

@@ -1640,6 +1640,72 @@ class MainViewModelTest {
         assertNull(vm.uiState.value.notice)
     }
 
+    // --- Eliminar una familia (RF-09 de la 022) ---
+
+    @Test
+    fun eliminarLaFamilia_cierraAvisaQueSeEliminoYVuelveAInicioConLaPrimera() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.selectTab(MainDestination.Budgets)
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+
+        vm.onFamilyDeletionStarted("f-2", "Depto")
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.FamilyDeleted("Depto"), vm.uiState.value.notice)
+        assertEquals(plata, vm.content().activeFamily)
+        assertEquals(MainDestination.Home, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun eliminacionRechazada_siDespuesDesaparece_esPorOtroMotivo() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+
+        vm.onFamilyDeletionStarted("f-2", "Depto")
+        vm.onFamilyDeletionRejected()
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Depto"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun eliminacionSinRespuesta_siSeSupoAlSalirDeLaGestion_tambienAvisa() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+        vm.onFamilyDeletionStarted("f-2", "Depto")
+        vm.managementBack()
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.FamilyDeleted("Depto"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun laFamiliaCambiaDeNombreYDesaparece_elAvisoUsaElUltimoNombre() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+
+        repo.data.value = families(plata, depto.copy(name = "Playa"))
+        advanceUntilIdle()
+        assertEquals(FamilyRoute.Manage, vm.route())
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Playa"), vm.uiState.value.notice)
+    }
+
     @Test
     fun laFamiliaDeOtraGestionDesaparece_cierraYAvisa_peroSinCambiarDePestana() = runTest {
         val (repo, vm) = createWithFamilies(plata, depto)

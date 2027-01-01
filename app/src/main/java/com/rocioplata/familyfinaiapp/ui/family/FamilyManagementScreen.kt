@@ -16,7 +16,8 @@ import com.rocioplata.familyfinaiapp.domain.auth.SessionState
 /**
  * Entrada con estado de «Mi familia» de [familyId] (RF-03, RF-06 a RF-12). [viewModelKey] debe incluir la sesión y la
  * familia (`main-<generación>-family-<familia>`): así cambiar de familia o de usuario nunca reutiliza su estado.
- * [onInsufficientRole] avisa de que el backend rechazó una acción por rol o por no ser ya miembro (RF-22).
+ * [onInsufficientRole] avisa de que el backend rechazó una acción por rol o por no ser ya miembro (RF-22);
+ * [onDeletionStarted] y [onDeletionRejected], de que se pide eliminar la familia y de que no se hizo (RF-09 de la 022).
  */
 @Composable
 fun FamilyManagementScreen(
@@ -24,6 +25,8 @@ fun FamilyManagementScreen(
     viewModelKey: String,
     onBack: () -> Unit,
     onInsufficientRole: () -> Unit,
+    onDeletionStarted: (familyName: String) -> Unit,
+    onDeletionRejected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val container = (LocalContext.current.applicationContext as FamilyFinApp).container
@@ -42,6 +45,8 @@ fun FamilyManagementScreen(
                     paymentMethods = container.paymentMethodsRepository,
                     connectivity = container.connectivityObserver,
                     onInsufficientRole = onInsufficientRole,
+                    onDeletionStarted = onDeletionStarted,
+                    onDeletionRejected = onDeletionRejected,
                 )
             }
         },
@@ -77,5 +82,21 @@ fun FamilyManagementScreen(
         modifier = modifier,
         onSelectDefaultPaymentMethod = viewModel::onDefaultPaymentMethodSelected,
         onRetryDefaultPaymentMethod = viewModel::retryDefaultPaymentMethod,
+        name = NameActions(
+            onEdit = viewModel::openNameForm,
+            onChange = viewModel::onNameChange,
+            onSubmit = viewModel::submitName,
+            onClose = viewModel::requestCloseName,
+            onConfirmDiscard = viewModel::confirmDiscardName,
+            onDismissDiscard = viewModel::dismissDiscardName,
+        ),
+        deletion = DeletionActions(
+            onRequest = viewModel::requestDelete,
+            onRetryImpact = viewModel::retryImpact,
+            onContinue = viewModel::continueDelete,
+            onTextChange = viewModel::onDeletionTextChange,
+            onConfirm = viewModel::confirmDelete,
+            onClose = viewModel::closeDelete,
+        ),
     )
 }

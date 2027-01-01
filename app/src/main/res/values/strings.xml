@@ -467,6 +467,61 @@
     <string name="main_notice_ai_movement_saved">Movimiento guardado.</string>
 
     <string name="family_manage_title">Mi familia</string>
+    <string name="main_notice_family_deleted">Se eliminó «%1$s»</string>
+    <string name="family_name_edit_description">Cambiar el nombre de la familia</string>
+    <string name="family_name_dialog_title">Cambiar el nombre</string>
+    <string name="family_name_save">Guardar</string>
+    <string name="family_name_saving">Guardando el nombre…</string>
+    <string name="family_name_changed">La familia ahora se llama «%1$s»</string>
+    <string name="family_name_discard_title">¿Salir sin guardar el nombre?</string>
+    <string name="family_name_discard_confirm">Salir sin guardar</string>
+    <string name="family_delete_title">Eliminar familia</string>
+    <string name="family_delete_section_message">Borra la familia y todos sus datos para todos sus miembros. No se puede deshacer.</string>
+    <string name="family_delete_only_family">No puedes eliminarla porque es tu única familia.</string>
+    <string name="family_delete_button">Eliminar familia</string>
+    <string name="family_delete_close_description">Cerrar sin eliminar</string>
+    <string name="family_delete_loading">Calculando lo que se perdería…</string>
+    <string name="family_delete_impact_error">No se pudo calcular lo que se perdería. Inténtalo de nuevo.</string>
+    <string name="family_delete_impact_offline">Necesitas conexión para eliminar la familia.</string>
+    <string name="family_delete_name_changed">No se eliminó nada: alguien cambió el nombre. Ahora la familia se llama «%1$s».</string>
+    <string name="family_delete_risks_title">¿Eliminar «%1$s»?</string>
+    <string name="family_delete_irreversible">Esta acción no se puede deshacer.</string>
+    <string name="family_delete_lost_title">Se perderá para siempre</string>
+    <string name="family_delete_lost_empty">La familia no tiene datos registrados.</string>
+    <plurals name="family_delete_movements">
+        <item quantity="one">%d movimiento</item>
+        <item quantity="other">%d movimientos</item>
+    </plurals>
+    <plurals name="family_delete_budgets">
+        <item quantity="one">%d presupuesto</item>
+        <item quantity="other">%d presupuestos</item>
+    </plurals>
+    <plurals name="family_delete_categories">
+        <item quantity="one">%d categoría, con sus etiquetas</item>
+        <item quantity="other">%d categorías, con sus etiquetas</item>
+    </plurals>
+    <plurals name="family_delete_payment_methods">
+        <item quantity="one">%d medio de pago</item>
+        <item quantity="other">%d medios de pago</item>
+    </plurals>
+    <string name="family_delete_members_title">Otras personas</string>
+    <plurals name="family_delete_members">
+        <item quantity="one">%d persona más perderá el acceso a la familia.</item>
+        <item quantity="other">%d personas más perderán el acceso a la familia.</item>
+    </plurals>
+    <string name="family_delete_transfers_title">Transferencias con otras familias</string>
+    <plurals name="family_delete_transfers">
+        <item quantity="one">Hay %d transferencia con otra familia. Su parte se conserva allí como un movimiento normal.</item>
+        <item quantity="other">Hay %d transferencias con otras familias. Su parte se conserva allí como movimientos normales.</item>
+    </plurals>
+    <string name="family_delete_continue">Continuar</string>
+    <string name="family_delete_confirm_message">Para eliminarla, escribe el nombre de la familia:</string>
+    <string name="family_delete_confirm_hint">Tal como aparece, con sus mayúsculas y tildes.</string>
+    <string name="family_delete_confirm_disabled">Deshabilitado: el nombre escrito no coincide con el de la familia</string>
+    <string name="family_delete_confirm">Eliminar definitivamente</string>
+    <string name="family_delete_deleting">Eliminando la familia…</string>
+    <string name="family_delete_error_not_deleted">Se cortó la comunicación y la familia no se eliminó. Puedes intentarlo de nuevo.</string>
+    <string name="family_delete_error_unknown">Se cortó la comunicación y no sabemos si la familia se eliminó. Lo comprobaremos cuando vuelva la conexión.</string>
     <string name="family_create_title">Nueva familia</string>
 
     <string name="notifications_title">Notificaciones</string>

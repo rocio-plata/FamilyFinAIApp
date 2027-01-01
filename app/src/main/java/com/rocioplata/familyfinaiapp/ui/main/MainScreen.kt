@@ -255,6 +255,8 @@ fun MainScreen(modifier: Modifier = Modifier, viewModelKey: String? = null) {
                     viewModelKey = "${viewModelKey ?: "main"}-family-${family.id}",
                     onBack = viewModel::managementBack,
                     onInsufficientRole = viewModel::onInsufficientRole,
+                    onDeletionStarted = { name -> viewModel.onFamilyDeletionStarted(family.id, name) },
+                    onDeletionRejected = viewModel::onFamilyDeletionRejected,
                     modifier = modifier,
                 )
                 route is MovementRoute.Create -> MovementFormScreen(
@@ -482,6 +484,7 @@ fun MainScreenContent(
             } else {
                 stringResource(R.string.main_notice_no_longer_member, notice.familyName)
             }
+        is MainNotice.FamilyDeleted -> stringResource(R.string.main_notice_family_deleted, notice.familyName)
         MainNotice.AiMovementSaved -> stringResource(R.string.main_notice_ai_movement_saved)
         MainNotice.AiSuggestionDiscarded -> stringResource(R.string.ai_notice_discarded)
         MainNotice.AiSuggestionGone -> stringResource(R.string.ai_notice_gone)

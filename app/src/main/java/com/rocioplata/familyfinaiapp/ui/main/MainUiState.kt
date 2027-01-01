@@ -23,6 +23,9 @@ sealed interface MainNotice {
     /** La familia de la gestión abierta ya no es del usuario (salió, lo quitaron o dejó de existir) (RF-22). */
     data class NoLongerMember(val familyName: String) : MainNotice
 
+    /** La persona eliminó la familia [familyName] (RF-09 de la 022). */
+    data class FamilyDeleted(val familyName: String) : MainNotice
+
     /** Se confirmó una sugerencia de IA y se guardó el movimiento (RF-07 de la 015). */
     data object AiMovementSaved : MainNotice
 
