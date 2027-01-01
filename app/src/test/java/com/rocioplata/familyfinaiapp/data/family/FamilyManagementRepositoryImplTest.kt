@@ -1,5 +1,6 @@
 package com.rocioplata.familyfinaiapp.data.family
 
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilySettings
@@ -7,6 +8,7 @@ import com.rocioplata.familyfinaiapp.domain.family.SentInvitation
 import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.session.SessionFailure
+import com.rocioplata.familyfinaiapp.ui.movements.FakeMovements
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
@@ -26,6 +28,7 @@ class FamilyManagementRepositoryImplTest {
         val backend: FakeBackend,
         val session: FixedSession,
         val connectivity: FakeConnectivity,
+        val movements: FakeMovements,
     )
 
     private fun env(families: List<Family>? = listOf(plata, depto)): Env {
@@ -34,10 +37,11 @@ class FamilyManagementRepositoryImplTest {
         val members = RecordingMembersRepository()
         val session = FixedSession()
         val connectivity = FakeConnectivity()
+        val movements = FakeMovements()
         val repository = FamilyManagementRepositoryImpl(
-            FamilyAccessRemoteDataSource(backend.client(), "http://x"), header, members, session, connectivity,
+            FamilyAccessRemoteDataSource(backend.client(), "http://x"), header, members, movements, session, connectivity,
         )
-        return Env(repository, header, members, backend, session, connectivity)
+        return Env(repository, header, members, backend, session, connectivity, movements)
     }
 
     private fun error(code: String) = """{"error":"$code"}"""
@@ -67,6 +71,73 @@ class FamilyManagementRepositoryImplTest {
 
         assertEquals(FamilyAccessFailure.InvalidName, env.repository.createFamily("x").failure())
         assertEquals(listOf(plata, depto), env.header.families)
+    }
+
+    // --- Cambiar el nombre (022) ---
+
+    @Test
+    fun nombre_cambiaElDeEsaFamiliaEnLaCabecera() = runTest {
+        val env = env()
+        env.backend.on(HttpMethod.Patch, "/families/f-1", HttpStatusCode.NoContent)
+
+        env.repository.renameFamily("f-1", "Casa nueva").value()
+
+        assertEquals(listOf(plata.copy(name = "Casa nueva"), depto), env.header.families)
+    }
+
+    @Test
+    fun nombre_conFallo_noCambiaNada() = runTest {
+        val env = env()
+        env.backend.on(HttpMethod.Patch, "/families/f-1", HttpStatusCode.Forbidden, error("FAMILY.INSUFFICIENT_ROLE"))
+
+        assertEquals(FamilyAccessFailure.InsufficientRole, env.repository.renameFamily("f-1", "Casa nueva").failure())
+        assertEquals(listOf(plata, depto), env.header.families)
+    }
+
+    // --- Eliminar la familia (022) ---
+
+    @Test
+    fun impacto_devuelveLasCantidadesSinTocarLaCabecera() = runTest {
+        val env = env()
+        env.backend.on(
+            HttpMethod.Get, "/families/f-1/deletion-impact", HttpStatusCode.OK,
+            """{"items":128,"budgets":6,"categories":14,"paymentMethods":4,"members":3,"transfers":2}""",
+        )
+
+        assertEquals(DeletionImpact(128, 6, 14, 4, 3, 2), env.repository.deletionImpact("f-1").value())
+        assertEquals(listOf(plata, depto), env.header.families)
+    }
+
+    @Test
+    fun eliminar_laQuitaDeLaCabeceraYSeparaSusTransferencias() = runTest {
+        val env = env()
+        env.backend.on(HttpMethod.Post, "/families/f-1/deletion", HttpStatusCode.NoContent)
+
+        env.repository.deleteFamily("f-1", "Plata").value()
+
+        assertEquals(listOf(depto), env.header.families)
+        assertEquals(listOf("f-1"), env.movements.counterpartsDeleted)
+    }
+
+    @Test
+    fun eliminar_conFallo_noCambiaNada() = runTest {
+        val env = env()
+        env.backend.on(HttpMethod.Post, "/families/f-1/deletion", HttpStatusCode.Conflict, error("FAMILY_ACCESS.DELETION_NAME_MISMATCH"))
+
+        assertEquals(FamilyAccessFailure.ConfirmationMismatch, env.repository.deleteFamily("f-1", "Plata").failure())
+        assertEquals(listOf(plata, depto), env.header.families)
+        assertEquals(emptyList<String>(), env.movements.counterpartsDeleted)
+    }
+
+    @Test
+    fun nombreImpactoYEliminar_sinConexion_noLlamanAlBackend() = runTest {
+        val env = env()
+        env.connectivity.online = false
+
+        assertEquals(FamilyAccessFailure.Offline, env.repository.renameFamily("f-1", "x").failure())
+        assertEquals(FamilyAccessFailure.Offline, env.repository.deletionImpact("f-1").failure())
+        assertEquals(FamilyAccessFailure.Offline, env.repository.deleteFamily("f-1", "Plata").failure())
+        assertEquals(0, env.backend.calls.get())
     }
 
     // --- Reordenar ---

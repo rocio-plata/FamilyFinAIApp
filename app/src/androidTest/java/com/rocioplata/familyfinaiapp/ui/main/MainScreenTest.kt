@@ -240,6 +240,13 @@ class MainScreenTest {
     // --- Aviso (RF-22) ---
 
     @Test
+    fun aFamilyDeletedNotice_isShown() {
+        setHost(severalFamilies.copy(notice = MainNotice.FamilyDeleted("Familia Gómez")))
+
+        composeTestRule.onNodeWithText("Se eliminó «Familia Gómez»").assertIsDisplayed()
+    }
+
+    @Test
     fun aNoLongerMemberNotice_isShownOnceAndConfirmed() {
         setHost(severalFamilies.copy(notice = MainNotice.NoLongerMember("Familia Gómez")))
 

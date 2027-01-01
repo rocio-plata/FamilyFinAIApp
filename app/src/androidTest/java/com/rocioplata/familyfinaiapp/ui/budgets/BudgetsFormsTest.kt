@@ -176,6 +176,7 @@ class BudgetsFormsTest {
         override suspend fun deleteMovement(familyId: String, movementId: String) = error("No se usa")
         override suspend fun changeMark() = error("No se usa")
         override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) = error("No se usa")
+        override suspend fun markCounterpartDeleted(familyId: String, mark: ChangeMark) = error("No se usa")
         override suspend fun removeTransfer(transferId: String, mark: ChangeMark) = error("No se usa")
         override suspend fun lastUsedPaymentMethodId(familyId: String): String? = null
         override suspend fun clear() = Unit

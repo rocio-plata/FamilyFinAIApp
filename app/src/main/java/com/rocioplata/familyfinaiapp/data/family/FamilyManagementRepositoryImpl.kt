@@ -1,6 +1,7 @@
 package com.rocioplata.familyfinaiapp.data.family
 
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilyManagementRepository
@@ -10,6 +11,7 @@ import com.rocioplata.familyfinaiapp.domain.header.Family
 import com.rocioplata.familyfinaiapp.domain.header.FamilyRole
 import com.rocioplata.familyfinaiapp.domain.header.HeaderRepository
 import com.rocioplata.familyfinaiapp.domain.members.FamilyMembersRepository
+import com.rocioplata.familyfinaiapp.domain.movements.MovementsRepository
 import com.rocioplata.familyfinaiapp.session.SessionFailure
 import com.rocioplata.familyfinaiapp.session.SessionProvider
 import com.rocioplata.familyfinaiapp.session.SessionUnavailableException
@@ -24,11 +26,29 @@ class FamilyManagementRepositoryImpl(
     private val remote: FamilyAccessRemoteDataSource,
     private val header: HeaderRepository,
     private val members: FamilyMembersRepository,
+    private val movements: MovementsRepository,
     private val sessionProvider: SessionProvider,
     private val connectivity: ConnectivityObserver,
 ) : FamilyManagementRepository {
     override suspend fun createFamily(name: String): FamilyAccessResult<Family> = online {
         remote.createFamily(name).onSuccess { header.addFamily(it) }
+    }
+
+    override suspend fun renameFamily(familyId: String, name: String): FamilyAccessResult<Unit> = online {
+        remote.renameFamily(familyId, name).onSuccess { header.updateFamily(familyId) { it.copy(name = name) } }
+    }
+
+    override suspend fun deletionImpact(familyId: String): FamilyAccessResult<DeletionImpact> = online {
+        remote.deletionImpact(familyId)
+    }
+
+    override suspend fun deleteFamily(familyId: String, confirmationName: String): FamilyAccessResult<Unit> = online {
+        val mark = movements.changeMark()
+        remote.deleteFamily(familyId, confirmationName).onSuccess {
+            movements.markCounterpartDeleted(familyId, mark)
+            // La baja de la cabecera borra también lo guardado de la familia (RF-23).
+            header.removeFamily(familyId)
+        }
     }
 
     override suspend fun reorderFamilies(orderedFamilyIds: List<String>): FamilyAccessResult<Unit> = online {

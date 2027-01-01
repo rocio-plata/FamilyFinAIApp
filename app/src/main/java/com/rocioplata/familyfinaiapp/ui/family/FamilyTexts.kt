@@ -25,6 +25,7 @@ fun FamilyAccessFailure.messageRes(): Int = when (this) {
     FamilyAccessFailure.InvitationNotPending -> R.string.family_error_invitation_not_pending
     FamilyAccessFailure.InvitationNotForUser -> R.string.family_error_invitation_not_for_user
     FamilyAccessFailure.CurrencyLocked -> R.string.family_error_currency_locked
+    FamilyAccessFailure.ConfirmationMismatch -> R.string.family_error_confirmation_mismatch
     FamilyAccessFailure.Unauthorized, FamilyAccessFailure.InvalidData, FamilyAccessFailure.Unknown ->
         R.string.family_error_generic
 }

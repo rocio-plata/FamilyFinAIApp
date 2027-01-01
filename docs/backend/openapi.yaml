@@ -5,6 +5,9 @@ info:
   description: |
     Contrato OpenAPI de la API REST de FamilyFin AI.
     El dinero se expresa como entero en la unidad menor de la moneda.
+    Cualquier ruta puede responder 429 `HTTP.TOO_MANY_REQUESTS` con `Retry-After` (límites por origen).
+    Longitudes máximas: correo 255, contraseña nueva 128, contraseña al entrar o actual 1024 y
+    cualquier otro texto sin un máximo propio, 1000; superarlas responde 400.
 servers:
   - url: http://localhost:3000
     description: Desarrollo local
@@ -47,6 +50,8 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Usuario registrado
           content:
@@ -70,6 +75,8 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: Sesion iniciada
           content:
@@ -119,6 +126,142 @@ paths:
           description: Sesiones revocadas
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /auth/web/register:
+    post:
+      tags: [Auth]
+      summary: Registra un usuario y deja la renovacion en una cookie
+      operationId: webRegister
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, displayName, remember]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                displayName:
+                  type: string
+                remember:
+                  type: boolean
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '201':
+          description: Usuario registrado; envia Set-Cookie __Host-ff_refresh
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, email, displayName, accessToken, defaultFamilyId]
+                properties:
+                  userId:
+                    type: string
+                  email:
+                    type: string
+                  displayName:
+                    type: string
+                  accessToken:
+                    type: string
+                  defaultFamilyId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
+  /auth/web/login:
+    post:
+      tags: [Auth]
+      summary: Inicia sesion en la web
+      operationId: webLogin
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, remember]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                remember:
+                  type: boolean
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Sesion iniciada; envia Set-Cookie __Host-ff_refresh
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, email, displayName, accessToken]
+                properties:
+                  userId:
+                    type: string
+                  email:
+                    type: string
+                  displayName:
+                    type: string
+                  accessToken:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
+  /auth/web/refresh:
+    post:
+      tags: [Auth]
+      summary: Rota la cookie y devuelve un access token
+      operationId: webRefresh
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      responses:
+        '200':
+          description: Sesion renovada; rota la cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, accessToken]
+                properties:
+                  userId:
+                    type: string
+                  accessToken:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
+  /auth/web/logout:
+    post:
+      tags: [Auth]
+      summary: Cierra solo la sesion de este navegador
+      operationId: webLogout
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      responses:
+        '204':
+          description: Sesion cerrada; borra la cookie
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
 
   /me/profile:
     get:
@@ -181,6 +324,8 @@ paths:
                 currentPassword: { type: string, minLength: 1 }
                 newPassword: { type: string, minLength: 1 }
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '204':
           description: Contrasena actualizada
         '400':
@@ -326,6 +471,71 @@ paths:
                   items: { $ref: '#/components/schemas/Id' }
       responses:
         '204': { description: Orden actualizado }
+
+  /families/{familyId}:
+    patch:
+      tags: [Families]
+      summary: Cambia el nombre de la familia
+      operationId: renameFamily
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '204': { description: Nombre actualizado }
+        '400': { description: FAMILY_ACCESS.INVALID_FAMILY_NAME }
+        '403': { description: "FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER)" }
+        '404': { description: FAMILY_ACCESS.FAMILY_NOT_FOUND }
+
+  /families/{familyId}/deletion-impact:
+    get:
+      tags: [Families]
+      summary: Cuenta lo que se perderia al eliminar la familia
+      operationId: getFamilyDeletionImpact
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      responses:
+        '200':
+          description: Cantidades
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FamilyDeletionImpact' }
+        '403': { description: "FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER)" }
+
+  /families/{familyId}/deletion:
+    post:
+      tags: [Families]
+      summary: Elimina la familia y todos sus datos
+      description: >
+        No se puede deshacer. Se borra todo o nada. La parte de la otra familia en cada
+        transferencia se conserva como un movimiento normal.
+      operationId: deleteFamily
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmationName]
+              properties:
+                confirmationName:
+                  type: string
+                  description: Nombre actual de la familia, con sus mayusculas y tildes
+      responses:
+        '204': { description: Familia eliminada }
+        '400': { description: HTTP.INVALID_REQUEST_BODY }
+        '403': { description: "FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER)" }
+        '404': { description: FAMILY_ACCESS.FAMILY_NOT_FOUND }
+        '409': { description: FAMILY_ACCESS.DELETION_NAME_MISMATCH }
 
   /families/{familyId}/members:
     get:
@@ -702,6 +912,21 @@ paths:
               schema: { $ref: '#/components/schemas/FinancialItem' }
 
   /families/{familyId}/items/{itemId}:
+    get:
+      tags: [Financial Tracking]
+      summary: Consulta un movimiento financiero
+      operationId: getFinancialItem
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { $ref: '#/components/parameters/ItemId' }
+      responses:
+        '200':
+          description: Movimiento
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialItem' }
+        '404': { description: 'No existe o es de otra familia (FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND)' }
     patch:
       tags: [Financial Tracking]
       summary: Actualiza un movimiento financiero
@@ -897,7 +1122,7 @@ paths:
                 type: { $ref: '#/components/schemas/ItemType' }
                 name: { type: string, minLength: 1 }
                 icon: { type: string }
-                color: { type: string, minLength: 1, maxLength: 40 }
+                color: { type: string, minLength: 1, maxLength: 40, description: 'Si se omite, se guarda el que toca por la posicion dentro del tipo' }
       responses:
         '201':
           description: Categoria creada
@@ -945,7 +1170,7 @@ paths:
               properties:
                 newName: { type: string, minLength: 1 }
                 newIcon: { type: [string, 'null'] }
-                newColor: { type: [string, 'null'], minLength: 1, maxLength: 40 }
+                newColor: { type: [string, 'null'], minLength: 1, maxLength: 40, description: 'null vuelve al color automatico' }
       responses:
         '200':
           description: Categoria actualizada
@@ -1543,6 +1768,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    WebClientHeader:
+      name: X-FamilyFin-Web
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: ['1']
     FamilyId: { name: familyId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     InvitationId: { name: invitationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     MemberId: { name: memberId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
@@ -1727,6 +1959,16 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         status: { type: string, enum: [PENDING] }
         expiresAt: { $ref: '#/components/schemas/DateValue' }
+    FamilyDeletionImpact:
+      type: object
+      required: [items, budgets, categories, paymentMethods, members, transfers]
+      properties:
+        items: { type: integer, minimum: 0 }
+        budgets: { type: integer, minimum: 0 }
+        categories: { type: integer, minimum: 0 }
+        paymentMethods: { type: integer, minimum: 0 }
+        members: { type: integer, minimum: 1 }
+        transfers: { type: integer, minimum: 0, description: Conservan la parte de la otra familia }
     FamilySettings:
       type: object
       required: [defaultCurrency, currencyLocked, currencyLockReasons]
@@ -1790,11 +2032,12 @@ components:
       description: Visto desde la familia de la ruta. OUT si sale dinero de ella, IN si entra
     TransferLink:
       type: object
-      required: [id, direction, counterpartFamilyName, counterpartFamilyId, linked, canManage]
+      required: [id, direction, counterpartFamilyName, counterpartFamilyDeleted, counterpartFamilyId, linked, canManage]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         direction: { $ref: '#/components/schemas/TransferDirection' }
         counterpartFamilyName: { type: string }
+        counterpartFamilyDeleted: { type: boolean, description: "La otra familia se elimino; el nombre es el que tenia" }
         counterpartFamilyId: { type: [string, 'null'], format: uuid }
         linked: { type: boolean }
         canManage: { type: boolean }
@@ -2047,6 +2290,14 @@ components:
         message: { type: string }
         details: { type: object, additionalProperties: true }
   responses:
+    TooManyRequests:
+      description: Limite de peticiones superado (cualquier ruta puede devolverlo)
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     BadRequest:
       description: Solicitud invalida
       content:

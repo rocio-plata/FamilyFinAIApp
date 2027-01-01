@@ -27,6 +27,9 @@ sealed interface FamilyAccessFailure {
     /** La invitación es de otro correo. */
     data object InvitationNotForUser : FamilyAccessFailure
     data object CurrencyLocked : FamilyAccessFailure
+
+    /** El nombre escrito para eliminar ya no es el de la familia: otra persona lo cambió (RF-06 de la 022). */
+    data object ConfirmationMismatch : FamilyAccessFailure
     data object InvalidData : FamilyAccessFailure
     data object Unknown : FamilyAccessFailure
 }

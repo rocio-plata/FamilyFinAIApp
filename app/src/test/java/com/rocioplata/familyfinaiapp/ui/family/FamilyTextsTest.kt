@@ -26,6 +26,7 @@ class FamilyTextsTest {
         assertEquals(R.string.family_error_invitation_not_pending, FamilyAccessFailure.InvitationNotPending.messageRes())
         assertEquals(R.string.family_error_invitation_not_for_user, FamilyAccessFailure.InvitationNotForUser.messageRes())
         assertEquals(R.string.family_error_currency_locked, FamilyAccessFailure.CurrencyLocked.messageRes())
+        assertEquals(R.string.family_error_confirmation_mismatch, FamilyAccessFailure.ConfirmationMismatch.messageRes())
     }
 
     @Test
@@ -44,6 +45,7 @@ class FamilyTextsTest {
             FamilyAccessFailure.InvitationAlreadyPending,
             FamilyAccessFailure.MemberNotFound, FamilyAccessFailure.InvitationNotFound, FamilyAccessFailure.InvitationExpired,
             FamilyAccessFailure.InvitationNotPending, FamilyAccessFailure.InvitationNotForUser, FamilyAccessFailure.CurrencyLocked,
+            FamilyAccessFailure.ConfirmationMismatch,
         ).map { it.messageRes() }
         assertEquals(specific.size, specific.toSet().size)
         assertNotEquals(R.string.family_error_generic, specific.first())

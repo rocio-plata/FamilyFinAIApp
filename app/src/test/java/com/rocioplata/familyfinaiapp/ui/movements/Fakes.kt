@@ -36,6 +36,7 @@ import java.time.YearMonth
 // Repositorios falsos compartidos por los tests del listado y del formulario de movimientos.
 
 internal class FakeMovements : MovementsRepository {
+    val counterpartsDeleted = mutableListOf<String>()
     val data = mutableMapOf<YearMonth, MutableStateFlow<MovementsData>>()
     val refreshed = mutableListOf<YearMonth>()
     var gate: CompletableDeferred<Unit>? = null
@@ -111,6 +112,10 @@ internal class FakeMovements : MovementsRepository {
     override suspend fun applyExternal(movementsByFamily: Map<String, Movement>, mark: ChangeMark) {
         applied += movementsByFamily
     }
+    override suspend fun markCounterpartDeleted(familyId: String, mark: ChangeMark) {
+        counterpartsDeleted += familyId
+    }
+
     override suspend fun removeTransfer(transferId: String, mark: ChangeMark) = error("No se usa")
     override suspend fun lastUsedPaymentMethodId(familyId: String): String? = lastUsedPaymentMethodId
     override suspend fun clear() = Unit

@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.data.family
 
 import com.rocioplata.familyfinaiapp.data.network.SessionAuth
 import com.rocioplata.familyfinaiapp.domain.family.CurrencyLockReason
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilySettings
@@ -121,6 +122,40 @@ class FamilyAccessRemoteDataSourceTest {
     @Test
     fun crear_cuerpoIlegible_esInvalidData() = runTest {
         assertEquals(FamilyAccessFailure.InvalidData, source(reply(HttpStatusCode.Created, """{"nombre":1}""")).createFamily("N").failure())
+    }
+
+    // --- Nombre y eliminación (022) ---
+
+    @Test
+    fun nombre_envia_PATCH_con_el_nombre() = runTest {
+        val seen = capture(HttpStatusCode.NoContent) { assertEquals(Unit, it.renameFamily("f-1", "Casa nueva").value()) }
+
+        assertEquals(HttpMethod.Patch, seen.method)
+        assertEquals("/families/f-1", seen.path)
+        assertEquals(JsonObject(mapOf("name" to JsonPrimitive("Casa nueva"))), seen.body)
+    }
+
+    @Test
+    fun impacto_leeLasCantidades() = runTest {
+        val body = """{"items":128,"budgets":6,"categories":14,"paymentMethods":4,"members":3,"transfers":2}"""
+        val seen = capture(HttpStatusCode.OK, body) { assertEquals(DeletionImpact(128, 6, 14, 4, 3, 2), it.deletionImpact("f-1").value()) }
+
+        assertEquals(HttpMethod.Get, seen.method)
+        assertEquals("/families/f-1/deletion-impact", seen.path)
+    }
+
+    @Test
+    fun impacto_incompleto_esInvalidData() = runTest {
+        assertEquals(FamilyAccessFailure.InvalidData, source(reply(HttpStatusCode.OK, """{"items":1}""")).deletionImpact("f-1").failure())
+    }
+
+    @Test
+    fun eliminar_envia_POST_con_el_nombre_de_confirmacion() = runTest {
+        val seen = capture(HttpStatusCode.NoContent) { assertEquals(Unit, it.deleteFamily("f-1", "Familia Plata").value()) }
+
+        assertEquals(HttpMethod.Post, seen.method)
+        assertEquals("/families/f-1/deletion", seen.path)
+        assertEquals(JsonObject(mapOf("confirmationName" to JsonPrimitive("Familia Plata"))), seen.body)
     }
 
     // --- Reordenar ---
@@ -330,6 +365,7 @@ class FamilyAccessRemoteDataSourceTest {
         "FAMILY_ACCESS.INVITATION_NOT_PENDING" to FamilyAccessFailure.InvitationNotPending,
         "FAMILY.INVITATION_NOT_FOR_USER" to FamilyAccessFailure.InvitationNotForUser,
         "FAMILY.CURRENCY_LOCKED" to FamilyAccessFailure.CurrencyLocked,
+        "FAMILY_ACCESS.DELETION_NAME_MISMATCH" to FamilyAccessFailure.ConfirmationMismatch,
         "FAMILY.INSUFFICIENT_ROLE" to FamilyAccessFailure.InsufficientRole,
         "FAMILY.NOT_A_MEMBER" to FamilyAccessFailure.NotAMember,
         "FAMILY_ACCESS.FAMILY_NOT_FOUND" to FamilyAccessFailure.NotAMember,

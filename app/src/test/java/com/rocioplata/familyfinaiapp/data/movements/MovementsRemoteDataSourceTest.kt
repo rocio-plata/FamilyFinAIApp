@@ -197,6 +197,18 @@ class MovementsRemoteDataSourceTest {
     }
 
     @Test
+    fun listado_transferenciaConUnaFamiliaEliminada_loIndica() = runTest {
+        val transfer = """{"id":"tr-1","direction":"IN","counterpartFamilyName":"Personal","counterpartFamilyDeleted":true,
+            |"counterpartFamilyId":null,"linked":false,"canManage":true}""".trimMargin()
+        val source = source(reply(HttpStatusCode.OK, "[${withTransfer(transfer)}]"))
+
+        assertEquals(
+            TransferLink("tr-1", TransferDirection.IN, "Personal", null, linked = false, canManage = true, counterpartFamilyDeleted = true),
+            source.movements("f-1", bounds).value().single().transfer,
+        )
+    }
+
+    @Test
     fun listado_sinTransferencia_quedaNula() = runTest {
         val source = source(reply(HttpStatusCode.OK, "[${movementJson()},${withTransfer("null")}]"))
 

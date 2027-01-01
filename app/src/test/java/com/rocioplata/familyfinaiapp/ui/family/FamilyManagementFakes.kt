@@ -2,6 +2,7 @@ package com.rocioplata.familyfinaiapp.ui.family
 
 import com.rocioplata.familyfinaiapp.data.family.FakeHeaderRepository
 import com.rocioplata.familyfinaiapp.data.network.ConnectivityObserver
+import com.rocioplata.familyfinaiapp.domain.family.DeletionImpact
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessFailure
 import com.rocioplata.familyfinaiapp.domain.family.FamilyAccessResult
 import com.rocioplata.familyfinaiapp.domain.family.FamilyManagementRepository
@@ -157,6 +158,34 @@ internal class RecordingManagement(
     override suspend fun revokeInvitation(invitationId: String): FamilyAccessResult<Unit> {
         revokes += invitationId
         return result(Unit) { sentList.removeAll { it.id == invitationId } }
+    }
+
+    // --- Nombre y eliminación (022) ---
+    val renames = mutableListOf<Pair<String, String>>()
+    var impactResult: FamilyAccessResult<DeletionImpact> = FamilyAccessResult.Success(DeletionImpact(128, 6, 14, 4, 3, 2))
+    var impactGate: CompletableDeferred<Unit>? = null
+    var impactCalls = 0
+    val deletions = mutableListOf<Pair<String, String>>()
+
+    /** Con un fallo, la familia llega a eliminarse igualmente en el backend (se pierde solo la respuesta). */
+    var deletionAppliesBeforeFailing = false
+
+    override suspend fun renameFamily(familyId: String, name: String): FamilyAccessResult<Unit> {
+        renames += familyId to name
+        return result(Unit) { header.updateFamily(familyId) { it.copy(name = name) } }
+    }
+
+    override suspend fun deletionImpact(familyId: String): FamilyAccessResult<DeletionImpact> {
+        impactCalls++
+        impactGate?.await()
+        return impactResult
+    }
+
+    override suspend fun deleteFamily(familyId: String, confirmationName: String): FamilyAccessResult<Unit> {
+        deletions += familyId to confirmationName
+        // El backend ya no la tiene, pero la cabecera no lo sabe hasta que se refresca.
+        if (deletionAppliesBeforeFailing) header.onRefresh = { header.dropFamily(familyId) }
+        return result(Unit) { header.removeFamily(familyId) }
     }
 
     override suspend fun createFamily(name: String): FamilyAccessResult<Family> = error("no se usa")

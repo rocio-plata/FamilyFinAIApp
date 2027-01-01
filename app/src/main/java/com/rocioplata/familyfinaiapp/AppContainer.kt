@@ -268,6 +268,7 @@ class AppContainer(context: Context) {
             remote = familyAccessRemote,
             header = headerRepository,
             members = membersRepository,
+            movements = movementsRepository,
             sessionProvider = sessionManager,
             connectivity = connectivityObserver,
         )

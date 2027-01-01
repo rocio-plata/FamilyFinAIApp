@@ -46,6 +46,17 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
 - **Errores de autenticación (HTTP 401)**: `AUTH.MISSING_TOKEN` o `AUTH.INVALID_TOKEN`.
 - **Errores de autorización (HTTP 403)**: `FAMILY.NOT_A_MEMBER` o `FAMILY.INSUFFICIENT_ROLE`.
 - **Errores de dominio (`DomainError`)**: Códigos con prefijo o sufijo semántico (e.g. `CATEGORY_NOT_FOUND`, `DUPLICATE_CATEGORY_NAME`, `IDENTITY.INVALID_CREDENTIALS`).
+- **Demasiadas peticiones (HTTP 429)**: `HTTP.TOO_MANY_REQUESTS`, con cabecera `Retry-After` y
+  `details.retryAfterSeconds`. Límites por origen: 300 peticiones por minuto en cualquier ruta; 5 registros
+  por hora (app y web suman); y 5 contraseñas incorrectas cada 15 minutos por correo (entrar) o usuario
+  (cambiar contraseña), y 30 cada 15 minutos sumando todas las cuentas. Superados estos dos, se rechaza
+  aunque la contraseña sea correcta.
+- **Longitudes máximas**: correo 255; contraseña nueva 128; contraseña al entrar o actual 1024; cualquier
+  otro texto sin un máximo propio, 1000. Superarlas responde `400 HTTP.INVALID_REQUEST_BODY`.
+- **Contraseñas comunes**: al registrarse o cambiar la contraseña, una muy usada responde
+  `400 IDENTITY.WEAK_PASSWORD`. No afecta a las ya creadas.
+- **Cabeceras de seguridad**: toda respuesta lleva `Strict-Transport-Security`, `X-Content-Type-Options:
+  nosniff` y una `Content-Security-Policy` que no permite cargar ni ejecutar nada.
 - **Errores inesperados (HTTP 500)**: `{ "error": "INTERNAL.UNEXPECTED_ERROR", "message": "Something went wrong" }`.
 
 ---
@@ -57,9 +68,14 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   ```http
   Authorization: Bearer <accessToken>
   ```
-- **Refresh Token**: Token opaco (UUID) almacenado en servidor.
-  - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
+- **Refresh Token**: Token opaco aleatorio de 256 bits; el servidor guarda solo su huella SHA-256.
+  - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` cierra todas las sesiones del usuario. Presentar después el token de una sesión cerrada responde `401 AUTH.INVALID_REFRESH_TOKEN`, sin tratarlo como un robo.
+  - La web usa las rutas `/auth/web/*`, con el refresh token en una cookie y un cierre de sesión solo del navegador.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).
+  - **Cierre efectivo**: cerrar sesión (en la app o la web) o detectar un posible robo invalida al
+    momento todos los tokens de acceso emitidos (`401 AUTH.INVALID_TOKEN`). Las demás sesiones abiertas
+    siguen valiendo: basta con renovar.
+  - **Entrar de nuevo en la web**: `login` y `register` en `/auth/web/*` cierran la sesión que tuviera la cookie.
   - **Detección de reuso / posible robo**: si se presenta un refresh token ya revocado o usado previamente, se invalidan de inmediato todas las sesiones del usuario y responde `401 Unauthorized` con código `AUTH.POSSIBLE_TOKEN_THEFT`.
 
 ### 2.2 Roles en la Familia
@@ -185,6 +201,28 @@ Renueva el par de tokens de autenticación mediante el refresh token.
 Revoca todos los refresh tokens activos del usuario autenticado, cerrando todas sus sesiones abiertas.
 - **Autenticación**: Bearer Token.
 - **Respuesta `204 No Content`**
+
+---
+
+#### Sesión web: `POST /auth/web/{register,login,refresh,logout}`
+Rutas exclusivas de la web. La app móvil sigue usando las anteriores, que no cambian.
+
+- **Cabecera obligatoria**: `X-FamilyFin-Web: 1`. Sin ella, `403` `AUTH.WEB_CLIENT_REQUIRED` (otro origen no puede
+  enviarla sin CORS; protege de peticiones falsificadas). Las respuestas llevan `Cache-Control: no-store`.
+- **Cookie de renovación**: `__Host-ff_refresh`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, sin `Domain`. El
+  refresh token no aparece en el cuerpo. Con `remember: true` dura 30 días desde la última renovación; con `false` es
+  de sesión (se borra al cerrar el navegador). La elección se conserva al rotar.
+- La web las consume desde su propio dominio, mediante una reescritura `/api/*`; el backend no habilita CORS.
+
+| Ruta | Body | Respuesta | Errores |
+|---|---|---|---|
+| `/auth/web/register` | `email`, `password`, `displayName`, `remember` (boolean) | `201` `userId`, `email`, `displayName`, `accessToken`, `defaultFamilyId` + cookie | Los de `/auth/register` |
+| `/auth/web/login` | `email`, `password`, `remember` | `200` `userId`, `email`, `displayName`, `accessToken` + cookie | `401` `IDENTITY.INVALID_CREDENTIALS` |
+| `/auth/web/refresh` | Sin body ni `Content-Type` | `200` `userId`, `accessToken` + cookie rotada | `401` `AUTH.INVALID_REFRESH_TOKEN` o `AUTH.POSSIBLE_TOKEN_THEFT`; la cookie se borra |
+| `/auth/web/logout` | Sin body ni `Content-Type` | `204` y borra la cookie | — |
+
+`/auth/web/logout` no usa Bearer: cierra **solo** la sesión de la cookie (borra esa credencial), aunque el access token
+haya caducado. Los demás dispositivos siguen dentro. Un access token ya emitido sigue siendo válido hasta caducar.
 
 ---
 
@@ -581,6 +619,59 @@ Modifica el rol de un miembro de la familia.
 
 ---
 
+#### `PATCH /families/:familyId`
+Cambia el nombre de la familia. Lo ven todos sus miembros.
+- **Autenticación**: Bearer Token + Rol `OWNER`.
+- **Request Body**: `{ "name": "Casa nueva" }`, de 1 a 60 caracteres sin contar los espacios del borde.
+- **Respuesta `204 No Content`**
+- **Errores posibles**:
+  - `400`: `FAMILY_ACCESS.INVALID_FAMILY_NAME`.
+  - `403`: `FAMILY.NOT_A_MEMBER`, `FAMILY.INSUFFICIENT_ROLE`.
+  - `404`: `FAMILY_ACCESS.FAMILY_NOT_FOUND` (se eliminó durante la petición).
+
+---
+
+#### `GET /families/:familyId/deletion-impact`
+Cuánto se perdería al eliminar la familia, para avisar antes de confirmar.
+- **Autenticación**: Bearer Token + Rol `OWNER`.
+- **Respuesta `200 OK`**:
+  ```json
+  {
+    "items": 128,
+    "budgets": 6,
+    "categories": 14,
+    "paymentMethods": 4,
+    "members": 3,
+    "transfers": 2
+  }
+  ```
+- **Campos**:
+  - `items`: movimientos, incluidas las partes de transferencias que se borran.
+  - `categories` y `paymentMethods`: también los archivados.
+  - `members`: incluye a quien consulta.
+  - `transfers`: transferencias cuya otra parte se conserva en su familia.
+- **Errores posibles**: `403 FAMILY.NOT_A_MEMBER`, `403 FAMILY.INSUFFICIENT_ROLE`.
+
+---
+
+#### `POST /families/:familyId/deletion`
+Elimina la familia y todos sus datos. **No se puede deshacer.** Se borra todo o nada.
+- **Autenticación**: Bearer Token + Rol `OWNER`, comprobado otra vez al eliminar.
+- **Request Body**: `{ "confirmationName": "Casa nueva" }`. Debe ser el nombre actual de la familia; no se
+  cuentan los espacios del borde, pero sí las mayúsculas y las tildes.
+- **Respuesta `204 No Content`**. Los demás miembros dejan de ver la familia en `GET /me/families`.
+- **Transferencias**: la parte de la otra familia se conserva como un movimiento normal, con
+  `counterpartFamilyDeleted: true` y el nombre que tenía la eliminada.
+- **Es un `POST`** porque algunos intermediarios descartan el cuerpo de un `DELETE`.
+- **El backend no impide eliminar la única familia de una persona**: lo impiden la app y la web.
+- **Errores posibles**:
+  - `400`: `HTTP.INVALID_REQUEST_BODY` (falta `confirmationName`).
+  - `403`: `FAMILY.NOT_A_MEMBER` (también si ya se eliminó), `FAMILY.INSUFFICIENT_ROLE`.
+  - `404`: `FAMILY_ACCESS.FAMILY_NOT_FOUND` (otra petición la eliminó a la vez).
+  - `409`: `FAMILY_ACCESS.DELETION_NAME_MISMATCH`.
+
+---
+
 #### `PATCH /families/:familyId/settings/currency`
 Modifica la moneda predeterminada de la familia.
 - **Autenticación**: Bearer Token + Rol `OWNER`.
@@ -759,7 +850,7 @@ Crea una nueva categoría de gastos o ingresos.
   | `type` | string | Sí | `"EXPENSE"` \| `"INCOME"` |
   | `name` | string | Sí | 1 a 50 caracteres |
   | `icon` | string | No | 1 a 40 caracteres (clave del catálogo de íconos en la app) |
-  | `color` | string | No | 1 a 40 caracteres (clave de la paleta de colores de la app; el backend solo la guarda) |
+  | `color` | string | No | 1 a 40 caracteres (clave de la paleta de la app). Si se omite, el backend guarda el que toca por la posición dentro del tipo; reordenar no lo cambia |
 - **Respuesta `201 Created`**:
   ```json
   {
@@ -829,7 +920,7 @@ Actualiza el nombre, ícono y/o color de una categoría.
   {
     "newName": "Alimentación & Bebidas",
     "newIcon": "restaurant", // o null para remover el ícono
-    "newColor": "coral_400" // o null para remover el color
+    "newColor": "coral_400" // o null para volver al color automático (el de su posición actual)
   }
   ```
 - **Respuesta `200 OK`**:
@@ -1026,15 +1117,27 @@ Consulta los movimientos registrados con filtros opcionales.
     "id": "f1f2f3f4-0000-4111-8222-111122223333",
     "direction": "IN",
     "counterpartFamilyName": "Personal",
+    "counterpartFamilyDeleted": false,
     "counterpartFamilyId": null,
     "linked": true,
     "canManage": false
   }
   ```
   - `direction`: `OUT` si el dinero salió de esta familia, `IN` si entró.
+  - `counterpartFamilyDeleted`: la otra familia se eliminó. Entonces `counterpartFamilyName` es el nombre que tenía, `linked` es `false` y `canManage` es `true`.
   - `counterpartFamilyName`: nombre actual de la otra familia. `counterpartFamilyId` solo se informa a quien pertenece a las dos.
   - `linked`: las dos partes siguen unidas. Es `false` si nadie pertenece ya a las dos familias o si una parte se cambió por separado.
   - `canManage`: quien consulta puede cambiarla: con `linked` pertenece a las dos familias (rutas de 3.4.4); sin él, cada parte es un movimiento más de su familia (rutas de movimientos).
+
+---
+
+#### `GET /families/:familyId/items/:itemId`
+Devuelve un movimiento de la familia.
+- **Autenticación**: Bearer Token + Miembro.
+- **Respuesta `200 OK`**: un `FinancialItem` con la misma forma que en la lista, incluido `transfer`.
+- **Errores posibles**:
+  - `403`: `FAMILY.NOT_A_MEMBER`.
+  - `404`: `FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND` (no existe o es de otra familia).
 
 ---
 
@@ -1681,6 +1784,7 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 | `IDENTITY.INVALID_CREDENTIALS` | 401 | Credenciales de login o contraseña actual erróneas. | Mostrar mensaje de credenciales incorrectas. |
 | `AUTH.INVALID_REFRESH_TOKEN` | 401 | El refresh token expiró o no existe. | Forzar redirección al login. |
 | `AUTH.POSSIBLE_TOKEN_THEFT` | 401 | Se reusó un refresh token ya utilizado. | Redirigir a login alertando sobre sesión cerrada por seguridad. |
+| `HTTP.TOO_MANY_REQUESTS` | 429 | Se superó un límite de peticiones. | "Demasiados intentos. Espera un momento." |
 | `FAMILY_ACCESS.INVALID_FAMILY_NAME` | 400 | Nombre de familia vacío o mayor a 60 caracteres. | Validar tamaño en input. |
 | `FAMILY_ACCESS.INVALID_FAMILY_ORDER` | 400 | La lista de IDs para reordenar no coincide con las familias del usuario. | Refrescar listado antes de enviar reordenamiento. |
 | `FAMILY_ACCESS.ALREADY_MEMBER` | 409 | El email invitado ya pertenece a la familia. | Alertar que el usuario ya es miembro. |
@@ -1820,7 +1924,7 @@ se mantienen en la tabla de brechas de la sección 6 y en el plan de implementac
 | --- | --- | --- |
 | Login / registro | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | — |
 | Selector de familias | `GET /me/families`, `PUT /me/families/order`, `POST /families`, `GET /me/invitations`, `POST /invitations/:id/accept`, `POST /invitations/:id/decline` | — |
-| Gestión de familia | `GET /families/:id/members`, `GET/POST /families/:id/invitations`, `DELETE /invitations/:id`, `PATCH .../members/:id/role`, `DELETE .../members/:id`, `PATCH .../settings/currency` | — |
+| Gestión de familia | `GET /families/:id/members`, `GET/POST /families/:id/invitations`, `DELETE /invitations/:id`, `PATCH .../members/:id/role`, `DELETE .../members/:id`, `PATCH .../settings/currency`, `PATCH /families/:id`, `GET .../deletion-impact`, `POST .../deletion` | — |
 | Dashboard | `GET /families/:id/dashboard`, `GET /families/:id/categories` | B1–B3 (implementadas) |
 | Categorías | `GET/POST/PATCH/DELETE /families/:id/categories...`, tags | — |
 | Registro manual | `POST /families/:id/items`, `GET .../categories`, `GET .../payment-methods` | — |
@@ -1841,6 +1945,7 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 
 | Código | HTTP | Cuándo | Mensaje sugerido |
 | --- | :--: | --- | --- |
+| `FAMILY_ACCESS.DELETION_NAME_MISMATCH` | 409 | El nombre escrito no es el actual de la familia que se quiere eliminar | "El nombre no coincide." |
 | `FAMILY_ACCESS.MEMBER_NOT_FOUND` | 404 | El miembro no existe en la familia | "Este miembro ya no pertenece a la familia." |
 | `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` | 404 | Categoría inexistente | "La categoría ya no existe." |
 | `FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE` | 400 | Categoría deprecada usada en un registro nuevo | "Esta categoría está archivada." |

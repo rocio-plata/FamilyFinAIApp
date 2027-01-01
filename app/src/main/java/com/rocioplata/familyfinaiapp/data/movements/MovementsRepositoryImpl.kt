@@ -163,6 +163,27 @@ class MovementsRepositoryImpl(
         }
     }
 
+    override suspend fun markCounterpartDeleted(familyId: String, mark: ChangeMark) {
+        val session = session() as? MovementResult.Success ?: return
+        applyToLoaded(mark.epoch, session.value.userId) { entries ->
+            entries.mapValues { (_, entry) ->
+                entry.copy(movements = entry.movements.map { it.withCounterpartDeleted(familyId) })
+            }
+        }
+    }
+
+    private fun Movement.withCounterpartDeleted(familyId: String): Movement {
+        val link = transfer?.takeIf { it.counterpartFamilyId == familyId } ?: return this
+        return copy(
+            transfer = link.copy(
+                counterpartFamilyId = null,
+                linked = false,
+                canManage = true,
+                counterpartFamilyDeleted = true,
+            ),
+        )
+    }
+
     override suspend fun editMovement(
         familyId: String,
         movementId: String,

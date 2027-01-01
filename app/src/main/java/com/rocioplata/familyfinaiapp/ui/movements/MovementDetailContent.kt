@@ -272,6 +272,7 @@ private fun HeroCard(content: MovementDetailUiState.Content) {
 @Composable
 private fun TransferCard(link: TransferLink, familyName: String) {
     val explanation = when {
+        link.counterpartFamilyDeleted -> stringResource(R.string.transfer_detail_counterpart_deleted, familyName)
         !link.linked -> stringResource(R.string.transfer_detail_separated, familyName)
         link.canManage -> stringResource(R.string.transfer_detail_linked, familyName, link.counterpartFamilyName)
         else -> stringResource(R.string.transfer_detail_not_manageable)

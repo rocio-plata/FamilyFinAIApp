@@ -48,6 +48,8 @@ las TASKS de cada una.
 | 19 | Bandeja de propuestas | `019-ai-proposals` | Hecha | Propuestas accionables en la pestaña «IA» (recurrentes que faltan con el alta prellenada, presupuestos del mes según los 3 anteriores y mover movimientos a su categoría habitual, cada una con su revisión), descartes recordados como huella y proyección de cierre de mes en «Lo destacado», calculadas en la app sin IA ni cuota (T-01 a T-15, 2026-12-13). No necesita backend nuevo. Probada en el emulador con el backend local; sin verificar a mano: cuenta Integrante (no hay una segunda cuenta disponible) y TalkBack con voz, cubiertos por tests |
 | 20 | Cambiar de mes deslizando | `020-swipe-month` | Hecha | Deslizar hacia un lado sobre Inicio, Movimientos, Presupuestos y Reportes cambia de mes con los límites de las flechas, y todo cambio de mes (también flechas y «Mes actual») anima el contenido bajo el selector (T-01 a T-08, 2026-12-15). Solo presentación, sin backend. Probada en el emulador con el backend local, también con animaciones lentas y desactivadas, recreación, fuente grande y el gesto «atrás» del borde. Sin verificar: la sensación del gesto en un teléfono real y TalkBack con voz. El fallo de `AiTextContentTest.contadorYSugerir_soloConDe1A500Caracteres` en la suite completa, anterior a la 020, quedó corregido en el test |
 | 21 | Transferencias entre familias | `021-family-transfers` | Hecha | Tres entregas. **Entrega A, a mano, terminada (T-01 a T-20, 2026-12-26):** alta, consulta, edición y eliminación en las dos familias a la vez, probada en el emulador con el backend local; falta TalkBack con voz. Ya está en `main` en los dos repositorios. **Entrega B, texto y voz:** terminada (T-21 a T-28, 2026-12-27), backend en `feat/ai-transfers` y app en `feature/021-ai-transfers`, con sus pull requests abiertos; falta el dictado con voz real. El backend se despliega antes que la app. **Entrega C, frecuentes:** terminada (T-29 a T-31, 2026-12-27), solo app, en `feature/021-frequent-transfers` |
+| 22 | Cambiar el nombre y eliminar una familia | `022-family-edit-delete` | En curso | Backend en producción (PR #198, 2027-01-01). App terminada en `feature/022-family-edit-delete` y web en `feat/family-edit-delete` (015 de la web); faltan sus pull requests |
+| 23 | Exportar datos y eliminar la única familia | `family-export` | Pendiente | Pedida por la persona el 2026-12-31, para después de la 022 |
 
 ## Detalle por paso
 
@@ -241,3 +243,21 @@ el sistema muestre el icono nuevo (CA-06).
   propuestas (019).
 - **Decisiones que fuerza:** movimientos relacionados entre familias y quién puede gestionarlos.
 - **Backend:** Financial Tracking y AI Assistance (operaciones nuevas, por acordar en el PLAN).
+
+### 22. Cambiar el nombre y eliminar una familia
+
+- **Alcance orientativo:** el Propietario cambia el nombre de la familia o la
+  elimina con todos sus datos, tras ver los riesgos y escribir su nombre.
+- **Depende de:** gestión de familias (009) y transferencias (021).
+- **Decisiones que fuerza:** qué pasa con las transferencias de otras familias.
+- **Backend:** Family & Access, con borrado en todos los contextos.
+
+### 23. Exportar datos y eliminar la única familia
+
+- **Alcance orientativo:** exportar los datos de una familia, como copia de
+  seguridad y para poder llevarlos a otra base de datos, y permitir eliminar la
+  única familia que se tiene, para deshacerse de datos que ya no sirven.
+- **Depende de:** eliminar una familia (022), que lo impide con la única.
+- **Decisiones que fuerza:** formato del archivo, si también se podrá importar,
+  quién puede exportar y cómo queda la persona tras eliminar su única familia.
+- **Backend:** por definir en su SPEC.

@@ -88,6 +88,9 @@ class MainViewModelTest {
         }
 
         override suspend fun createFamily(name: String) = error("no se usa")
+        override suspend fun renameFamily(familyId: String, name: String) = error("no se usa")
+        override suspend fun deletionImpact(familyId: String) = error("no se usa")
+        override suspend fun deleteFamily(familyId: String, confirmationName: String) = error("no se usa")
         override suspend fun settings(familyId: String) = error("no se usa")
         override suspend fun changeCurrency(familyId: String, currency: String) = error("no se usa")
         override suspend fun changeMemberRole(familyId: String, memberId: String, newRole: FamilyRole) = error("no se usa")
@@ -1635,6 +1638,135 @@ class MainViewModelTest {
         vm.consumeNotice()
         advanceUntilIdle()
         assertNull(vm.uiState.value.notice)
+    }
+
+    // --- Eliminar una familia (RF-09 de la 022) ---
+
+    @Test
+    fun eliminarLaFamilia_cierraAvisaQueSeEliminoYVuelveAInicioConLaPrimera() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.selectTab(MainDestination.Budgets)
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+
+        vm.onFamilyDeletionStarted("f-2", "Depto")
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertNull(vm.route())
+        assertEquals(MainNotice.FamilyDeleted("Depto"), vm.uiState.value.notice)
+        assertEquals(plata, vm.content().activeFamily)
+        assertEquals(MainDestination.Home, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun eliminacionRechazada_siDespuesDesaparece_esPorOtroMotivo() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+
+        vm.onFamilyDeletionStarted("f-2", "Depto")
+        vm.onFamilyDeletionRejected()
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Depto"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun eliminacionSinRespuesta_siSeSupoAlSalirDeLaGestion_tambienAvisa() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+        vm.onFamilyDeletionStarted("f-2", "Depto")
+        vm.managementBack()
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.FamilyDeleted("Depto"), vm.uiState.value.notice)
+    }
+
+    /** CA-12 de la 022: otra persona la eliminó (o quitó a esta) mientras veía una pestaña. */
+    @Test
+    fun laFamiliaActivaDesapareceSinGestionAbierta_tambienAvisa() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.selectTab(MainDestination.Movements)
+        advanceUntilIdle()
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Depto"), vm.uiState.value.notice)
+        assertEquals(plata, vm.content().activeFamily)
+        assertEquals(MainDestination.Movements, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun laFavoritaActivaSinElegirlaDesaparece_tambienAvisa() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+
+        repo.data.value = families(depto)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Plata"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun laUnicaFamiliaDesaparece_avisaYQuedaSinFamilias() = runTest {
+        val (repo, vm) = createWithFamilies(plata)
+
+        repo.data.value = families()
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Plata"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun laFamiliaActivaDesapareceConElPerfilAbierto_avisaAlVolver() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.openProfile()
+        advanceUntilIdle()
+        repo.data.value = families(depto)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.notice)
+
+        vm.managementBack()
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Plata"), vm.uiState.value.notice)
+    }
+
+    @Test
+    fun otraFamiliaQueNoSeVeDesaparece_noAvisa_niAlReordenarlas() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+        repo.data.value = families(depto, plata)
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun laFamiliaCambiaDeNombreYDesaparece_elAvisoUsaElUltimoNombre() = runTest {
+        val (repo, vm) = createWithFamilies(plata, depto)
+        vm.selectFamily("f-2")
+        vm.openFamilyManagement()
+        advanceUntilIdle()
+
+        repo.data.value = families(plata, depto.copy(name = "Playa"))
+        advanceUntilIdle()
+        assertEquals(FamilyRoute.Manage, vm.route())
+        repo.data.value = families(plata)
+        advanceUntilIdle()
+
+        assertEquals(MainNotice.NoLongerMember("Playa"), vm.uiState.value.notice)
     }
 
     @Test

@@ -17,6 +17,8 @@ data class TransferLink(
     val linked: Boolean,
     /** La persona puede editarla o eliminarla (RF-09 a RF-11). */
     val canManage: Boolean,
+    /** La otra familia se eliminó: [counterpartFamilyName] es el nombre que tenía (RF-08 de la 022). */
+    val counterpartFamilyDeleted: Boolean = false,
 ) {
     /** Sin el nombre de la otra familia. */
     override fun toString(): String =
