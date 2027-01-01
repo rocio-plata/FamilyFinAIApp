@@ -95,6 +95,20 @@ class MovementsLocalDataSourceTest {
         assertEquals(Cached("u-1", 5L, movements.take(1)), MovementsLocalDataSource(store).read("f-1", november))
     }
 
+    /** Una copia guardada antes de la 022 no dice si la otra familia se eliminó. */
+    @Test
+    fun transferenciaDeUnaCopiaAnterior_seLeeSinFamiliaEliminada() = runTest {
+        val store = newStore()
+        val old = """{"schemaVersion":1,"userId":"u-1","savedAtMillis":5,"value":[{"id":"i-1","type":"EXPENSE",
+            |"amountMinor":25990,"currency":"CLP","categoryId":"c-1","tagId":"t-1","paymentMethodId":"m-1","title":"Súper",
+            |"note":"nota","date":"2026-11-10","recordedBy":"u-1","createdAtMillis":1794323100123,"transfer":{"id":"tr-1",
+            |"direction":"OUT","counterpartFamilyName":"Casa","counterpartFamilyId":"f-2","linked":true,"canManage":true}}]}""".trimMargin()
+        store.edit { it[stringPreferencesKey("movements_f-1_2026-11")] = old }
+
+        val link = TransferLink("tr-1", TransferDirection.OUT, "Casa", "f-2", linked = true, canManage = true)
+        assertEquals(link, MovementsLocalDataSource(store).read("f-1", november)?.value?.single()?.transfer)
+    }
+
     @Test
     fun mesVacio_seGuardaYSeLeeComoListaVacia() = runTest {
         val source = MovementsLocalDataSource(newStore())

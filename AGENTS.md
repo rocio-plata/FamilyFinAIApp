@@ -421,6 +421,18 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   `opState` como el resto de operaciones; `NotFound`/`NotActive` (nuevo, `PAYMENT_METHOD_NOT_ACTIVE`) y `Network` vuelven a leer.
   `DefaultPaymentMethodField` es un `ExposedDropdownMenuBox` con la etiqueta fija encima (la flotante se montaba sobre el
   separador con fuente grande).
+  **Cambiar el nombre y eliminar (022)**: solo el Propietario, desde «Mi familia». `renameFamily` y `deleteFamily` aplican el
+  cambio a la cabecera y `deleteFamily` llama antes a `MovementsRepository.markCounterpartDeleted` (con una `ChangeMark`
+  previa): las transferencias con esa familia quedan separadas y con `TransferLink.counterpartFamilyDeleted`, que se lee como
+  «<nombre> (familia eliminada)». El nombre usa las reglas del alta (`FamilyNameFormState`, `FamilyNameDialog`).
+  `FamilyDeletion` son los pasos de `DeleteFamilyDialog` (pantalla completa): contar lo que se pierde (`deletionImpact`;
+  sin las cantidades no se continúa), `Risks` y `Confirm`, que exige escribir el nombre tal cual (sin los espacios del
+  borde, pero con mayúsculas y tildes). Con una sola familia está deshabilitado (`DeleteState.OnlyFamily`). Un corte al
+  eliminar es incierto: se refresca la cabecera, que dice si la familia sigue (`DeletionError.NotDeleted`), ya no está o no se
+  sabe (`Unknown`, se comprueba otra vez al volver la conexión). `ConfirmationMismatch` (otra persona cambió el nombre) vuelve
+  a los riesgos. `onDeletionStarted`/`onDeletionRejected` avisan a `MainViewModel`, que al desaparecer esa familia muestra
+  `MainNotice.FamilyDeleted` en vez de `NoLongerMember`, aunque la gestión ya esté cerrada. Dejar de ser Propietario cierra los
+  dos diálogos.
 - **Perfil** (`domain/profile`, `data/profile`, `ui/profile`; 011): se abre tocando el avatar de la cabecera.
   `ProfileRepositoryImpl` (`load`, `updateDisplayName`, `changePassword`) devuelve `ProfileResult` con un `ProfileFailure`
   tipado; sin conexión devuelve `Offline` sin llamar al backend y no hay cola offline. El correo (`GET /me/profile`) solo vive
@@ -534,7 +546,8 @@ luego por funcionalidad (`domain/header`, `data/header`, `ui/main`), no según l
   «Crear familia»; la campana abre «Notificaciones» desde cualquier pestaña. Tras crear una familia se activa y se abre su gestión
   (`MainViewModel.onFamilyCreated`); tras aceptar una invitación la activa no cambia salvo con «Cambiar a esta familia»
   (`switchToFamily`, que lleva a Inicio). Si la familia activa desaparece, `MainUiState.notice` (`MainNotice.NoLongerMember`)
-  avisa con un aviso de una sola vez. «Perfil» es otra ruta en memoria (`ProfileRoute`), no ligada a ninguna familia: el
+  avisa con un aviso de una sola vez, también sin ninguna gestión abierta (desde la 022); con una pantalla ajena a la familia
+  («Perfil», «Notificaciones», «Crear familia») el aviso espera a volver a las pestañas. «Perfil» es otra ruta en memoria (`ProfileRoute`), no ligada a ninguna familia: el
   avatar de la cabecera (botón «Abrir perfil») la abre desde cualquier pestaña, también sin familias, solo si no hay otra
   ruta abierta, y atrás vuelve a la pestaña de origen.
 - **Tests**: unitarios JVM con `kotlinx-coroutines-test` y `ktor-client-mock`; los de UI

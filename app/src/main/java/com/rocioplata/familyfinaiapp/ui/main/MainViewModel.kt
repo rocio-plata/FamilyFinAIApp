@@ -67,17 +67,31 @@ class MainViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), MainUiState())
 
+    // La familia que se veía dejó de ser del usuario con una pantalla ajena a ella abierta (p. ej. «Perfil»).
+    private var unannouncedLoss: Family? = null
+
     init {
         refresh()
         viewModelScope.launch {
             // Si la familia con la que se abrió la gestión ya no existe (o se pierden los datos), se vuelve a las pestañas.
+            var previous: List<Family>? = null
             repository.header.collect { data ->
                 val families = data.families?.value
+                val seen = previous?.let { list -> list.firstOrNull { it.id == activeFamilyId.value } ?: list.firstOrNull() }
+                previous = families
                 val ids = families?.map { it.id }
                 val deleted = deletingFamily?.takeIf { ids != null && it.id !in ids }
                 if (deleted != null) {
                     deletingFamily = null
                     notice.value = MainNotice.FamilyDeleted(deleted.name)
+                }
+                // La que se estaba viendo ya no es del usuario: se le avisa también sin ninguna gestión abierta (RF-10 de la 022).
+                // Las pantallas que no dependen de una familia no se interrumpen: el aviso espera a volver a las pestañas.
+                if (ids != null && unannouncedLoss?.id in ids) unannouncedLoss = null
+                if (ids != null && seen != null && seen.id !in ids && seen.id != deleted?.id) {
+                    val route = managementRoute.value
+                    if (route != null && route.familyId == null) unannouncedLoss = seen
+                    else notice.value = MainNotice.NoLongerMember(seen.name)
                 }
                 val open = managementRoute.value ?: return@collect
                 val familyId = open.familyId ?: return@collect
@@ -94,6 +108,12 @@ class MainViewModel(
                     if (deleted?.id != familyId) notice.value = MainNotice.NoLongerMember(open.familyName.orEmpty())
                     if (open.route == FamilyRoute.Manage) selectedTab.value = MainDestination.Home
                 }
+            }
+        }
+        viewModelScope.launch {
+            managementRoute.filter { it == null }.collect {
+                unannouncedLoss?.let { lost -> notice.value = MainNotice.NoLongerMember(lost.name) }
+                unannouncedLoss = null
             }
         }
         viewModelScope.launch {

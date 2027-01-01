@@ -50,48 +50,54 @@ Repositorio `familyFinAI-backend`, rama `feat/family-rename-delete`. TDD.
   - **Validación:** Unitarios; integración con un fallo al final y con escrituras simultáneas; E2E con recuento por tabla.
   - **Evidencia:** 2026-12-31. Caso de uso, ruta y un `FamilyDataStore` por contexto. E2E: recorre todas las tablas con `family_id`, exige datos en cada una antes y cero después, y la otra familia queda igual. Integración: un fallo al final no borra nada; movimientos y cambio de rol simultáneos; dos eliminaciones a la vez. **Hallazgo:** guardar un movimiento a la vez que se elimina puede causar un interbloqueo y hacía fallar la eliminación; ahora se repite (`DeadlockRetryUnitOfWork`). 24 repeticiones sin fallos, con 30 interbloqueos registrados por PostgreSQL. Cambio sobre el PLAN: en ese cruce, el movimiento rechazado puede responder `500` en vez de `404`; no queda ningún dato suelto.
 
-- [ ] **T-07 · Contrato y documentación**
+- [x] **T-07 · Contrato y documentación**
   - **Cubre:** — · **Depende de:** T-06
   - **Alcance:** `api-contract.md`, `openapi.yaml`, casos de uso y pendientes. Consulta de solo lectura para buscar filas de familias inexistentes antes de migrar producción.
   - **Validación:** Las cinco comprobaciones de su `AGENTS.md`; pull request.
-  - **Evidencia:** documentos actualizados y las cinco comprobaciones en verde (2026-12-31): 1421 unitarias, 53 de integración, 14 E2E, `build` y `lint`. Falta el pull request, y la consulta de solo lectura en producción (`docs/pendientes.md` del backend) antes de desplegar.
+  - **Evidencia:** documentos actualizados y las cinco comprobaciones en verde (2026-12-31): 1421 unitarias, 53 de integración, 14 E2E, `build` y `lint`. PR #198 integrado. La persona migró producción y desplegó el 2027-01-01.
 
 ## App
 
 Rama `feature/022-family-edit-delete`. Rutas bajo `app/src/main/java/com/rocioplata/familyfinaiapp/`.
 
-- [ ] **T-08 · Datos: nombre, impacto y eliminación**
+- [x] **T-08 · Datos: nombre, impacto y eliminación**
   - **Cubre:** RF-01, RF-04 a RF-06, RF-09, RF-12 · CA-01, CA-11, CA-14 · **Depende de:** T-07
   - **Alcance:** Fuente remota, repositorio y fallo nuevo.
   - **Validación:** Tests de la fuente remota y del repositorio.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2027-01-01. `renameFamily`, `deletionImpact` y `deleteFamily`, con `ConfirmationMismatch`. Pruebas de rutas, cuerpos, datos incompletos, códigos de error, cabecera tras éxito y fallo, y sin conexión.
 
-- [ ] **T-09 · Cambiar el nombre en «Mi familia»**
+- [x] **T-09 · Cambiar el nombre en «Mi familia»**
   - **Cubre:** RF-01, RF-02, RF-12 · CA-01 a CA-03, CA-14 · **Depende de:** T-08
   - **Alcance:** Estado, diálogo y acción.
   - **Validación:** Tests del ViewModel y de UI.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2027-01-01. `FamilyNameDialog`. 10 pruebas del ViewModel (reglas, sin cambios, sin conexión, pérdida del rol, doble toque y descarte) y de UI.
 
-- [ ] **T-10 · Transferencias con «(familia eliminada)»**
+- [x] **T-10 · Transferencias con «(familia eliminada)»**
   - **Cubre:** RF-08 · CA-10 · **Depende de:** T-07
   - **Alcance:** `TransferLink`, caché, textos y `markCounterpartDeleted`.
   - **Validación:** Tests de lectura, caché, repositorio y texto.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2027-01-01. Pruebas de lectura, caché (también una copia antigua), `markCounterpartDeleted` en memoria y disco, sesión terminada y texto de la fila.
 
-- [ ] **T-11 · Eliminar: estado y aviso**
+- [x] **T-11 · Eliminar: estado y aviso**
   - **Cubre:** RF-03 a RF-06, RF-09 a RF-12 · CA-05, CA-06, CA-11 a CA-16 · **Depende de:** T-08, T-10
   - **Alcance:** Pasos en el ViewModel, resultado incierto y `MainNotice.FamilyDeleted`.
   - **Validación:** Tests de los dos ViewModels.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2027-01-01. 15 pruebas del ViewModel y 4 de `MainViewModel`, con cortes de red en los tres casos. **Hallazgo:** al perder el rol con el diálogo abierto, la confirmación seguía activa aunque no se viera; ahora se cierra y no reaparece.
 
-- [ ] **T-12 · Eliminar: diálogo**
+- [x] **T-12 · Eliminar: diálogo**
   - **Cubre:** RF-03 a RF-05, RF-11 · CA-03 a CA-06, CA-13 · **Depende de:** T-11
   - **Alcance:** `DeleteFamilyDialog` y sección final.
   - **Validación:** Tests de UI, fuente grande y teclado.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2027-01-01. `DeleteFamilyDialogTest` (9) y 3 pruebas en `FamilyManagementContentTest`, con fuente al 200 % y teclado. Las 170 pruebas de UI de las clases afectadas, en verde.
 
 - [ ] **T-13 · Prueba de extremo a extremo y documentación**
   - **Cubre:** Todos · **Depende de:** T-09, T-12
   - **Alcance:** Emulador con el backend local y dos cuentas; `AGENTS.md`, `ROADMAP.md`, BG-02 de la 009 y contrato.
   - **Validación:** Suites completas, lint y capturas; pull request.
-  - **Evidencia:** pendiente.
+  - **Evidencia:** 2027-01-01. 2452 pruebas unitarias, `lintDebug` y `assembleDebug` en verde. Suite de UI completa: 845 de 846; la
+    del color del icono (`BrandIdentityTest`) falló una vez y pasa al repetirla sola (14 de 14). Tras el último cambio se
+    repitieron `MainScreenTest`, `MainScreenBehaviorTest` y `AppRootTest` (63, en verde), no la suite completa.
+    A mano, con dos emuladores, dos cuentas y el backend local: CA-01 (en la cuenta que lo cambia), CA-02 (nombre repetido), CA-03 a CA-07 y CA-10 a CA-15; CA-08 y CA-09, por las pruebas del
+    backend. CA-16 (corte a mitad de la petición) solo por pruebas del ViewModel. TalkBack con voz lo prueba la persona.
+    **Hallazgo:** si la familia activa desaparecía sin una gestión abierta, la app cambiaba a otra sin avisar (CA-12); ahora
+    avisa siempre, y con «Perfil», «Notificaciones» o «Crear familia» abiertos, al volver. Falta el pull request.
